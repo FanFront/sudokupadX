@@ -117,7 +117,14 @@ export function drawCages(ctx, puzzle, clip) {
     const cells=cage.cells.map(pair=>
       Array.isArray(pair)?[Number(pair[0]),Number(pair[1])]:null
     ).filter(p=>p&&p.every(Number.isFinite));
-    return {cage,cells,set:new Set(cells.map(([r,c])=>r+','+c)),slot:0,overlaps:false};
+    const sum=cage.value??cage.sum;
+    const hasLabel=sum!==undefined&&sum!==null&&String(sum)!=='';
+    // Unlabelled single-cell cages are authored visual clues (e.g. Akari
+    // wall markers), not redundant sum labels. Keep label-only symbols
+    // such as adventure coins compatible with the existing rendering.
+    const hasOutline=cells.length>1||!hasLabel;
+    return {cage,cells,set:new Set(cells.map(([r,c])=>r+','+c)),
+      sum,hasLabel,hasOutline,slot:0,overlaps:false};
   }).filter(item=>item.cells.length);
 
   // A cage keeps one offset all the way around its perimeter. Assign the
@@ -125,7 +132,7 @@ export function drawCages(ctx, puzzle, clip) {
   // cannot paint over each other. A chain of overlaps can reuse slots.
   const owners=new Map();
   for(const item of cages){
-    if(item.cells.length<2)continue; // Single-cell cages have no dashed border.
+    if(!item.hasOutline)continue;
     const occupied=new Set();
     for(const cell of item.set){
       for(const neighbor of owners.get(cell)||[]){
@@ -141,7 +148,7 @@ export function drawCages(ctx, puzzle, clip) {
     }
   }
 
-  for(const {cage,cells,set,slot,overlaps} of cages){
+  for(const {cage,cells,set,sum,hasLabel,hasOutline,slot,overlaps} of cages){
     const left=Math.min(...cells.map(c=>c[1]))*size,top=Math.min(...cells.map(c=>c[0]))*size;
     // The bounding rectangle's top-left corner may be outside an L-shaped or
     // otherwise irregular cage. Anchor its sum to the actual topmost cell,
@@ -152,7 +159,7 @@ export function drawCages(ctx, puzzle, clip) {
        Math.max(...cells.map(c=>c[1]))*size<clip.left ||
        Math.max(...cells.map(c=>c[0]))*size<clip.top)continue;
     ctx.save();
-    if(cells.length>1){
+    if(hasOutline){
       const color=overlaps ? OVERLAPPING_CAGE_COLORS[slot%OVERLAPPING_CAGE_COLORS.length]
         : (cage.outlineC||'#6d5e8b');
       ctx.strokeStyle=color;
@@ -169,10 +176,7 @@ export function drawCages(ctx, puzzle, clip) {
       }
       ctx.stroke();ctx.setLineDash([]);
     }
-    // A single-cell cage can carry an intentional symbol or sum, but its
-    // redundant dashed inset would look like an extra rule on that cell.
-    const sum=cage.value??cage.sum;
-    if(sum!==undefined&&sum!==null&&String(sum)){
+    if(hasLabel){
       ctx.textAlign='left';ctx.textBaseline='top';ctx.font='600 10px sans-serif';
       ctx.fillStyle=cage.fontC||(overlaps
         ? OVERLAPPING_CAGE_COLORS[slot%OVERLAPPING_CAGE_COLORS.length]
