@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import LZString from 'lz-string';
 import {isVisible,canSelectCell,getSectors,getLinkedPuzzles,drawFog,drawSectorBorders,drawEmbeddedSudokuGrids,focusInitialFog,puzzlePoint,drawDecorations,drawPuzzleLines,drawArrows,drawCages,dragCellIndices} from '../src/adventure-ui.js';
 
 test('fog limits visibility, not selection of covered cells',()=>{
@@ -48,7 +49,7 @@ test('only imported puzzle ids referenced by rules become links',()=>{
   assert.deepEqual(getLinkedPuzzles('No links yet',catalog,'a'),[]);
 });
 
-test('hidden constraint cages never draw; visible single-cell clues show only labels',()=>{
+test('hidden constraint cages never draw; labeled single-cell clues retain their label-only rendering',()=>{
   const calls=[];
   const ctx={
     save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},
@@ -66,6 +67,39 @@ test('hidden constraint cages never draw; visible single-cell clues show only la
   assert.deepEqual(calls.filter(x=>Array.isArray(x)),[
     ['text','🪙','#123456'],['text','10','#5a4c74']
   ]);
+});
+
+
+test('Prism Break renders all nine authored single-cell lantern wall clues',()=>{
+  const scl=readFileSync(new URL('../public/puzzles/boss-84lyno986x.scl',import.meta.url),'utf8').trim();
+  assert.ok(scl.startsWith('scl'));
+  const puzzle=JSON.parse(LZString.decompressFromBase64(scl.slice(3)));
+  const expected=[[0,0],[0,8],[2,6],[3,2],[3,8],[6,8],[7,0],[7,4],[7,5]];
+  assert.deepEqual(puzzle.cages.map(cage=>cage.cells[0]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]),expected);
+  assert.ok(puzzle.cages.every(cage=>cage.cells.length===1));
+  const strokes=[],labels=[];
+  let path=[],dash=[];
+  const ctx={
+    save(){},restore(){},beginPath(){path=[];},
+    moveTo(x,y){path.push(['move',x,y]);},
+    lineTo(x,y){path.push(['line',x,y]);},
+    setLineDash(values){dash=values.slice();},
+    stroke(){strokes.push({path:path.slice(),dash:dash.slice()});},
+    fillText(text){labels.push(text);}
+  };
+  drawCages(ctx,puzzle,{left:0,top:0,right:9*52,bottom:9*52});
+  assert.equal(strokes.length,9);
+  assert.deepEqual(labels,[],'unlabelled walls must not acquire a synthetic sum');
+  for(let i=0;i<strokes.length;i++){
+    const [r,c]=puzzle.cages[i].cells[0],x=c*52,y=r*52;
+    assert.deepEqual(strokes[i].dash,[4,3]);
+    assert.deepEqual(strokes[i].path,[
+      ['move',x+3,y+3],['line',x+49,y+3],
+      ['move',x+3,y+49],['line',x+49,y+49],
+      ['move',x+3,y+3],['line',x+3,y+49],
+      ['move',x+49,y+3],['line',x+49,y+49]
+    ]);
+  }
 });
 
 test('overlapping killer cages use distinct inset borders and colors without changing isolated cages',()=>{
@@ -109,13 +143,15 @@ test('overlap slots only conflict for cages that actually share cells',()=>{
     {cells:[[0,0],[0,1]]},
     {cells:[[0,1],[0,2]]},
     {cells:[[0,2],[0,3]]},
-    // A visible single-cell sum has no dashed boundary and no outline slot.
+    // An unlabelled single-cell clue shares a cell with the first two cages.
     {cells:[[0,1]],value:null}
   ]},{left:0,top:0,right:500,bottom:500});
-  assert.equal(colors.length,3);
+  assert.equal(colors.length,4);
   assert.notEqual(colors[0],colors[1]);
   assert.notEqual(colors[1],colors[2]);
   assert.equal(colors[0],colors[2],'non-neighboring cages may reuse a color/slot');
+  assert.notEqual(colors[3],colors[0],'single-cell outline must not cover first cage');
+  assert.notEqual(colors[3],colors[1],'single-cell outline must not cover second cage');
 });
 
 test('killer sum is anchored to an actual top-left cage cell, not its empty bounding corner',()=>{
