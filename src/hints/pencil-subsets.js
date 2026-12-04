@@ -140,7 +140,7 @@ export function findPencilSubsetHint(puzzle,progress,tier=4,focus=-1){
 
 export function preferPencilSubset(base,pencil,focus=-1,cells=[],trustNotes=false){
   if(pencil?.status!=='step')return base;
-  if(['conflict','complete'].includes(base?.status))return base;
+  if(['conflict','complete','notes_conflict'].includes(base?.status))return base;
   if(base?.status!=='step')return pencil;
   const step=pencil.step,baseStep=base.step;
   const marked=i=>{
