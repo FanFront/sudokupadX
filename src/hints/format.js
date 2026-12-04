@@ -74,6 +74,7 @@ export function describeHint(response,size,cells=[]){
   if(response?.status!=='step'||!response.step){
     const status={
       complete:'当前盘面已经解完，没有下一步。',
+      notes_conflict:'当前手记与题面规则形成矛盾（例如某格无候选、同一区域重复唯一候选或某数字没有位置）。请检查候选数后再使用提示+。',
       stalled:'当前设定等级没有找到可继续的逻辑步骤；可提高提示等级或自行推理。',
       search_limit:'前四级逻辑已停滞；第五级搜索在安全计算上限内未能给出可证明的排除。',
       not_unique:'根据当前棋盘和已知规则无法证明唯一解，因此不会猜一个数字。',
@@ -114,12 +115,12 @@ export function describeHint(response,size,cells=[]){
       ?'每组三连格必须分别取自三个数字区间（'+entropicGroups+'），不符合分组的候选数可排除。'
       :ruleText[step.method]||'遵循已知数独规则。');
   const conditional=step.assumptionBased===true;
-  const placement=!conditional&&!step.forceElimination&&
+  const placement=!step.forceElimination&&
     (step.placement===true||
-      step.remaining?.length===1&&step.before?.length>1);
+      !conditional&&step.remaining?.length===1&&step.before?.length>1);
   const action=step.method==='search_contradiction'
     ?'经反证，可排除 '+removed
-    :placement?'确定填入 '+remaining:'排除候选数 '+removed;
+    :placement?(conditional?'按手记填入 ':'确定填入 ')+remaining:'排除候选数 '+removed;
   const notesSummary=annotated
     ?'已标候选：'+noted.join('、')+' ｜ 本步可删：'+
       (removed||'无')+' ｜ 手记剩余：'+(notedAfter.join('、')||'无')+
