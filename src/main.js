@@ -194,7 +194,7 @@ async function requestHint(applyAutomatically=false){
     const result=technique?baseResult:
       preferPencilSubset(baseResult,pencil,focus,cells,applyAutomatically);
     const data=describeHint(result,puzzle.cols,cells);
-    if(technique){
+    if(technique&&!typed){
       $('hintSupportNote').textContent+=' 本步强弱链接与染色来自 SudokuPadX 原生 Rust / WASM 求解器，'+
         '棋盘将显示该步骤开始前的候选数；'+(trustNotes?'以玩家手记为推理前提。':'不会利用玩家手记作证明。');
     }
