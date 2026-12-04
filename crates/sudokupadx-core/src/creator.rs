@@ -861,6 +861,17 @@ pub fn next_hint_with_notes(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
 /// sudoku-core, SudokuCoach board, or simulated proof is involved.
 pub fn next_hint_with_focus(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
     notes:&[Vec<u8>],focus:Option<&str>) -> Result<HintResponse,String> {
+    next_hint_mode(n,grid,rules,tier,notes,focus,false)
+}
+
+/// Hint+ only: nonempty notes are candidate domains, never generator axioms.
+pub fn next_hint_trusting_notes(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
+    notes:&[Vec<u8>],focus:Option<&str>) -> Result<HintResponse,String> {
+    next_hint_mode(n,grid,rules,tier,notes,focus,true)
+}
+
+fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
+    notes:&[Vec<u8>],focus:Option<&str>,trust_notes:bool) -> Result<HintResponse,String> {
     if let Some(method)=focus {
         if !matches!(method,"chain"|"colour"|"x_chain"|"xy_chain"|
             "aic"|"simple_coloring"|"medusa_wrap"|"medusa_trap") {
@@ -881,6 +892,9 @@ pub fn next_hint_with_focus(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
             "arrow"|"xv"|"entropic"|"modular"|"between"|"region_sum") ||
         rule.cells.len()<2 || rule.cells.iter().any(|&i|i>=n*n)) {
         return Err("存在无法安全解释的变体规则".into());
+    }
+    if trust_notes && notes.iter().any(|m|!m.is_empty()) {
+        return trusted_domain_hint(n,grid,rules,tier,notes,focus);
     }
     let proof=solve(n,grid,rules,tier.min(4),true,None)?;
     if proof.solved && proof.trace.is_empty() {
@@ -1010,6 +1024,55 @@ pub fn next_hint_with_focus(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
         }
     }
     Ok(HintResponse{status:"search_limit".into(),step:None,level:5})
+}
+
+// All native tactics operate on the same seeded masks, including variants,
+// fish, wings, chains, colouring and ALS. Never use exact search on assumptions.
+fn trusted_domain_hint(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
+    notes:&[Vec<u8>],focus:Option<&str>) -> Result<HintResponse,String> {
+    let mut solver=Solver::new(n,grid,rules,tier.min(4),true,None)?;
+    for (i,marks) in notes.iter().enumerate(){
+        if grid[i]==0 && !marks.is_empty(){
+            solver.masks[i]=marks.iter().fold(0,|mask,&d|mask|bit(d));
+        }
+    }
+    let proof=match solver.run(){
+        Ok(p)=>p,
+        Err(_)=>return Ok(HintResponse{status:"notes_conflict".into(),step:None,level:0}),
+    };
+    let mut options=proof.trace;
+    if focus.is_none(){
+        for (i,marks) in notes.iter().enumerate(){
+            if grid[i]==0 && marks.len()==1 {
+                let d=marks[0];
+                options.insert(0,Step{method:"naked_single".into(),cell:i,
+                    before:vec![d],remaining:vec![d],removed:vec![],sources:vec![i],proof:None});
+            }
+        }
+    }
+    let mut best:Option<((u8,usize,usize),&Step)>=None;
+    for (index,step) in options.iter().enumerate(){
+        if grid[step.cell]!=0 {continue;}
+        if let Some(method)=focus {
+            let matches=match method {
+                "chain"=>matches!(step.method.as_str(),"x_chain"|"xy_chain"|"aic"),
+                "colour"=>matches!(step.method.as_str(),"simple_coloring"|"medusa_wrap"|"medusa_trap"),
+                _=>step.method==method,
+            };
+            if !matches||step.proof.is_none(){continue;}
+        }
+        let marks=&notes[step.cell];
+        let count=step.removed.iter().filter(|d|marks.contains(d)).count();
+        let placement=step.remaining.len()==1;
+        if !placement&&count==0{continue;}
+        let category=if placement{3}else if count>=2{2}else{1};
+        let rank=(category,count,usize::MAX-index);
+        if best.as_ref().is_none_or(|(prior,_)|rank>*prior){best=Some((rank,step));}
+    }
+    if let Some((_,step))=best {
+        return Ok(HintResponse{status:"step".into(),level:level_of(&step.method),step:Some(step.clone())});
+    }
+    Ok(HintResponse{status:"notes_current".into(),step:None,level:tier.min(4)})
 }
 
 /// Exact solution counting is separate from the deduction-only proof.
@@ -1942,6 +2005,41 @@ mod tests{
         let hint=next_hint_with_notes(n,&grid,&[],1,&notes).unwrap();
         assert_eq!(hint.status,"stalled");
         assert!(hint.step.is_none());
+    }
+    #[test]
+    fn trusted_notes_are_domains_only_for_hint_plus(){
+        for n in [4,6,9] {
+            let grid=vec![0;n*n];
+            let mut notes=vec![Vec::new();n*n];
+            notes[0]=vec![2];
+            assert_ne!(next_hint_with_notes(n,&grid,&[],1,&notes).unwrap().status,"step");
+            let result=next_hint_trusting_notes(n,&grid,&[],1,&notes,None).unwrap();
+            assert_eq!(result.status,"step");
+            let step=result.step.unwrap();
+            assert_eq!(step.cell,0);
+            assert_eq!(step.remaining,vec![2]);
+            notes[1]=vec![2];
+            assert_eq!(next_hint_trusting_notes(n,&grid,&[],1,&notes,None).unwrap().status,"notes_conflict");
+        }
+    }
+    #[test]
+    fn trusted_notes_enable_native_fish_on_an_empty_board(){
+        let n=9;
+        let grid=vec![0;n*n];
+        let mut notes=vec![Vec::new();n*n];
+        for row in [0,3]{
+            for col in 1..8{
+                notes[row*n+col]=(2..=9).collect();
+            }
+        }
+        let target=n;
+        notes[target]=vec![1,4];
+        assert_ne!(next_hint_with_notes(n,&grid,&[],3,&notes).unwrap().status,"step");
+        let result=next_hint_trusting_notes(n,&grid,&[],3,&notes,None).unwrap();
+        assert_eq!(result.status,"step");
+        let step=result.step.unwrap();
+        assert_eq!(step.cell,target);
+        assert_eq!(step.remaining,vec![4]);
     }
     #[test]
     fn hint_prioritizes_a_determined_digit_above_batch_eliminations(){

@@ -4,6 +4,7 @@
 import {typedConstraints} from './constraint-data.js';
 import {findCombinedConstraintHint} from './constraint-propagation.js';
 import {hintImpact} from './priority.js';
+import {trustedGraphHint} from './trusted-graph.js';
 
 const SIZES=new Set([4,6,9]);
 const whole=n=>Array.from({length:n},(_,i)=>i+1);
@@ -154,7 +155,7 @@ function gridsAndHouses(puzzle,typedRules=[]){
   }
   return {domains,houses,sectors};
 }
-function runCandidates(puzzle,progress,houses,domains){
+function runCandidates(puzzle,progress,houses,domains,trustNotes=false,activeRules=[]){
   const total=puzzle.rows*puzzle.cols;
   const values=Array(total).fill(0),candidates=Array(total).fill(null),peers=Array.from({length:total},()=>[]);
   for(let i=0;i<total;i++){
@@ -178,7 +179,27 @@ function runCandidates(puzzle,progress,houses,domains){
     candidates[i]=candidates[i].filter(d=>!excluded.has(d));
     if(!candidates[i].length)candidates[i]=null;
   }
-  return {values,candidates,peers};
+  let assumed=false,notesConflict=false;
+  if(trustNotes){
+    const ruleCells=new Set(activeRules.flatMap(rule=>rule.cells||[]));
+    for(let i=0;i<total;i++){
+      if(!isVisible(progress,i)||values[i]||(!domains[i]&&!ruleCells.has(i)))continue;
+      const marks=noteDigits(progress.cells[i],domains[i]||9);
+      if(!marks.length)continue;
+      assumed=true;
+      const legal=domains[i]?candidates[i]||[]:whole(9);
+      candidates[i]=legal.filter(d=>marks.includes(d));
+      if(!candidates[i].length)notesConflict=true;
+    }
+    for(const house of houses){
+      const singles=house.cells.flatMap(i=>values[i]?[values[i]]:
+        candidates[i]?.length===1?candidates[i]:[]);
+      if(new Set(singles).size!==singles.length)notesConflict=true;
+      if(house.n&&house.cells.length===house.n&&whole(house.n).some(d=>
+        !house.cells.some(i=>values[i]===d||candidates[i]?.includes(d))))notesConflict=true;
+    }
+  }
+  return {values,candidates,peers,assumed,notesConflict};
 }
 function score(step,notes,focus,tier,variant=false){
   if(step.level>tier)return -Infinity;
@@ -199,7 +220,7 @@ function score(step,notes,focus,tier,variant=false){
   return points-step.level*7;
 }
 function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
-  const {rows,cols}=puzzle,total=rows*cols,{values,candidates,peers}=state;
+  const {rows,cols}=puzzle,total=rows*cols,{values,candidates,peers,assumed}=state;
   const notes=Array.from({length:total},(_,i)=>noteDigits(progress.cells[i],domains[i]||9));
   const options=[];
   const add=(method,cell,removed,remaining,sources,reason,level=1,variant=false,beforeOverride=null)=>{
@@ -209,7 +230,8 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
     if(!allowed.length)return;
     const step={method,cell,removed:distinct(removed),remaining:allowed,
       before:original,sources:distinct(sources.filter(i=>i>=0&&isVisible(progress,i))),
-      reason,level,adventure:true,forceElimination:!domains[cell]};
+      reason,level,adventure:true,forceElimination:!domains[cell],
+      ...(assumed?{assumptionBased:true,placement:Boolean(domains[cell]&&allowed.length===1)}:{})};
     const rank=score(step,notes,focus,tier,variant);
     if(Number.isFinite(rank))options.push({step,rank});
   };
@@ -322,16 +344,17 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
     }
   }
   if(tier>=3){
-    // Fish are scoped to one explicit 9×9 Sudoku grid. Never form a fish
+    // Fish are scoped to one explicit Sudoku grid. Never form a fish
     // across physically separate grids that merely share global coordinates.
     for(const s of sectors){
-      if(s.width!==9)continue;
-      for(let axis=0;axis<2;axis++)for(let d=1;d<=9;d++){
-        const lines=Array.from({length:9},(_,r)=>Array.from({length:9},(_,c)=>
+      const n=s.width;
+      if(![4,6,9].includes(n)||(!state.assumed&&n!==9))continue;
+      for(let axis=0;axis<2;axis++)for(let d=1;d<=n;d++){
+        const lines=Array.from({length:n},(_,r)=>Array.from({length:n},(_,c)=>
           axis===0?(s.top+r)*cols+s.left+c:(s.top+c)*cols+s.left+r));
         const locations=lines.map(line=>line.filter(i=>candidates[i]?.includes(d)));
-        for(let size=2;size<=Math.min(tier>=4?4:3,4);size++){
-          const eligible=whole(9).map(x=>x-1).filter(i=>
+        for(let size=2;size<=Math.min(tier>=4?4:3,n-1);size++){
+          const eligible=whole(n).map(x=>x-1).filter(i=>
             locations[i].length>=2&&locations[i].length<=size&&
             locations[i].every(j=>isVisible(progress,j)));
           for(const base of combinations(eligible,size)){
@@ -340,13 +363,13 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
             if(cover.length!==size)continue;
             const method=['','', 'x_wing','swordfish','jellyfish'][size];
             const level=size===4?4:3,sources=base.flatMap(i=>locations[i]);
-            for(let line=0;line<9;line++){
+            for(let line=0;line<n;line++){
               if(base.includes(line))continue;
               for(const c of cover){
                 const target=lines[line][c];
                 if(!candidates[target]?.includes(d)||!isVisible(progress,target))continue;
                 add(method,target,[d],candidates[target].filter(x=>x!==d),
-                  sources,'在此 9×9 数独内，'+size+' 条行或列把 '+d+
+                  sources,'在此 '+n+'×'+n+' 数独内，'+size+' 条行或列把 '+d+
                   ' 限制在相同的 '+size+' 条交叉单位中，其他位置不能再填 '+d+'。',level,true);
               }
             }
@@ -920,7 +943,7 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
   options.sort((a,b)=>b.rank-a.rank||a.step.level-b.step.level||a.step.cell-b.step.cell);
   return options[0]?.step||null;
 }
-export function nextAdventureHint(puzzle,progress,tier=4,focus=-1){
+export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=false){
   const rows=puzzle?.rows,cols=puzzle?.cols;
   if(!Number.isInteger(rows)||!Number.isInteger(cols)||!Array.isArray(puzzle.cells)||
      !Array.isArray(progress?.cells)||rows*cols!==puzzle.cells.length||
@@ -940,7 +963,7 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1){
   }
   if(!houses.length&&!activeRules.length)
     return {status:'unsupported',level:0,step:null};
-  const state=runCandidates(puzzle,progress,houses,domains);
+  const state=runCandidates(puzzle,progress,houses,domains,trustNotes,activeRules);
   // Visible duplicate digits contradict an all-different rule: no logical
   // deduction from an inconsistent premise should be suggested.
   for(const house of houses){
@@ -948,13 +971,22 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1){
     if(distinct(placed).length!==placed.length)
       return {status:'conflict',level:0,step:null};
   }
-  const step=chooseStep(puzzle,progress,domains,houses,sectors,state,
+  if(state.notesConflict)return {status:'notes_conflict',level:0,step:null};
+  let step=chooseStep(puzzle,progress,domains,houses,sectors,state,
     Math.min(tier,4),focus);
+  if(state.assumed&&tier>=4){
+    const graph=trustedGraphHint(progress,{domains,houses},state,cols,focus);
+    const impact=s=>s?hintImpact(s,noteDigits(progress.cells[s.cell],domains[s.cell]||9)): {rank:0,count:0};
+    const a=impact(step),b=impact(graph);
+    if(graph&&(b.rank>a.rank||b.rank===a.rank&&(b.count>a.count||
+      graph.cell===focus&&step?.cell!==focus)))step=graph;
+  }
   // Join independently proven variant arithmetic with Sudoku all-different
   // reasoning. A sum group can guarantee a digit within a house without
   // fixing which of its arrow-shaft cells contains it.
   const combined=findCombinedConstraintHint(puzzle,progress,
     {domains,houses},state,activeRules,Math.min(tier,4),focus);
+  if(combined&&state.assumed)combined.assumptionBased=true;
   // Keep a direct, immediately explained variant proof if one exists.
   // Generalized N-subsets should not drown out arrow/thermo/clone/odd hints
   // just because both methods can eliminate the focused candidate.

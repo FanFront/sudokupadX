@@ -1,5 +1,5 @@
 // Browser inference happens off the UI thread, independently of the live board.
-export function computeBrowserHint(input,cells,tier,focus=null){
+export function computeBrowserHint(input,cells,tier,focus=null,trustNotes=false){
   const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'});
   let settled=false,rejectTask;
   const promise=new Promise((resolve,reject)=>{
@@ -16,7 +16,7 @@ export function computeBrowserHint(input,cells,tier,focus=null){
       reject(Error(error.message||'WASM 提示线程异常'));
     };
   });
-  worker.postMessage({input,cells,tier,focus});
+  worker.postMessage({input,cells,tier,focus,trustNotes});
   return {promise,cancel(){
     if(settled)return;
     settled=true;worker.terminate();
@@ -24,7 +24,7 @@ export function computeBrowserHint(input,cells,tier,focus=null){
   }};
 }
 
-export function computeAdventureHint(puzzle,progress,tier,focus=-1){
+export function computeAdventureHint(puzzle,progress,tier,focus=-1,trustNotes=false){
   const worker=new Worker(new URL('./adventure-worker.js',import.meta.url),{type:'module'});
   let settled=false,rejectTask;
   const promise=new Promise((resolve,reject)=>{
@@ -41,7 +41,7 @@ export function computeAdventureHint(puzzle,progress,tier,focus=-1){
       reject(Error(error.message||'冒险谜题推理线程异常'));
     };
   });
-  worker.postMessage({puzzle,progress,tier,focus});
+  worker.postMessage({puzzle,progress,tier,focus,trustNotes});
   return {promise,cancel(){
     if(settled)return;
     settled=true;worker.terminate();
@@ -50,7 +50,7 @@ export function computeAdventureHint(puzzle,progress,tier,focus=-1){
 }
 
 
-function coreWorker(board,tier,action){
+function coreWorker(board,tier,action,notes=null){
   const worker=new Worker(new URL('./sudoku-core-worker.js',import.meta.url),{type:'module'});
   let settled=false,rejectTask;
   const promise=new Promise((resolve,reject)=>{
@@ -67,14 +67,14 @@ function coreWorker(board,tier,action){
       reject(Error(error.message||'sudoku-core Worker 异常'));
     };
   });
-  worker.postMessage({board,tier,action});
+  worker.postMessage({board,tier,action,notes});
   return {promise,cancel(){
     if(settled)return;
     settled=true;worker.terminate();rejectTask(Error('已取消推理'));
   }};
 }
-export function computeClassicHint(board,tier){
-  return coreWorker(board,tier,'hint');
+export function computeClassicHint(board,tier,notes=null){
+  return coreWorker(board,tier,'hint',notes);
 }
 export function analyzeClassicBoard(board){
   return coreWorker(board,4,'analyze');

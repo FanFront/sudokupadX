@@ -1,10 +1,10 @@
 // sudoku-core runs away from the UI on both Android WebView and browsers.
-import {teachHint,analyze,hasAnySolution,isUniqueSolution} from 'sudoku-core';
-import {adaptCoreTeaching} from './sudoku-core-adapter.js';
+import {teachHint,analyze,hasAnySolution,isUniqueSolution,candidatesFromBoard} from 'sudoku-core';
+import {adaptCoreTeaching,buildTrustedClassicCandidates,markTrustedResult} from './sudoku-core-adapter.js';
 
 self.onmessage=event=>{
   try{
-    const {board,tier,action}=event.data||{};
+    const {board,tier,action,notes}=event.data||{};
     if(!Array.isArray(board)||board.length!==81)
       throw Error('标准数独棋盘格式不正确');
     if(action==='analyze'){
@@ -15,11 +15,14 @@ self.onmessage=event=>{
       self.postMessage({type:'done',result:null});
       return;
     }
-    const tip=teachHint(board);
+    const trust=Array.isArray(notes)&&notes.some(list=>list.length);
+    const candidates=trust?buildTrustedClassicCandidates(board,candidatesFromBoard(board),notes):null;
+    if(trust&&!candidates){self.postMessage({type:'done',result:null});return;}
+    const tip=trust?teachHint(board,candidates,'continue'):teachHint(board);
     const method=String(tip?.strategy||'');
     const unique=/Unique Rectangle|BUG\+1/.test(method)
       ?isUniqueSolution(board):false;
-    const result=adaptCoreTeaching(tip,board,tier,unique);
+    const result=markTrustedResult(adaptCoreTeaching(tip,board,tier,unique),trust);
     self.postMessage({type:'done',result});
   }catch(error){
     self.postMessage({type:'error',error:String(error?.message||error)});

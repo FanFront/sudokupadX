@@ -97,11 +97,12 @@ fn restore_progress(
 // the mutex. Expensive level-5 verification never blocks the game's session.
 #[tauri::command]
 async fn hint_step(
-    tier: u8, state: State<'_, AppState>
+    tier: u8, trust_notes:Option<bool>, state: State<'_, AppState>
 ) -> Result<sudokupadx_core::creator::HintResponse, String> {
     let (n, grid, rules, notes)=with_session(&state, |session|session.hint_input())?;
     tauri::async_runtime::spawn_blocking(move ||
-        sudokupadx_core::creator::next_hint_with_notes(n,&grid,&rules,tier,&notes)
+        if trust_notes.unwrap_or(false){sudokupadx_core::creator::next_hint_trusting_notes(n,&grid,&rules,tier,&notes,None)}
+        else{sudokupadx_core::creator::next_hint_with_notes(n,&grid,&rules,tier,&notes)}
     ).await.map_err(|error|format!("提示计算中断：{error}"))?
 }
 
@@ -109,12 +110,12 @@ async fn hint_step(
 // the normal hint. The focus only filters certified steps, never changes rules.
 #[tauri::command]
 async fn hint_step_focus(
-    tier:u8, focus:String, state:State<'_, AppState>
+    tier:u8, focus:String, trust_notes:Option<bool>, state:State<'_, AppState>
 ) -> Result<sudokupadx_core::creator::HintResponse,String> {
     let (n,grid,rules,notes)=with_session(&state,|session|session.hint_input())?;
     tauri::async_runtime::spawn_blocking(move ||
-        sudokupadx_core::creator::next_hint_with_focus(
-            n,&grid,&rules,tier,&notes,Some(&focus))
+        if trust_notes.unwrap_or(false){sudokupadx_core::creator::next_hint_trusting_notes(n,&grid,&rules,tier,&notes,Some(&focus))}
+        else{sudokupadx_core::creator::next_hint_with_focus(n,&grid,&rules,tier,&notes,Some(&focus))}
     ).await.map_err(|error|format!("专项提示计算中断：{error}"))?
 }
 

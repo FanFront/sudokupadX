@@ -19,7 +19,7 @@ import {filterBundledEntries, bundledEntrySubtitle} from './bundled-library.js';
 import {setupLessonPage} from './lesson-page.js';
 import {setupCreatorUI} from './creator/ui.js';
 import {computeBrowserHint,computeAdventureHint,computeClassicHint,analyzeClassicBoard} from './hints/runner.js';
-import {eligibleClassicNine,currentClassicBoard,chooseClassicHint,formatClassicAnalysis} from './hints/sudoku-core-adapter.js';
+import {eligibleClassicNine,currentClassicBoard,chooseClassicHint,formatClassicAnalysis,markTrustedResult} from './hints/sudoku-core-adapter.js';
 import {usesTypedHintEngine} from './hints/mode.js';
 import {findPencilSubsetHint,preferPencilSubset} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
@@ -145,6 +145,9 @@ async function requestHint(applyAutomatically=false){
   const focus=selected;
   const visible=[...progress.visible];
   const cells=progress.cells.map(cloneCell);
+  const trustedNotes=cells.map((cell,i)=>visible[i]===false||puzzle.cells[i]?.given!=null||cell.value!=null?[]:
+    [...new Set((cell.center?.length?cell.center:cell.corner||[]).map(Number).filter(d=>Number.isInteger(d)&&d>=1&&d<=9))]);
+  const trustNotes=applyAutomatically&&trustedNotes.some(list=>list.length);
   const typed=usesTypedHintEngine(puzzle);
   const classicBoard=eligibleClassicNine(puzzle,visible)?currentClassicBoard(puzzle,cells):null;
   $('hintAnalyzeButton').hidden=!classicBoard;
@@ -157,19 +160,20 @@ async function requestHint(applyAutomatically=false){
     $('hintSupportNote').textContent+=' 本题尚未完整支持：'+
       missing.slice(0,3).join('、')+
       (missing.length>3?' 等':'')+
-      '。本次只显示能够从已核验规则独立证明的步骤。';
+      '。本次只使用已支持的题面约束。';
   }
+  if(trustNotes)$('hintSupportNote').textContent+=' 提示+：有手记的格以手记为候选域，未标记格保留完整可行范围；不要求独立证明漏标。';
   try{
     // Legacy standalone 9×9 linked/Boss SCLs lack local-generator solverRules.
     // Route them to independently verified typed constraints on both platforms.
     const targetTechnique=typed?'':technique;
     const task=typed
-      ?computeAdventureHint(puzzle,{cells,visible},tier,focus)
+      ?computeAdventureHint(puzzle,{cells,visible},tier,focus,trustNotes)
       :native?{promise:call(targetTechnique?'hint_step_focus':'hint_step',
-          targetTechnique?{tier,focus:targetTechnique}:{tier})}
-        :computeBrowserHint(activeRawInput,cells,tier,targetTechnique);
+          targetTechnique?{tier,focus:targetTechnique,trustNotes}:{tier,trustNotes})}
+        :computeBrowserHint(activeRawInput,cells,tier,targetTechnique,trustNotes);
     const coreTask=!targetTechnique&&classicBoard&&tier>1?
-      computeClassicHint(classicBoard,tier):null;
+      computeClassicHint(classicBoard,tier,trustNotes?trustedNotes:null):null;
     hintTask={cancel(){
       task.cancel?.();
       coreTask?.cancel();
@@ -180,8 +184,9 @@ async function requestHint(applyAutomatically=false){
     ]);
     if(serial!==hintSerial)return;
     hintTask=null;
-    const baseResult=technique?originalResult:
-      chooseClassicHint(originalResult,coreResult,cells);
+    const nativeResult=typed?originalResult:markTrustedResult(originalResult,trustNotes);
+    const baseResult=technique||nativeResult?.status==='notes_conflict'?nativeResult:
+      chooseClassicHint(nativeResult,coreResult,cells);
     // Focused chain/colour output must NOT be displaced by a pencil subset
     // or an unrelated third-party 9×9 deduction.
     const pencil=technique?null:
@@ -189,12 +194,12 @@ async function requestHint(applyAutomatically=false){
     const result=technique?baseResult:
       preferPencilSubset(baseResult,pencil,focus,cells,applyAutomatically);
     const data=describeHint(result,puzzle.cols,cells);
-    if(technique){
+    if(technique&&!typed){
       $('hintSupportNote').textContent+=' 本步强弱链接与染色来自 SudokuPadX 原生 Rust / WASM 求解器，'+
-        '棋盘将显示该步骤开始前已推导出的候选数；不会利用玩家手记作证明。';
+        '棋盘将显示该步骤开始前的候选数；'+(trustNotes?'以玩家手记为推理前提。':'不会利用玩家手记作证明。');
     }
     if(result?.step?.source==='sudoku-core')
-      $('hintSupportNote').textContent+=' 已使用 sudoku-core 独立验证的标准数独逻辑；不适用于变体或未揭开的谜题。';
+      $('hintSupportNote').textContent+=trustNotes?' 已使用 sudoku-core 基于手记的标准数独逻辑。':' 已使用 sudoku-core 独立验证的标准数独逻辑；不适用于变体或未揭开的谜题。';
     $('hintSupportNote').textContent+=' 建议等级：A 确定数字 ＞ B 批量排除 ＞ C 单一排除；技巧等级是使用的推理复杂度，与建议等级不同。';
     if(result?.step?.assumptionBased)
       $('hintSupportNote').textContent+=applyAutomatically

@@ -31,10 +31,10 @@ export function buildHintPlusUpdates(puzzle,progress,response,canPlaceIndex=()=>
   if(response?.status!=='step'||!response.step)return [];
   const step=response.step;
   const removed=new Set((step.removed||[]).map(String));
-  const placement=!step.assumptionBased&&!step.forceElimination&&
+  const placement=!step.forceElimination&&
     step.method!=='search_contradiction'&&
     (step.placement===true||
-      step.before?.length>1&&step.remaining?.length===1);
+      !step.assumptionBased&&step.before?.length>1&&step.remaining?.length===1);
   const forced=placement?String(step.remaining[0]):null;
   const indices=[...new Set([step.cell,...(step.affectedCells||[])])];
   const updates=[];
@@ -44,7 +44,7 @@ export function buildHintPlusUpdates(puzzle,progress,response,canPlaceIndex=()=>
     const corner=(cell.corner||[]).filter(mark=>!removed.has(String(mark)));
     const center=(cell.center||[]).filter(mark=>!removed.has(String(mark)));
     // Conditional eliminations act only on actually marked candidates.
-    if(step.assumptionBased&&corner.length===(cell.corner||[]).length&&
+    if(step.assumptionBased&&!(placement&&index===step.cell)&&corner.length===(cell.corner||[]).length&&
        center.length===(cell.center||[]).length)continue;
     const direct=index===step.cell?forced:null;
     const proposed=proposedUpdate(index,corner,center,direct,canPlaceIndex);
