@@ -136,7 +136,8 @@ async function requestHint(applyAutomatically=false){
   showHintProof(null);
   $('hintPanel').hidden=false;
   $('hintTitle').textContent='正在计算逻辑步骤…';
-  $('hintDescription').textContent='正在基于当前大数字与题面规则验证下一步，并跳过中心候选数中已经完成的排除。';
+  $('hintDescription').textContent='正在基于当前大数字与题面规则计算下一步，并跳过已完成的排除。';
+  if(applyAutomatically)$('hintDescription').textContent='正在基于当前题面和玩家手记计算可执行步骤…';
   $('hintCandidates').textContent='';
   requestDraw();
   const technique=$('hintTechnique').value;
@@ -186,7 +187,7 @@ async function requestHint(applyAutomatically=false){
     const pencil=technique?null:
       findPencilSubsetHint(puzzle,{cells,visible},tier,focus);
     const result=technique?baseResult:
-      preferPencilSubset(baseResult,pencil,focus,cells);
+      preferPencilSubset(baseResult,pencil,focus,cells,applyAutomatically);
     const data=describeHint(result,puzzle.cols,cells);
     if(technique){
       $('hintSupportNote').textContent+=' 本步强弱链接与染色来自 SudokuPadX 原生 Rust / WASM 求解器，'+
@@ -196,8 +197,9 @@ async function requestHint(applyAutomatically=false){
       $('hintSupportNote').textContent+=' 已使用 sudoku-core 独立验证的标准数独逻辑；不适用于变体或未揭开的谜题。';
     $('hintSupportNote').textContent+=' 建议等级：A 确定数字 ＞ B 批量排除 ＞ C 单一排除；技巧等级是使用的推理复杂度，与建议等级不同。';
     if(result?.step?.assumptionBased)
-      $('hintSupportNote').textContent+=' 本次为条件式中心手记推理，'+
-        '请先核实紫色格候选数已列全；它不是已验证的必然排除。';
+      $('hintSupportNote').textContent+=applyAutomatically
+        ?' 提示+ 将以当前手记为前提直接执行；若手记有误，结果也可能有误。'
+        :' 本次为条件式中心手记推理，请先核实紫色格候选数已列全；它不是已验证的必然排除。';
     currentHint=result.status==='step'?data:null;
     showHintProof(currentHint?.proof,puzzle.cols);
     if((typed||applyAutomatically)&&currentHint)focusHintTarget(data.target);
@@ -206,10 +208,6 @@ async function requestHint(applyAutomatically=false){
     $('hintCandidates').textContent=data.candidates;
     requestDraw();
     if(!applyAutomatically||result.status!=='step'||!result.step)return;
-    if(result.step.assumptionBased){
-      toast('提示+ 不会自动执行尚未证明的条件式手记推理');
-      return;
-    }
     const updates=buildHintPlusUpdates(puzzle,progress,result,
       index=>!lockedBossGate(puzzle,index,localStorage));
     if(!updates.length){
@@ -230,11 +228,13 @@ async function requestHint(applyAutomatically=false){
       const filled=updates.filter(update=>update.value!=null).length;
       // Keep the reason visible after clearing stale target highlights.
       $('hintPanel').hidden=false;
-      $('hintTitle').textContent='提示+ 已执行 · '+data.title;
+      $('hintTitle').textContent='提示+ 已执行 · '+(result.step.assumptionBased?data.title.replace('待验证 · ','基于手记 · '):data.title);
       $('hintDescription').textContent=data.description;
       $('hintCandidates').textContent='已更新 '+(change.changes?.length||0)+
         ' 格'+(filled?'，其中 '+filled+' 格已填入大数字':'')+'。可通过撤销恢复。';
-      $('hintSupportNote').textContent='只执行已证明的逻辑排除；当用户手记在本步后仅剩一个候选数时，会按该手记直接填入。普通提示仍不会修改盘面。';
+      $('hintSupportNote').textContent=result.step.assumptionBased
+        ?'本步以玩家当前手记为前提执行，未独立验证手记是否完整；若手记有误，结果也可能有误。普通提示仍不会修改盘面，可撤销本步。'
+        :'本步排除已验证；当用户手记在本步后仅剩一个候选数时，会按该手记直接填入。普通提示仍不会修改盘面。';
     }finally{pending=false;}
   }catch(error){
     if(serial!==hintSerial)return;
