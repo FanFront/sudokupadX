@@ -138,7 +138,7 @@ export function findPencilSubsetHint(puzzle,progress,tier=4,focus=-1){
   return step?{status:'step',level:2,step}:null;
 }
 
-export function preferPencilSubset(base,pencil,focus=-1,cells=[]){
+export function preferPencilSubset(base,pencil,focus=-1,cells=[],trustNotes=false){
   if(pencil?.status!=='step')return base;
   if(['conflict','complete'].includes(base?.status))return base;
   if(base?.status!=='step')return pencil;
@@ -150,6 +150,17 @@ export function preferPencilSubset(base,pencil,focus=-1,cells=[]){
   };
   const baseRank=hintImpact(baseStep,marked(baseStep?.cell)).rank;
   const pencilRank=hintImpact(step,marked(step.cell)).rank;
+  // Hint+ treats handwritten candidates as premises. Prefer useful note-based
+  // deductions over weaker exclusions, but retain independent placements.
+  if(trustNotes&&step.assumptionBased){
+    if(baseRank===3)return base;
+    const actionable=hintImpact(step,marked(step.cell));
+    const prior=hintImpact(baseStep,marked(baseStep?.cell));
+    const after=marked(step.cell).filter(d=>!step.removed.includes(d));
+    if(actionable.count&&after.length===1)return pencil;
+    if(actionable.rank>prior.rank||
+       (actionable.rank===prior.rank&&actionable.count>prior.count))return pencil;
+  }
   // A verified placement must always remain above note-based eliminations.
   if(baseRank===3 || pencilRank<baseRank)return base;
   if(!step.assumptionBased&&pencilRank>baseRank)return pencil;
