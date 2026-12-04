@@ -24,15 +24,14 @@ function proposedUpdate(index,corner,center,forced=null,canPlaceIndex=()=>true) 
     :{index,corner,center};
 }
 
-// A verified hint may eliminate several marks in its target and affected cells.
+// Hint+ explicitly accepts player-note assumptions as well as verified hints.
 // A direct solver placement takes precedence over possibly incomplete user notes.
 // A handwritten singleton can also be promoted, but only on the touched cells.
 export function buildHintPlusUpdates(puzzle,progress,response,canPlaceIndex=()=>true) {
-  if(response?.status!=='step'||!response.step||
-     response.step.assumptionBased===true)return [];
+  if(response?.status!=='step'||!response.step)return [];
   const step=response.step;
   const removed=new Set((step.removed||[]).map(String));
-  const placement=!step.forceElimination&&
+  const placement=!step.assumptionBased&&!step.forceElimination&&
     step.method!=='search_contradiction'&&
     (step.placement===true||
       step.before?.length>1&&step.remaining?.length===1);
@@ -44,6 +43,9 @@ export function buildHintPlusUpdates(puzzle,progress,response,canPlaceIndex=()=>
     const cell=progress.cells[index];
     const corner=(cell.corner||[]).filter(mark=>!removed.has(String(mark)));
     const center=(cell.center||[]).filter(mark=>!removed.has(String(mark)));
+    // Conditional eliminations act only on actually marked candidates.
+    if(step.assumptionBased&&corner.length===(cell.corner||[]).length&&
+       center.length===(cell.center||[]).length)continue;
     const direct=index===step.cell?forced:null;
     const proposed=proposedUpdate(index,corner,center,direct,canPlaceIndex);
     if(proposed.value!=null||
