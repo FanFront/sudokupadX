@@ -1,5 +1,5 @@
 // Conservative adapter for MIT sudoku-core v4.x. Only the certified, fully
-// visible, non-variant 9x9 grids use it. No player notes are solver premises.
+// visible, non-variant 9x9 grids use it. Hint+ alone can seed candidate domains.
 import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 
@@ -96,6 +96,33 @@ export function currentClassicBoard(puzzle,cells){
     board.push(given??player??null);
   }
   return board;
+}
+
+// Empty notes mean unknown, not an empty domain. Fixed cells ignore notes.
+export function buildTrustedClassicCandidates(board,legal,notes){
+  const candidates=board.map((v,i)=>{
+    if(v!=null&&v!==0)return [];
+    const marked=notes[i]||[];
+    return (legal[i]||[]).filter(d=>!marked.length||marked.includes(d));
+  });
+  if(candidates.some((ds,i)=>board[i]==null&&!ds.length))return null;
+  for(let k=0;k<9;k++){
+    const houses=[Array.from({length:9},(_,i)=>k*9+i),Array.from({length:9},(_,i)=>i*9+k),
+      Array.from({length:9},(_,i)=>(Math.floor(k/3)*3+Math.floor(i/3))*9+(k%3)*3+i%3)];
+    for(const h of houses){
+      const singles=h.flatMap(i=>board[i]!=null?[board[i]]:candidates[i].length===1?candidates[i]:[]);
+      if(new Set(singles).size!==singles.length)return null;
+      if(Array.from({length:9},(_,i)=>i+1).some(d=>!h.some(i=>board[i]===d||candidates[i].includes(d))))return null;
+    }
+  }
+  return candidates;
+}
+
+export function markTrustedResult(result,trust){
+  if(!trust||result?.status!=='step'||!result.step)return result;
+  const step=result.step;
+  return {...result,step:{...step,assumptionBased:true,
+    placement:!step.forceElimination&&step.method!=='search_contradiction'&&step.remaining?.length===1}};
 }
 
 export function adaptCoreTeaching(tip,board,tier=4,unique=false){
