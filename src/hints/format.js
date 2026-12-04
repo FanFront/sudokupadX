@@ -139,7 +139,7 @@ export function describeHint(response,size,cells=[]){
         ?'中心手记'+(step.subsetSize===2?'数对':
           step.subsetSize===3?'三数组':step.subsetSize+' 数组')
         :TECHNIQUES[step.method]||step.label||step.method)+' · 技巧等级 '+level+' · 建议 '+impact.label,
-    description:(conditional?'【条件推理，不是已证明的排除】 ':'')+
+    description:(conditional?'【基于玩家手记的条件推理，不是已证明的排除】 ':'')+
       cellName(step.cell,size)+'：'+rationale+
       ' 由此'+action+'。'+(sourceCells.length?
         ' 参考格：'+sourceCells.slice(0,12).map(i=>cellName(i,size)).join('、')+
