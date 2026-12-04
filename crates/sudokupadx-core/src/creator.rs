@@ -2007,6 +2007,41 @@ mod tests{
         assert!(hint.step.is_none());
     }
     #[test]
+    fn trusted_notes_are_domains_only_for_hint_plus(){
+        for n in [4,6,9] {
+            let grid=vec![0;n*n];
+            let mut notes=vec![Vec::new();n*n];
+            notes[0]=vec![2];
+            assert_ne!(next_hint_with_notes(n,&grid,&[],1,&notes).unwrap().status,"step");
+            let result=next_hint_trusting_notes(n,&grid,&[],1,&notes,None).unwrap();
+            assert_eq!(result.status,"step");
+            let step=result.step.unwrap();
+            assert_eq!(step.cell,0);
+            assert_eq!(step.remaining,vec![2]);
+            notes[1]=vec![2];
+            assert_eq!(next_hint_trusting_notes(n,&grid,&[],1,&notes,None).unwrap().status,"notes_conflict");
+        }
+    }
+    #[test]
+    fn trusted_notes_enable_native_fish_on_an_empty_board(){
+        let n=9;
+        let grid=vec![0;n*n];
+        let mut notes=vec![Vec::new();n*n];
+        for row in [0,3]{
+            for col in 1..8{
+                notes[row*n+col]=(2..=9).collect();
+            }
+        }
+        let target=n;
+        notes[target]=vec![1,4];
+        assert_ne!(next_hint_with_notes(n,&grid,&[],3,&notes).unwrap().status,"step");
+        let result=next_hint_trusting_notes(n,&grid,&[],3,&notes,None).unwrap();
+        assert_eq!(result.status,"step");
+        let step=result.step.unwrap();
+        assert_eq!(step.cell,target);
+        assert_eq!(step.remaining,vec![4]);
+    }
+    #[test]
     fn hint_prioritizes_a_determined_digit_above_batch_eliminations(){
         let mut grid=vec![0u8;16];
         grid[0]=1;grid[1]=2;grid[2]=3;
