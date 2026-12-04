@@ -38,12 +38,23 @@ test('verified direct placement works without prior notes, overriding a mistaken
   })),[{index:5,corner:[],center:[],value:'3'}]);
 });
 
-test('unverified conditional hints cannot silently alter the game',()=>{
+test('hint+ applies conditional pencil eliminations and promotes remaining notes',()=>{
   const {puzzle,progress}=setup();
   progress.cells[3].center=['1','2'];
   assert.deepEqual(buildHintPlusUpdates(puzzle,progress,verified({
     cell:3,removed:[2],remaining:[1],before:[1,2],assumptionBased:true
-  })),[]);
+  })),[{index:3,corner:[],center:[],value:'1'}]);
+  progress.cells[4].center=['3','4','5','9'];
+  progress.cells[5].center=['7'];
+  progress.visible[6]=false;
+  progress.cells[6].center=['3','9'];
+  assert.deepEqual(buildHintPlusUpdates(puzzle,progress,verified({
+    cell:4,removed:[3,4],remaining:[5,9],before:[3,4,5,9],
+    assumptionBased:true,forceElimination:true,affectedCells:[5,6,7]
+  })),[{index:4,corner:[],center:['5','9']}]);
+  assert.deepEqual(buildHintPlusUpdates(puzzle,progress,verified({
+    cell:3,removed:[2],remaining:[1],before:[1,2],assumptionBased:true
+  }),()=>false),[{index:3,corner:[],center:['1']}]);
   assert.deepEqual(buildHintPlusUpdates(puzzle,progress,{status:'stalled'}),[]);
 });
 

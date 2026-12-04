@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {findPencilSubsetHint,preferPencilSubset}
   from '../src/hints/pencil-subsets.js';
 import {describeHint} from '../src/hints/format.js';
+import {buildHintPlusUpdates} from '../src/hints/apply.js';
 
 const at=(r,c)=>r*9+c;
 function board(generated=false){
@@ -113,4 +114,15 @@ test('notes with an already filled source or a visible contradiction cannot cert
   puzzle.cells[at(1,1)].given='6';
   puzzle.cells[at(2,2)].given='6'; // duplicates in the same 3×3 box
   assert.equal(findPencilSubsetHint(puzzle,progress,4,target),null);
+});
+
+test('Hint+ trusts a conditional triple, but ordinary hint priority is unchanged',()=>{
+  const {puzzle,progress,target}=board();
+  const pencil=findPencilSubsetHint(puzzle,progress,4,target);
+  const base={status:'step',step:{method:'peer_elimination',cell:target,removed:[3,4],remaining:[5,9],before:[3,4,5,9]}};
+  assert.equal(preferPencilSubset(base,pencil,target,progress.cells),base);
+  assert.equal(preferPencilSubset(base,pencil,target,progress.cells,true),pencil);
+  assert.deepEqual(buildHintPlusUpdates(puzzle,progress,pencil),[{index:target,corner:[],center:[],value:'9'}]);
+  const placement={status:'step',step:{method:'hidden_single',cell:target,removed:[3,4,5],remaining:[9],before:[3,4,5,9]}};
+  assert.equal(preferPencilSubset(placement,pencil,target,progress.cells,true),placement);
 });
