@@ -87,6 +87,14 @@ impl WasmPuzzleEngine {
         to_json(&hint)
     }
 
+    pub fn hint_step_trusting_notes(&self,tier:u8,focus:&str)->Result<String,JsValue>{
+        let session=self.session.as_ref().ok_or_else(|| js_error("No puzzle is open."))?;
+        let (n,grid,rules,notes)=session.hint_input().map_err(js_error)?;
+        let focus=if focus.is_empty(){None}else{Some(focus)};
+        let hint=core::creator::next_hint_trusting_notes(n,&grid,&rules,tier,&notes,focus).map_err(js_error)?;
+        to_json(&hint)
+    }
+
     pub fn check_progress(&mut self) -> Result<String, JsValue> {
         let session = self.session.as_ref().ok_or_else(|| js_error("No puzzle is open."))?;
         to_json(&session.check_progress())
