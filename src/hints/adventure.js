@@ -4,6 +4,7 @@
 import {typedConstraints} from './constraint-data.js';
 import {findCombinedConstraintHint} from './constraint-propagation.js';
 import {hintImpact} from './priority.js';
+import {trustedGraphHint} from './trusted-graph.js';
 
 const SIZES=new Set([4,6,9]);
 const whole=n=>Array.from({length:n},(_,i)=>i+1);
@@ -343,16 +344,17 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
     }
   }
   if(tier>=3){
-    // Fish are scoped to one explicit 9×9 Sudoku grid. Never form a fish
+    // Fish are scoped to one explicit Sudoku grid. Never form a fish
     // across physically separate grids that merely share global coordinates.
     for(const s of sectors){
-      if(s.width!==9)continue;
-      for(let axis=0;axis<2;axis++)for(let d=1;d<=9;d++){
-        const lines=Array.from({length:9},(_,r)=>Array.from({length:9},(_,c)=>
+      const n=s.width;
+      if(![4,6,9].includes(n)||(!state.assumed&&n!==9))continue;
+      for(let axis=0;axis<2;axis++)for(let d=1;d<=n;d++){
+        const lines=Array.from({length:n},(_,r)=>Array.from({length:n},(_,c)=>
           axis===0?(s.top+r)*cols+s.left+c:(s.top+c)*cols+s.left+r));
         const locations=lines.map(line=>line.filter(i=>candidates[i]?.includes(d)));
-        for(let size=2;size<=Math.min(tier>=4?4:3,4);size++){
-          const eligible=whole(9).map(x=>x-1).filter(i=>
+        for(let size=2;size<=Math.min(tier>=4?4:3,n-1);size++){
+          const eligible=whole(n).map(x=>x-1).filter(i=>
             locations[i].length>=2&&locations[i].length<=size&&
             locations[i].every(j=>isVisible(progress,j)));
           for(const base of combinations(eligible,size)){
@@ -361,13 +363,13 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
             if(cover.length!==size)continue;
             const method=['','', 'x_wing','swordfish','jellyfish'][size];
             const level=size===4?4:3,sources=base.flatMap(i=>locations[i]);
-            for(let line=0;line<9;line++){
+            for(let line=0;line<n;line++){
               if(base.includes(line))continue;
               for(const c of cover){
                 const target=lines[line][c];
                 if(!candidates[target]?.includes(d)||!isVisible(progress,target))continue;
                 add(method,target,[d],candidates[target].filter(x=>x!==d),
-                  sources,'在此 9×9 数独内，'+size+' 条行或列把 '+d+
+                  sources,'在此 '+n+'×'+n+' 数独内，'+size+' 条行或列把 '+d+
                   ' 限制在相同的 '+size+' 条交叉单位中，其他位置不能再填 '+d+'。',level,true);
               }
             }
@@ -970,8 +972,15 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       return {status:'conflict',level:0,step:null};
   }
   if(state.notesConflict)return {status:'notes_conflict',level:0,step:null};
-  const step=chooseStep(puzzle,progress,domains,houses,sectors,state,
+  let step=chooseStep(puzzle,progress,domains,houses,sectors,state,
     Math.min(tier,4),focus);
+  if(state.assumed&&tier>=4){
+    const graph=trustedGraphHint(progress,{domains,houses},state,cols,focus);
+    const impact=s=>s?hintImpact(s,noteDigits(progress.cells[s.cell],domains[s.cell]||9)): {rank:0,count:0};
+    const a=impact(step),b=impact(graph);
+    if(graph&&(b.rank>a.rank||b.rank===a.rank&&(b.count>a.count||
+      graph.cell===focus&&step?.cell!==focus)))step=graph;
+  }
   // Join independently proven variant arithmetic with Sudoku all-different
   // reasoning. A sum group can guarantee a digit within a house without
   // fixing which of its arrow-shaft cells contains it.
