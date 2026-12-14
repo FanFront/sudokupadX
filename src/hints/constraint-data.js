@@ -9,7 +9,7 @@ const TYPES=new Set([
   'shadow_lower','greater_neighbors','magic_square','crystal_cage',
   'classic_sudoku','anti_knight_anchors','anti_kropki_black',
   'anti_whisper_anchors','odd','even','inequality','clone',
-  'indexing_rows','little_killer','x_sums','sandwich',
+  'indexing_rows','numbered_room','little_killer','x_sums','sandwich',
   'skyscraper','ambiguous_thermo'
 ]);
 const pos=(value,rows,cols)=>{
@@ -72,6 +72,14 @@ export function typedConstraints(puzzle,progress){
       .includes(type)&&(rows!==9||cols!==9))continue;
     if(type==='anti_kropki_black'&&
        (cells.length!==81||cells.some((v,i)=>v!==i)))continue;
+    if(type==='numbered_room'){
+      if(rows!==9||cols!==9||cells.length!==9||!validDigit(raw.clue))continue;
+      const stride=cells[1]-cells[0];
+      if(![1,9].includes(Math.abs(stride))||
+        (Math.abs(stride)===1&&Math.floor(cells[0]/9)!==Math.floor(cells[8]/9))||
+        !cells.every((v,k)=>v===cells[0]+k*stride))continue;
+      rule.clue=raw.clue;
+    }
     if(type==='indexing_rows'&&
        (rows!==9||cols!==9||cells.length!==81||cells.some((v,i)=>v!==i)))
       continue;

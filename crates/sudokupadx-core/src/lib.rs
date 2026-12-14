@@ -273,6 +273,10 @@ fn bundled_legacy_hint_constraints(input: &str, root: &Value,
     rows: usize, cols: usize) -> Vec<Value> {
     if !input.starts_with("scl") { return Vec::new(); }
     let json = match stable_key(input).as_str() {
+        "fnv1a-fe38f155f7c783a5" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-xu2ai5oymi.json"),
+        "fnv1a-46fdc9ce09d94535" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-qs2zx7uynr.json"),
         "fnv1a-5c6daa6106a9c478" =>
             include_str!("../../../public/puzzles/hint-constraints/digits-of-despair.json"),
         "fnv1a-67182433ced04d65" =>
@@ -1522,6 +1526,19 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
         assert_eq!(count("anti_knight_anchors"),1);
         assert!(puzzle.hint_rules.is_none(),
             "Legacy boss must use validated typed constraints, not fake generator rules");
+    }
+
+    #[test]
+    fn room_and_skyline_bosses_load_their_exact_clues() {
+        for (input,kind,count) in [
+            (include_str!("../../../public/puzzles/boss-qs2zx7uynr.scl"),"numbered_room",11),
+            (include_str!("../../../public/puzzles/boss-xu2ai5oymi.scl"),"skyscraper",8),
+        ] {
+            let puzzle=load(input).unwrap();
+            assert_eq!(puzzle.hint_constraints.len(),21);
+            assert_eq!(puzzle.hint_constraints.iter()
+                .filter(|r|r["type"]==kind).count(),count);
+        }
     }
 
     #[test]

@@ -1,6 +1,7 @@
 import {TECHNIQUES,cellName} from './format.js';
 
 const prompts={
+  numbered_room:'从线索侧开始计数，检查首格的每个候选能否指向包含线索数字的位置。',
   variant_contradiction:'尝试逐一假设其他候选成立，检查行列宫和题目约束能否同时满足。',
   linked_group:'沿相连的黑白点列出可行排列，同时检查笼和与同组不重复。比较各排列中目标格的取值。',
   hidden_single:'逐个查看缺少的数字，哪个数字在这个区域只剩一个位置？',

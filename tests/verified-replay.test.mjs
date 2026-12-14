@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import LZString from 'lz-string';
 import {ADVENTURE_HINT_COVERAGE} from '../src/hints/coverage.js';
+import {withPeerCleanup} from '../src/hints/peer-cleanup.js';
 import {selectHint} from '../src/hints/pencil-subsets.js';
 import {nextAdventureHint} from '../src/hints/adventure.js';
 import {currentDomains,proofRecord,verifiedUpdates} from '../src/hints/verified.js';
@@ -50,12 +51,14 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
       }
       if(base.step?.method==='variant_contradiction')proofs++;
       const result=selectHint(base,puzzle,progress,tier,focus);
-      const updates=verifiedUpdates(puzzle,progress,result);
+      const primary=verifiedUpdates(puzzle,progress,result);
+      const updates=process.env.REPLAY_CLEANUP==='0'?primary:
+        withPeerCleanup(puzzle,progress,result,primary);
       const info=JSON.stringify({turn,result});
       assert.ok(updates.length,info);
       for(const u of updates){
         const answer=solution[u.index];
-        assert.ok(!result.step.removed.includes(answer),info);
+        if(primary.includes(u))assert.ok(!result.step.removed.includes(answer),info);
         if(u.value)assert.equal(Number(u.value),answer,info);
         else assert.ok(u.center.includes(String(answer)),info);
         const old=progress.cells[u.index];

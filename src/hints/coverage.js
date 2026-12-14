@@ -3,6 +3,7 @@
 // missing, but it must NOT be advertised as complete variant-aware solving.
 // Entries are keyed to the bundled catalog, not translated display titles.
 const CERTIFIED=[
+  'boss-qs2zx7uynr','boss-xu2ai5oymi',
   'boss-6cn54q09sv','boss-frudzw3n73','boss-ny34cxleh8',
   'super-linked-hfyjv8jqr5',
   'super-linked-1hh6q5xl6l','super-linked-qfnpbofkiq',
@@ -20,9 +21,7 @@ const GAPS={
   'boss-84lyno986x':['洞穴黑白区域连通','Akari 照明与提灯位置','灯笼邻格计数'],
   'boss-mtrhhm8g95':['动态推导不规则宫','区域连通性和线条跨宫规则'],
   'boss-ofvhfxebg3':['蛇身路径及不接触规则','列索引','奇数标记','杀手笼总和'],
-  'boss-qs2zx7uynr':['房间编号外侧线索','杀手笼总和'],
   'boss-vmp8mhugbr':['交叉处数字数值分摊','十和线动态分段'],
-  'boss-xu2ai5oymi':['外侧摩天楼','圈箭头','黑色倍数点'],
   'boss-boss-a-nights-tale':['星系旋转对称分区','星星数量分组','星系求和和彗星白点'],
   'boss-boss-big-little-lines':['白点和小杀手外侧对角线'],
   'boss-boss-bone-constrictor':['动态不规则宫','石像鬼 X-Sums','黑色倍数点'],

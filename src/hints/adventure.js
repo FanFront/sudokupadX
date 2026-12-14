@@ -1,7 +1,7 @@
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
-import {canSearchVariant,variantProof} from './variant-search.js';
+import {canSearchVariant,variantProof,skylineCandidates} from './variant-search.js';
 import {linkedGroups} from './linked-groups.js';
 import {diagonalSupport} from './diagonal.js';
 import {typedConstraints} from './constraint-data.js';
@@ -770,44 +770,40 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       }
       continue;
     }
+    if(type==='numbered_room'){
+      if(!cells.every(i=>isVisible(progress,i))||
+         !houses.some(h=>h.n===9&&h.cells.length===9&&cells.every(i=>h.cells.includes(i))))continue;
+      const lists=cells.map(i=>values[i]?[values[i]]:candidates[i]||[]);
+      const possible=lists[0].filter(n=>n===1?rule.clue===1:
+        n!==rule.clue&&lists[n-1].includes(rule.clue));
+      if(!possible.length)continue;
+      const explanation='从线索侧看，首格的数字决定 '+rule.clue+' 所在的位置。'+
+        '按首格和各落点的候选，可能的位置为第 '+possible.join('、')+' 格。';
+      cells.forEach((cell,k)=>{
+        if(values[cell])return;
+        const before=lists[k];
+        const keep=k===0?possible:before.filter(d=>d===rule.clue?
+          possible.includes(k+1):possible.some(n=>n!==k+1));
+        add(type,cell,before.filter(d=>!keep.includes(d)),keep,
+          cells.filter(i=>i!==cell),explanation,2,true);
+      });
+      continue;
+    }
     if(type==='skyscraper'){
       // True skyline visibility is counted only when all nine distinct
-      // numbers form a proven row/column house. Search permutations in a
-      // bounded worker; an unfinished search never licenses elimination.
+      // numbers form a proven row/column house. Reuse the same exact
+      // prefix-state search as the level-five verifier.
       if(cells.length!==9||cells.some(i=>!isVisible(progress,i))||
          !houses.some(h=>h.n===9&&h.cells.length===9&&
            cells.every(i=>h.cells.includes(i))))continue;
       const lists=cells.map(i=>values[i]?[values[i]]:candidates[i]||[]);
       if(lists.some(list=>!list.length))continue;
-      const seenDigits=Array(9).fill(0),assign=[],supports=cells.map(()=>new Set());
-      let remainingBudget=500000,aborted=false,valid=false;
-      const walk=(k,tallest,seenCount)=>{
-        if(--remainingBudget<0){aborted=true;return;}
-        // Only heights strictly above the tallest building can create
-        // another visible building, even if all remaining cells are free.
-        if(seenCount>rule.count||
-           seenCount+Math.min(9-k,9-tallest)<rule.count)return;
-        if(k===9){
-          if(seenCount===rule.count){
-            valid=true;
-            assign.forEach((d,j)=>supports[j].add(d));
-          }
-          return;
-        }
-        for(const d of lists[k]){
-          if(seenDigits[d])continue;
-          seenDigits[d]=1;assign.push(d);
-          walk(k+1,Math.max(tallest,d),seenCount+(d>tallest?1:0));
-          assign.pop();seenDigits[d]=0;
-          if(aborted)return;
-        }
-      };
-      walk(0,0,0);
-      if(aborted||!valid)continue;
+      const supports=skylineCandidates(cells,rule.count,lists);
+      if(!supports)continue;
       for(let k=0;k<9;k++){
         const cell=cells[k],before=candidates[cell];
         if(!before)continue;
-        const keep=before.filter(d=>supports[k].has(d));
+        const keep=before.filter(d=>supports[k].includes(d));
         add(type,cell,before.filter(d=>!keep.includes(d)),keep,
           cells.filter(i=>i!==cell),
           '从题目箭头方向看去，只有 '+rule.count+

@@ -23,6 +23,7 @@ import {eligibleClassicNine,currentClassicBoard,chooseClassicHint,formatClassicA
 import {usesTypedHintEngine} from './hints/mode.js';
 import {selectHint} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
+import {withPeerCleanup} from './hints/peer-cleanup.js';
 import {canSearchVariant} from './hints/variant-search.js';
 import {guideView} from './hints/guide.js';
 import {describeHint} from './hints/format.js';
@@ -260,8 +261,10 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     requestDraw();
     if(!applyAutomatically||result.status!=='step'||!result.step)return;
     const plan=trustNotes?buildHintPlusUpdates:verifiedUpdates;
-    const updates=plan(puzzle,progress,result,
+    const primary=plan(puzzle,progress,result,
       index=>!lockedBossGate(puzzle,index,localStorage));
+    const updates=trustNotes||!$('hintCleanup').checked?primary:
+      withPeerCleanup(puzzle,{...progress,entryId:currentEntry?.id},result,primary);
     if(!updates.length){
       toast('这一步没有可清除的已标候选数或可填入的大数字');
       return;
@@ -283,7 +286,9 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
       $('hintTitle').textContent=(trustNotes?'已按手记执行 · ':'提示+ 已执行 · ')+(result.step.assumptionBased?data.title.replace('待验证 · ','基于手记 · '):data.title);
       $('hintDescription').textContent=data.description;
       $('hintCandidates').textContent='已更新 '+(change.changes?.length||0)+
-        ' 格'+(filled?'，其中 '+filled+' 格已填入大数字':'')+'。可通过撤销恢复。';
+        ' 格'+(filled?'，其中 '+filled+' 格已填入大数字':'') +
+        (updates.length>primary.length?'，已同步清理 '+(updates.length-primary.length)+' 格手记':'')+
+        '。可通过撤销恢复。';
       $('hintSupportNote').textContent=trustNotes
         ?'本步以玩家当前手记为前提执行，未独立验证手记是否完整；若手记有误，结果也可能有误。普通提示仍不会修改盘面，可撤销本步。'
         :'本步已验证。空白目标格会显示剩余候选，手记只剩一个数字时仍需独立证明才能填入。';
@@ -956,6 +961,7 @@ function updateSelection() {
   const verify=$('hintFocusButton');
   verify.hidden=!!lessonPractice||!usesTypedHintEngine(puzzle)||
     !canSearchVariant(puzzle,progress?.visible,currentEntry?.id);
+  $('hintCleanupRow').hidden=verify.hidden;
   if(!verify.hidden){
     verify.disabled=selectedCells.length!==1||selected<0||
       puzzle.cells[selected].given!=null||progress.cells[selected].value!=null;

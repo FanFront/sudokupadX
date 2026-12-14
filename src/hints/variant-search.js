@@ -36,6 +36,14 @@ function skyline(cells,count,board){
   return walk(0,0)?support:null;
 }
 
+// Both the direct hint and the search must use the same visibility count.
+export function skylineCandidates(cells,count,lists){
+  const board=Object.create(null);
+  cells.forEach((i,k)=>{board[i]=mask(lists[k]);});
+  const support=skyline(cells,count,board);
+  return support?Array.from(support,m=>digits[m]):null;
+}
+
 // Strictly increasing sequences correspond exactly to digit subsets in
 // sorted order. A broken bulb additionally allows the full reverse order.
 function thermometer(cells,board){
@@ -66,6 +74,12 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
     if(r.type==='ambiguous_thermo')lines.push({cells:c,allowed:b=>thermometer(c,b)});
     if(r.type==='skyscraper'&&groups.some(h=>h.length===9&&c.every(i=>h.includes(i))))
       lines.push({cells:c,allowed:b=>skyline(c,r.count,b)});
+    if(r.type==='numbered_room'&&groups.some(h=>h.length===9&&c.every(i=>h.includes(i)))){
+      // In a complete house the clue occurs exactly once, at position N.
+      initial[c[0]]&=r.clue===1?511:511&~(bit(1)|bit(r.clue));
+      for(let k=1;k<9;k++)
+        pairs.push({a:c[0],b:c[k],test:(a,b)=>(a===k+1)===(b===r.clue)});
+    }
     if(r.type==='indexing_rows'){
       // In each row, X at column Y implies Y at column X and conversely.
       for(let row=0;row<81;row+=9)for(let x=1;x<=9;x++)for(let y=x+1;y<=9;y++)
