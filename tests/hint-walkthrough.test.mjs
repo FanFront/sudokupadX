@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {classicProof} from '../src/hints/classic-proof.js';
+import {cost,cheaper,derive,explain} from '../src/hints/walkthrough.js';
+import {nextAdventureHint} from '../src/hints/adventure.js';
+import {verifiedUpdates} from '../src/hints/verified.js';
+import LZString from 'lz-string';
+import {readFileSync} from 'node:fs';
+
+function classic(grid){
+  const n=Math.sqrt(grid.length);
+  return [{rows:n,cols:n,hintRules:[],cells:Array.from(grid,d=>({given:+d||null}))},
+    {visible:Array(grid.length).fill(true),cells:Array.from(grid,()=>({center:[],corner:[]}))}];
+}
+
+test('automatic comparison selects an immediate contradiction instead of the first open square',()=>{
+  const [p,g]=classic('1...3....1..4...');
+  const snapshot=structuredClone(g);
+  const {step}=classicProof(p,g);
+  assert.equal(step.cell,10);
+  assert.deepEqual(step.removed,[2]);
+  const path=step.walks[0].steps;
+  assert.deepEqual(cost(path),[0,2,2]);
+  assert.match(path[1].text,/第 3 行.*R3C1.*R3C3.*2/);
+  assert.deepEqual(g,snapshot);
+  assert.equal(classicProof(p,{...g,visible:g.visible.with(0,false)}).step,null);
+});
+test('a 6x6 board uses two-row by three-column boxes and accepts no handwritten assumptions',()=>{
+  const [p,g]=classic('1.....4......3.....6.....4.....1....');
+  const result=classicProof(p,g);
+  assert.ok(['stalled','step'].includes(result.status));
+  if(result.step)assert.ok(result.step.walks[0].steps.every(e=>e.cells.every(i=>i>=0&&i<36)));
+});
+test('a three-step proof identifies the assumption, forced position, and duplicate',()=>{
+  const [p,g]=classic('1....7.9..3..2...8..96..5....53..9...1..8...26....4...3......1..4......7..7...3..');
+  const result=classicProof(p,g);
+  const path=result.step.walks[0].steps;
+  assert.deepEqual(path.map(e=>e.kind),['assume','deduction','conflict']);
+  assert.match(path[1].text,/第 3 列.*R8C3/);
+  assert.match(path[2].text,/第 8 行.*R8C3.*R8C4/);
+  assert.ok(cheaper(path,[{kind:'split',cells:[1]}]));
+  assert.ok(!cheaper(path,path));
+});
+test('only a complete contradiction returns a walk, and short splits include every sibling',()=>{
+  const model={n:4,initial:[3,3,3,3],groups:[],houses:[],sums:[],lines:[],
+    pairs:[{a:1,b:2,test:(a,b)=>a!==b},{a:2,b:3,test:(a,b)=>a!==b},{a:1,b:3,test:(a,b)=>a!==b}]};
+  assert.deepEqual(derive(model,0,1),[]);
+  const walk=explain(model,0,1);
+  assert.equal(walk.partial,false);
+  assert.deepEqual(walk.steps.filter(e=>e.kind==='split').map(e=>e.digit),[1,2]);
+  assert.equal(walk.steps.at(-1).kind,'closed');
+  assert.equal(explain({...model,pairs:[]},0,1),null);
+});
+
+test('Worm Food automatically chooses the same short rule conflict regardless of the selected cell',()=>{
+  const id='super-linked-u6cj0y3fzy';
+  const read=file=>readFileSync(new URL('../public/puzzles/'+file,import.meta.url),'utf8');
+  const src=JSON.parse(LZString.decompressFromBase64(read(id+'.scl').trim().slice(3)));
+  const p={rows:9,cols:9,regions:src.regions,cells:src.cells.flat().map(c=>({given:c.value??null})),
+    hintConstraints:JSON.parse(read('hint-constraints/'+id+'.json')).constraints};
+  const g={visible:Array(81).fill(true),cells:p.cells.map(()=>({center:[],corner:[]})),entryId:id,proven:{},autoProof:true};
+  const first=nextAdventureHint(p,g,5,0);
+  const second=nextAdventureHint(p,g,5,80);
+  assert.deepEqual(first,second);
+  assert.match(first.step.walks[0].steps.at(-1).text,/至少相差 5/);
+  assert.ok(!first.step.removed.includes(Number(src.metadata.solution[first.step.cell])));
+  assert.ok(verifiedUpdates(p,g,first).length);
+});

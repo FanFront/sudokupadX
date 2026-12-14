@@ -508,7 +508,7 @@ button{color:#e7f3fd;background:#1d3149;border:1px solid #344b63;border-radius:1
 #app .action-bar #hintPlusButton:active:not(:disabled){background:#315c4b}
 #app .keypad button{font-variant-numeric:tabular-nums}
 #app #gameScreen.workspace{padding-top:calc(16px + var(--app-top-inset))}
-@media(max-width:850px){
+@media(max-width:850px), (orientation:landscape) and (max-height:520px){
   #app #gameScreen.workspace{
     padding:calc(4px + var(--app-top-inset)) max(5px,env(safe-area-inset-right,0px))
       5px max(5px,env(safe-area-inset-left,0px));
@@ -930,3 +930,65 @@ button{color:#e7f3fd;background:#1d3149;border:1px solid #344b63;border-radius:1
 #hintCandidates:empty{display:none}
 #hintCleanupRow[hidden]{display:none!important}
 #hintCleanup{accent-color:#60c797;width:18px;height:18px;flex:none}
+
+/* The guide and keypad share the same dock, leaving the canvas in place. */
+#hintPanel [hidden]{display:none!important}
+#hintPanel{gap:6px;flex-shrink:0}
+#hintPanel .hint-heading{flex:none;gap:5px}
+#hintTitle{min-width:0;flex:1;font-size:13px;line-height:1.4}
+#hintPanel .hint-heading button{width:auto;min-width:46px;padding:0 8px;height:32px;white-space:nowrap}
+#hintClose{color:#c9f4e4}
+#hintBody,#hintSettings,#walkText{overflow:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin}
+#hintBody,#hintSettings{display:flex;flex-direction:column;gap:6px}
+#hintBody>*,#hintSettings>*{flex:none}
+#hintBody #hintDescription{max-height:none;overflow:visible;font-size:13px;line-height:1.5}
+#hintSettings{padding:2px;gap:10px}
+#hintSettings :disabled{opacity:.55}
+#hintGuide,#hintActions,.walk-controls{flex:none}
+#hintActions,.walk-controls{display:flex;align-items:center;gap:5px}
+#hintActions button,.walk-controls button{flex:1;min-width:0;height:35px;min-height:35px;padding:0 3px;font-size:13px;border-radius:8px}
+#hintApply,#walkOpen,#walkNext{background:#235340;border-color:#47896e;color:#defff1}
+#hintPanel.configuring>:not(.hint-heading):not(#hintSettings),
+#hintPanel.walking:not(.configuring)>:is(#hintBody,#hintGuide,#hintActions){display:none!important}
+#hintWalk{min-height:0;flex:1;display:flex;flex-direction:column;gap:6px}
+#walkText{font-size:14px;line-height:1.55;flex:1;color:#ecf6ff;white-space:pre-wrap}
+#walkBranch{max-width:40%;background:#102638;color:#fff;border:1px solid #477990;border-radius:8px;height:35px;font-size:13px}
+#walkCount{font-size:12px;font-variant-numeric:tabular-nums}
+#hintPanel .walk-controls button{font-size:20px}
+#hintPanel #walkEnd{font-size:13px}
+@media(min-width:851px) and (min-height:521px){
+  #hintPanel{order:-1}
+  #hintActions>:is(#hintUndo,#hintRefresh,#hintApply){display:none}
+  #walkText{max-height:180px}
+}
+@media(max-width:850px), (orientation:landscape) and (max-height:520px){
+  #app .controls{--dock:196px;position:relative}
+  #app .controls:has(#hintPanel:not([hidden])) .play-deck{display:none}
+  #app .play-deck{min-height:var(--dock)}
+  #app .mode-bar button,#app .action-bar button{height:36px;min-height:36px}
+  #app .keypad button{height:46px;min-height:46px}
+  #app #hintPanel{position:static;height:var(--dock);max-height:none;padding:0 2px;gap:5px;
+    background:transparent;box-shadow:none;overflow:hidden;border:none;border-radius:0}
+  #hintTitle{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  #hintBody,#hintSettings{flex:1}
+  #hintGuide button{min-height:33px}
+  #app #hintPanel button{touch-action:manipulation}
+}
+@media(max-width:850px) and (max-height:690px){
+  #app .controls{--dock:176px}
+  #app .mode-bar button,#app .action-bar button{height:32px;min-height:32px}
+  #app .keypad button{height:41px;min-height:41px}
+  #app #hintPanel{gap:3px}
+}
+@media(orientation:landscape) and (min-width:540px) and (max-height:520px){
+  #app #hintPanel{height:100%;flex:1}
+}
+
+@media(orientation:landscape) and (min-width:851px) and (max-height:520px){
+  #app #gameScreen.workspace{grid-template-columns:minmax(0,1fr) min(43vw,400px)}
+  #app .controls{overflow-y:auto}
+  #app .play-deck{flex:none}
+  #app .controls:has(#hintPanel:not([hidden])) :is(.detail-panel,.help-text){display:none}
+  #app .puzzle-heading p{display:none}
+  #app .puzzle-heading h1{font-size:14px}
+}

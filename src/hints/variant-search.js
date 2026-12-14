@@ -1,3 +1,4 @@
+import {creatorLine,derive,explain,cheaper} from './walkthrough.js';
 import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
 import {pairRules} from './constraint-propagation.js';
 import {adventureHintCoverage} from './coverage.js';
@@ -65,53 +66,11 @@ const LIMIT=Symbol('budget');
 // but even this larger set must have no completion before we remove a digit.
 // A witness is only used to choose a branch. It is never returned as a hint.
 export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,onlyFocus=false){
-  if(!rules.some(r=>r.type==='classic_sudoku')||state.values.length!==81)return null;
-  const initial=Uint16Array.from(state.values,(v,i)=>v?bit(v):mask(state.candidates[i]||[]));
-  const groups=houses.map(h=>h.cells);
-  const pairs=pairRules(puzzle,rules);
-  const sums=[],lines=[];
-  for(const r of rules){
-    const c=r.cells;
-    if(r.type==='shared_ten')lines.push({cells:c,allowed:b=>tenSupport(c,r.divisors,b)});
-    if(r.type==='snake'){
-      for(const i of r.books){
-        const start=i-i%9;
-        for(let j=0;j<9;j++)if(j!==i%9)
-          pairs.push({a:i,b:start+j,test:(x,y)=>(x===j+1)===(y===i%9+1)});
-      }
-    }
-    if(r.type==='ambiguous_thermo')lines.push({cells:c,allowed:b=>thermometer(c,b)});
-    if(r.type==='skyscraper'&&groups.some(h=>h.length===9&&c.every(i=>h.includes(i))))
-      lines.push({cells:c,allowed:b=>skyline(c,r.count,b)});
-    if(r.type==='numbered_room'&&groups.some(h=>h.length===9&&c.every(i=>h.includes(i)))){
-      // In a complete house the clue occurs exactly once, at position N.
-      initial[c[0]]&=r.clue===1?511:511&~(bit(1)|bit(r.clue));
-      for(let k=1;k<9;k++)
-        pairs.push({a:c[0],b:c[k],test:(a,b)=>(a===k+1)===(b===r.clue)});
-    }
-    if(r.type==='indexing_rows'){
-      // In each row, X at column Y implies Y at column X and conversely.
-      for(let row=0;row<81;row+=9)for(let x=1;x<=9;x++)for(let y=x+1;y<=9;y++)
-        pairs.push({a:row+x-1,b:row+y-1,test:(a,b)=>(a===y)===(b===x)});
-    }
-    if(r.type==='killer'||r.type==='little_killer'){
-      sums.push({cells:c,total:r.sum});
-      if(r.type==='killer'&&r.unique)groups.push(c);
-    }
-    if(r.type==='arrow')sums.push({cells:c.slice(1),head:c[0]});
-    if(r.type==='zipline'){
-      const mid=c.length>>1;
-      for(let j=0;j<mid;j++)sums.push({cells:[c[j],c[c.length-1-j]],head:c[mid]});
-    }
-    if(r.type==='odd'||r.type==='even')for(const i of c)initial[i]&=r.type==='odd'?341:170;
-    if(r.type==='greater_neighbors')for(const b of c.slice(1))pairs.push({a:c[0],b,test:(x,y)=>x>y});
-  }
-  for(const r of rules)if(r.type==='snake'){
-    if(!standardBoxes(houses))return null;
-    const allowed=snakeFilter(r,initial);
-    if(!allowed)return {status:'search_limit',level:5,step:null};
-    lines.push({cells:Array.from(initial.keys()),allowed});
-  }
+  if(!state.creator&&(!rules.some(r=>r.type==='classic_sudoku')||state.values.length!==81))return null;
+  const start=Uint16Array.from(state.values,(v,i)=>v?bit(v):mask(state.candidates[i]||[]));
+  const model=compileVariant(puzzle,houses,rules,start);
+  if(!model||model.status)return model;
+  const {initial,groups,pairs,sums,lines}=model;
   // Compile each binary predicate. A table maps a domain on one
   // side to the union of all compatible digits on the other side.
   const arcs=[],tables=new Map();
@@ -140,8 +99,9 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
   if(rules.some(r=>r.type==='anti_knight_anchors'))degree.fill(0);
   const started=Date.now();
   let nodes=0;
+  let cutoff=budget;
   function solve(board){
-    if(++nodes>budget||(nodes%16===0&&Date.now()-started>1800))return LIMIT;
+    if(++nodes>cutoff||(nodes%16===0&&Date.now()-started>1800))return LIMIT;
     let changed;
     do{
       changed=false;
@@ -157,7 +117,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
           twice|=union&v;union|=v;
         }
         if(digits[union].length<cells.length)return null;
-        const unique=cells.length===9?union&~twice:0;
+        const unique=cells.length===puzzle.cols?union&~twice:0;
         for(const i of cells){
           const v=board[i];
           if(single(v))continue;
@@ -199,7 +159,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
       }
     }while(changed);
     let cell=-1,width=10;
-    for(let i=0;i<81;i++){
+    for(let i=0;i<board.length;i++){
       const n=digits[board[i]].length;
       if(n>1&&(cell===-1||n*(degree[cell]+1)<width*(degree[i]+1))){cell=i;width=n;}
     }
@@ -219,21 +179,140 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
     (onlyFocus?i===focus:!single(initial[i])));
   targets.sort((a,b)=>Number(b===focus)-Number(a===focus)||
     digits[initial[a]].length-digits[initial[b]].length);
+  if(!onlyFocus&&!state.preferPlacement){
+    // A witness can rule out fruitless trials, never justify a deletion.
+    // Test cheap contradictions across the board before allowing branches.
+    const trials=[];
+    for(const cell of targets)for(const d of digits[initial[cell]]){
+      if(first[cell]===bit(d))continue;
+      const notes=state.marks?.[cell];
+      if(notes?.length&&!notes.includes(d)&&digits[initial[cell]].length>2)continue;
+      trials.push({cell,d});
+    }
+    let best=null,limited=false;
+    const end=started+1750;
+    // Iterative deepening prevents a difficult early cell using the whole budget.
+    for(const limit of [1,5,32,256]){
+      for(const t of trials){
+        if(t.done)continue;
+        if(nodes>=budget||Date.now()>end){limited=true;break;}
+        cutoff=Math.min(nodes+limit,budget);
+        const trial=initial.slice();trial[t.cell]=bit(t.d);
+        const other=solve(trial);
+        if(other===LIMIT)continue;
+        t.done=true;
+        if(other)continue;
+        const walk=limit===1?{steps:derive(model,t.cell,t.d),digit:t.d,partial:false}:
+          explain(model,t.cell,t.d,end);
+        if(!walk?.steps.length)continue;
+        if(!best||Number(walk.partial)<Number(best.walk.partial)||
+            walk.partial===best.walk.partial&&cheaper(walk.steps,best.walk.steps))
+          best={...t,walk};
+        if(walk.steps.length===2&&walk.steps[1].cells.length<=2)break;
+      }
+      if(best||limited)break;
+    }
+    if(best){
+      const {cell,d,walk}=best,before=state.candidates[cell];
+      const remaining=before.filter(x=>x!==d);
+      const sources=[...new Set(walk.steps.flatMap(e=>e.cells))].filter(i=>i!==cell);
+      return {status:'step',level:5,step:{cell,method:'variant_contradiction',level:5,
+        adventure:true,placement:remaining.length===1,removed:[d],remaining,before,
+        proofDomains:{[cell]:before},sources,walks:[walk],
+        reason:'假设填 '+d+'。'+(walk.partial?'需要分支反证。':walk.steps.at(-1).text)}};
+    }
+    if(limited)return {status:'search_limit',level:5,step:null};
+    cutoff=budget;
+  }
+  // For a placement the proof must rule out every alternative in the cell.
+  // Rank the actual explanations of all required exclusions together.
+  // After one certificate is available, cap the work on each challenger.
+  let chosen=null;
+  const comparisonStart=Date.now();
   for(const cell of targets){
+    if(chosen&&Date.now()-comparisonStart>300)break;
+    const d=min(first[cell]),before=state.candidates[cell],removed=before.filter(x=>x!==d);
+    if(chosen&&!chosen.partial&&chosen.linear&&removed.length*2>chosen.path.length)continue;
+    cutoff=chosen?Math.min(budget,nodes+32):budget;
     const alternative=initial.slice();
     alternative[cell]&=~first[cell];
-    const beforeSearch=nodes;
     const other=solve(alternative);
-    if(other===LIMIT)return {status:'search_limit',level:5,step:null};
+    if(other===LIMIT){
+      if(!chosen)return {status:'search_limit',level:5,step:null};
+      if(nodes>=budget||Date.now()-started>1760)break;
+      continue;
+    }
     if(other)continue;
-    const before=state.candidates[cell],d=min(first[cell]);
+    const walks=removed.map(x=>explain(model,cell,x,started+1750)).filter(Boolean);
+    const path=walks.flatMap(w=>w.steps);
+    const partial=walks.length!==removed.length||walks.some(w=>w.partial);
+    const linear=!path.some(e=>e.kind==='split');
+    if(!chosen||Number(partial)<Number(chosen.partial)||
+       partial===chosen.partial&&cheaper(path,chosen.path))
+      chosen={cell,before,d,removed,walks,path,partial,linear};
+    if(!partial&&path.length===2&&path[1].cells.length<=2)break;
+  }
+  if(chosen){
+    const {cell,before,d,removed,walks}=chosen;
+    walks.sort((a,b)=>Number(a.partial)-Number(b.partial)||
+      (cheaper(a.steps,b.steps)?-1:cheaper(b.steps,a.steps)?1:0));
     return {status:'step',level:5,step:{cell,level:5,method:'variant_contradiction',
-      before,remaining:[d],removed:before.filter(x=>x!==d),placement:true,
+      before,remaining:[d],removed,placement:true,walks,
       sources:[],adventure:true,reason:before.length===1
         ?'根据已验证的排除与行列宫限制，此格仅余一个候选。'
-        :'假设此格不填 '+d+'，其余候选为 '+before.filter(x=>x!==d).join('、')+
-          '。结合行列宫及变体约束，'+(nodes-beforeSearch===1?'直接推得矛盾。':
-          '检查 '+(nodes-beforeSearch)+' 个搜索节点后，所有分支均产生矛盾。')}};
+        :'其余候选 '+removed.join('、')+' 均导致矛盾。'}};
   }
   return {status:onlyFocus?'focus_unproved':'stalled',level:5,step:null};
+}
+
+export function compileVariant(puzzle,houses,rules,start){
+  const initial=start.slice();
+  const groups=houses.map(h=>h.cells);
+  const pairs=pairRules(puzzle,rules);
+  const sums=[],lines=[];
+  for(const r of rules){
+    const c=r.cells;
+    if(['renban','between','region_sum','entropic','modular'].includes(r.type))
+      lines.push({type:r.type,cells:c,allowed:creatorLine(r,puzzle.cols)});
+    if(r.type==='shared_ten')lines.push({type:r.type,cells:c,allowed:b=>tenSupport(c,r.divisors,b)});
+    if(r.type==='snake'){
+      for(const i of r.books){
+        const start=i-i%9;
+        for(let j=0;j<9;j++)if(j!==i%9)
+          pairs.push({type:r.type,a:i,b:start+j,test:(x,y)=>(x===j+1)===(y===i%9+1)});
+      }
+    }
+    if(r.type==='ambiguous_thermo')lines.push({type:r.type,cells:c,allowed:b=>thermometer(c,b)});
+    if(r.type==='skyscraper'&&groups.some(h=>h.length===9&&c.every(i=>h.includes(i))))
+      lines.push({type:r.type,cells:c,allowed:b=>skyline(c,r.count,b)});
+    if(r.type==='numbered_room'&&groups.some(h=>h.length===9&&c.every(i=>h.includes(i)))){
+      // In a complete house the clue occurs exactly once, at position N.
+      initial[c[0]]&=r.clue===1?511:511&~(bit(1)|bit(r.clue));
+      for(let k=1;k<9;k++)
+        pairs.push({type:r.type,a:c[0],b:c[k],test:(a,b)=>(a===k+1)===(b===r.clue)});
+    }
+    if(r.type==='indexing_rows'){
+      // In each row, X at column Y implies Y at column X and conversely.
+      for(let row=0;row<81;row+=9)for(let x=1;x<=9;x++)for(let y=x+1;y<=9;y++)
+        pairs.push({type:r.type,a:row+x-1,b:row+y-1,test:(a,b)=>(a===y)===(b===x)});
+    }
+    if(r.type==='killer'||r.type==='little_killer'){
+      sums.push({type:r.type,cells:c,total:r.sum});
+      if(r.type==='killer'&&r.unique)groups.push(c);
+    }
+    if(r.type==='arrow')sums.push({type:r.type,cells:c.slice(1),head:c[0]});
+    if(r.type==='zipline'){
+      const mid=c.length>>1;
+      for(let j=0;j<mid;j++)sums.push({type:r.type,cells:[c[j],c[c.length-1-j]],head:c[mid]});
+    }
+    if(r.type==='odd'||r.type==='even')for(const i of c)initial[i]&=r.type==='odd'?341:170;
+    if(r.type==='greater_neighbors')for(const b of c.slice(1))pairs.push({type:r.type,a:c[0],b,test:(x,y)=>x>y});
+  }
+  for(const r of rules)if(r.type==='snake'){
+    if(!standardBoxes(houses))return null;
+    const allowed=snakeFilter(r,initial);
+    if(!allowed)return {status:'search_limit',level:5,step:null};
+    lines.push({type:r.type,cells:Array.from(initial.keys()),allowed});
+  }
+  return {initial,groups,pairs,sums,lines,houses,n:puzzle.cols};
 }
