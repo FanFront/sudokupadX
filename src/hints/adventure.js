@@ -1,6 +1,7 @@
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
+import {linkedGroups} from './linked-groups.js';
 import {diagonalSupport} from './diagonal.js';
 import {typedConstraints} from './constraint-data.js';
 import {findCombinedConstraintHint} from './constraint-propagation.js';
@@ -449,7 +450,8 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
   // no line, dot or cage becomes a rule because of its display color.
   const constraints=[];
   let diagonalBudget=24;
-  for(const rule of typedConstraints(puzzle,progress)){
+  const active=typedConstraints(puzzle,progress);
+  for(const rule of active){
     const {cells,type}=rule;
     // Direct two-cell relations and regional neighbor rules are handled
     // without brute-force search. Each elimination has a concrete witness
@@ -957,6 +959,23 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       const keep=original.filter(d=>supported[j].has(d));
       add(rule.method,i,original.filter(d=>!keep.includes(d)),keep,
         cells.filter(x=>x!==i),rule.reason,1,true);
+    }
+  }
+  // A direct dot deduction on a selected pencil mark takes priority over
+  // a more complex chain in a different part of the board.
+  const focusedDot=options.some(({step})=>step.method==='kropki'&&step.cell===focus&&
+    step.removed.some(d=>notes[focus].includes(d)));
+  if(!focusedDot&&tier>=3&&active.some(rule=>rule.type==='kropki')){
+    const lists=candidates.map((ds,i)=>!isVisible(progress,i)?null:values[i]?[values[i]]:ds);
+    for(const {cells,support,count,cages} of linkedGroups(active,houses,lists)){
+      const reason='同时满足相连的黑白点关系'+(cages.length?'、笼和 '+cages.join('、'):'')+
+        '及所在不重复组的限制后，共有 '+count+' 种局部排列。';
+      for(const i of cells){
+        if(values[i])continue;
+        const keep=[...support.get(i)].sort((a,b)=>a-b);
+        add('linked_group',i,candidates[i].filter(d=>!support.get(i).has(d)),keep,
+          cells.filter(j=>j!==i),reason+'目标格只能取 '+keep.join('、')+'。',3,true);
+      }
     }
   }
   // Select a reproducible first proof; no guess/exhaustive solution search.

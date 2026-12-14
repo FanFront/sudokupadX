@@ -23,6 +23,7 @@ import {eligibleClassicNine,currentClassicBoard,chooseClassicHint,formatClassicA
 import {usesTypedHintEngine} from './hints/mode.js';
 import {selectHint} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
+import {guideView} from './hints/guide.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
 import {nativeChainMethod,createNativeChainPractice} from './lesson-native-chain.js';
@@ -53,6 +54,7 @@ let selectionMode = readSelectionMode(localStorage);
 let highlightedNumber = null;
 let lastBoardTap = null;
 let currentHint = null;
+let hintGuide=null;
 let showHintProofLines = true;
 let hintTask = null;
 let hintSerial = 0;
@@ -98,6 +100,8 @@ function clearHint(){
   hintSerial++;
   if(hintTask){hintTask.cancel?.();hintTask=null;}
   currentHint=null;
+  hintGuide=null;
+  $('hintGuide').hidden=true;
   $('hintPanel').hidden=true;
   $('hintProofPanel').hidden=true;
   requestDraw();
@@ -129,13 +133,31 @@ function showHintProof(proof,size){
     list.append(item);
   }
 }
+function revealHint(stage){
+  if(!hintGuide)return;
+  const {data,method}=hintGuide;
+  currentHint=guideView(data,method,puzzle.cols,stage);
+  $('hintGuide').hidden=false;
+  for(const button of $('hintGuide').querySelectorAll('button'))
+    button.setAttribute('aria-pressed',String(Number(button.dataset.stage)===stage));
+  $('hintTitle').textContent=currentHint.title;
+  $('hintDescription').textContent=currentHint.description;
+  $('hintCandidates').textContent=currentHint.candidates;
+  showHintProof(currentHint.proof,puzzle.cols);
+  if(stage>=3)focusHintTarget(data.target);
+  $('hintPanel').scrollTop=0;
+  requestDraw();
+}
 async function requestHint(applyAutomatically=false,useNotes=false){
   if(!puzzle||!progress||pending||lessonPractice)return;
   const serial=++hintSerial;
   if(hintTask){hintTask.cancel?.();hintTask=null;}
   currentHint=null;
+  hintGuide=null;
+  $('hintGuide').hidden=true;
   showHintProof(null);
   $('hintPanel').hidden=false;
+  $('hintPanel').scrollTop=0;
   $('hintTitle').textContent='正在计算逻辑步骤…';
   $('hintDescription').textContent='正在基于当前大数字与题面规则计算下一步，并跳过已完成的排除。';
   if(applyAutomatically)$('hintDescription').textContent='正在基于当前题面和玩家手记计算可执行步骤…';
@@ -216,6 +238,11 @@ async function requestHint(applyAutomatically=false,useNotes=false){
       $('hintSupportNote').textContent+=applyAutomatically
         ?' 将以当前手记为前提直接执行；若手记有误，结果也可能有误。'
         :' 本次为条件式中心手记推理，请先核实紫色格候选数已列全；它不是已验证的必然排除。';
+    if(!applyAutomatically&&result.status==='step'){
+      hintGuide={data,method:result.step.method};
+      revealHint(technique?4:1);
+      return;
+    }
     currentHint=result.status==='step'?data:null;
     showHintProof(currentHint?.proof,puzzle.cols);
     if((typed||applyAutomatically)&&currentHint)focusHintTarget(data.target);
@@ -273,6 +300,8 @@ async function analyzeCurrentClassicBoard(){
   const serial=++hintSerial;
   if(hintTask)hintTask.cancel?.();
   currentHint=null;
+  hintGuide=null;
+  $('hintGuide').hidden=true;
   showHintProof(null);
   $('hintPanel').hidden=false;
   $('hintTitle').textContent='正在分析标准数独…';
@@ -1134,13 +1163,15 @@ function draw() {
      ctx.strokeStyle=currentHint.assumptionBased?'#945dc4':'#ea8433';
      ctx.lineWidth=3.5;
     ctx.strokeRect(x+2,y+2,CELL-4,CELL-4);
-    const mark=currentHint.placement?'✓':
-      '−'+currentHint.removed.join(',');
-    ctx.font='bold 10px sans-serif';
-    ctx.textAlign='right';ctx.textBaseline='bottom';
-    const chipWidth=Math.min(CELL-6,ctx.measureText(mark).width+6);
-    ctx.fillStyle='#fff6eb';ctx.fillRect(x+CELL-chipWidth-3,y+CELL-16,chipWidth,14);
-    ctx.fillStyle='#c3422c';ctx.fillText(mark,x+CELL-5,y+CELL-4,CELL-8);
+    if(!currentHint.concealed){
+      const mark=currentHint.placement?'✓':
+        '−'+currentHint.removed.join(',');
+      ctx.font='bold 10px sans-serif';
+      ctx.textAlign='right';ctx.textBaseline='bottom';
+      const chipWidth=Math.min(CELL-6,ctx.measureText(mark).width+6);
+      ctx.fillStyle='#fff6eb';ctx.fillRect(x+CELL-chipWidth-3,y+CELL-16,chipWidth,14);
+      ctx.fillStyle='#c3422c';ctx.fillText(mark,x+CELL-5,y+CELL-4,CELL-8);
+    }
     ctx.restore();
   }
   for(const index of selectedCells){
@@ -1739,6 +1770,10 @@ $('autoCenterButton').addEventListener('click',()=>quickNotes('fill'));
 $('clearRedNotesButton').addEventListener('click',()=>quickNotes('clear'));
 $('undoButton').addEventListener('click',()=>history('undo'));
 $('redoButton').addEventListener('click',()=>history('redo'));
+$('hintGuide').addEventListener('click',event=>{
+  const button=event.target.closest('button[data-stage]');
+  if(button)revealHint(Number(button.dataset.stage));
+});
 $('hintButton').addEventListener('click',()=>requestHint());
 $('hintNotesButton').addEventListener('click',()=>requestHint(true,true));
 $('hintPlusButton').addEventListener('click',()=>requestHint(true));

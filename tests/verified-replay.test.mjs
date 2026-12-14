@@ -22,7 +22,8 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
       cells:puzzle.cells.map(()=>({center:[],corner:[],value:null}))};
     const history=[];
     let focus=-1;
-    for(let turn=0;turn<Number(process.env.REPLAY_STEPS||12);turn++){
+    const steps=['super-linked-70qpd43i45','super-linked-f4c9vuptqj'].includes(id)?50:12;
+    for(let turn=0;turn<Number(process.env.REPLAY_STEPS||steps);turn++){
       progress.proven=currentDomains(history,progress.visible);
       const base=nextAdventureHint(puzzle,progress,4,focus);
       const result=selectHint(base,puzzle,progress,4,focus);

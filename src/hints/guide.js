@@ -1,0 +1,33 @@
+import {TECHNIQUES,cellName} from './format.js';
+
+const prompts={
+  linked_group:'沿相连的黑白点列出可行排列，同时检查笼和与同组不重复。比较各排列中目标格的取值。',
+  hidden_single:'逐个查看缺少的数字，哪个数字在这个区域只剩一个位置？',
+  naked_single:'依次划去同行、同列、同宫已经出现的数字，再数一数还剩几个。',
+  killer_sum:'先列出满足笼和的组合，再用同组不重复和各格可选范围筛选。',
+  little_killer:'沿箭头方向计算总和，留意哪些斜线格在同一宫内。',
+  thermo:'从圆头和尖端分别推算下限和上限，别忘了每一步都要严格递增。',
+  arrow:'比较箭杆各格的可行总和与圆圈可填的数字。',
+  naked_subset:'找出候选数的种类刚好等于格数的一组格，想想其他格还能否使用这些数字。',
+  locked_candidate:'检查某个数字的所有落点是否都在两个区域的交集内。',
+  kropki:'白点两端相差一，黑点两端的比为 1∶2。逐一检查另一端是否能配对。',
+  aic:'从一个候选成立出发，交替沿弱链接与强链接推导，检查能否推出矛盾。'
+};
+
+// Never expose a proof, placement flag or removal chip in the first three views.
+export function guideView(data,method,cols,stage){
+  if(stage===4)return data;
+  const row=Math.floor(data.target/cols)+1;
+  const col=data.target%cols+1;
+  const lo=Math.floor((col-1)/3)*3+1;
+  const area='第 '+row+' 行，第 '+lo+(lo===cols?'':' 至 '+Math.min(cols,lo+2))+' 列';
+  const sources=stage===3?data.sources:[];
+  const title=stage===1?'先看哪里':TECHNIQUES[method]||data.title.split(' · ')[0];
+  const description=stage===1?'先观察'+area+'附近的空格和线索。':
+    stage===2?area+'。'+(prompts[method]||'试着用这项技巧缩小这一带的候选范围。'):
+    '重点看 '+cellName(data.target,cols)+'。'+(sources.length?
+      '结合绿色依据格 '+sources.slice(0,6).map(i=>cellName(i,cols)).join('、')+
+      (sources.length>6?' 等':'')+'，判断哪些候选仍然可行。':'结合题面限制，检查这个格子的候选数。');
+  return {title,description,candidates:'',sources,target:stage===3?data.target:-1,
+    affectedCells:[],removed:[],proof:null,concealed:true};
+}

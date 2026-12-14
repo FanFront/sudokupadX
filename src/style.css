@@ -923,3 +923,8 @@ button{color:#e7f3fd;background:#1d3149;border:1px solid #344b63;border-radius:1
 .lesson-native-proof ol{max-height:110px;overflow:auto;padding-inline-start:24px;margin:5px 0}
 .lesson-native-proof li{padding:3px 0}
 #lessonPracticeSize{min-height:38px;min-width:105px;border-radius:8px;padding:5px}
+
+#hintGuide:not([hidden]){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+#hintGuide button{min-height:34px;padding:5px 0;font-size:12px;color:#bdd6e5;border:1px solid #44627a;border-radius:8px;background:#102638}
+#hintGuide button[aria-pressed=true]{background:#285644;border-color:#60c797;color:#e0fff2;font-weight:700}
+#hintCandidates:empty{display:none}
