@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "sourcePuzzleId": "sxsm_TheM_9bc7507f32b94d9984e9c01ed8316b02",
+  "sourceFingerprint": "fnv1a-44b235114a140290",
+  "sourceDimensions": [
+    9,
+    9
+  ],
+  "audit": {
+    "accepted": 9,
+    "basis": "Reviewed author rules and explicit clue geometry; no solution or path stored"
+  },
+  "constraints": [
+    {
+      "type": "classic_sudoku",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80
+      ]
+    },
+    {
+      "type": "whisper",
+      "cells": [
+        55,
+        63,
+        73
+      ],
+      "sourceKind": "lines",
+      "sourceIndex": 0
+    },
+    {
+      "type": "whisper",
+      "cells": [
+        51,
+        43,
+        53,
+        61,
+        70
+      ],
+      "sourceKind": "lines",
+      "sourceIndex": 1
+    },
+    {
+      "type": "whisper",
+      "cells": [
+        53,
+        44
+      ],
+      "sourceKind": "lines",
+      "sourceIndex": 2
+    },
+    {
+      "type": "whisper",
+      "cells": [
+        41,
+        33,
+        42
+      ],
+      "sourceKind": "lines",
+      "sourceIndex": 3
+    },
+    {
+      "type": "whisper",
+      "cells": [
+        33,
+        25,
+        15,
+        7,
+        16
+      ],
+      "sourceKind": "lines",
+      "sourceIndex": 4
+    },
+    {
+      "type": "whisper",
+      "cells": [
+        5,
+        13,
+        22,
+        31
+      ],
+      "sourceKind": "lines",
+      "sourceIndex": 5
+    },
+    {
+      "type": "whisper",
+      "cells": [
+        22,
+        12,
+        20,
+        10
+      ],
+      "sourceKind": "lines",
+      "sourceIndex": 6
+    },
+    {
+      "type": "snake",
+      "kind": "high",
+      "cells": [
+        37,
+        57,
+        73,
+        55,
+        70,
+        51,
+        42,
+        41,
+        31,
+        10
+      ],
+      "blocked": [],
+      "books": []
+    }
+  ]
+}

@@ -3,7 +3,7 @@ import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
   peer_elimination:'已知数排除',hidden_single:'隐性唯一数',
-  numbered_room:'房间编号',naked_single:'显性唯一数',
+  snake:'蛇线路径',shared_ten:'分摊十和线',numbered_room:'房间编号',naked_single:'显性唯一数',
   naked_subset:'显性数组',hidden_subset:'隐性数组',
   constraint_locked_digit:'变体强制数字与区块排除',
   pencil_subset:'中心手记数组（条件提示）',

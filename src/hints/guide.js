@@ -1,6 +1,8 @@
 import {TECHNIQUES,cellName} from './format.js';
 
 const prompts={
+  snake:'从头尾和必经格出发，检查哪些走法会造成分叉、自接触或同组可用数字不足。',
+  shared_ten:'先数清每个交叉格经过几条线，再沿线寻找恰好凑成 10 的分段。',
   numbered_room:'从线索侧开始计数，检查首格的每个候选能否指向包含线索数字的位置。',
   variant_contradiction:'尝试逐一假设其他候选成立，检查行列宫和题目约束能否同时满足。',
   linked_group:'沿相连的黑白点列出可行排列，同时检查笼和与同组不重复。比较各排列中目标格的取值。',

@@ -277,6 +277,12 @@ fn bundled_legacy_hint_constraints(input: &str, root: &Value,
             include_str!("../../../public/puzzles/hint-constraints/boss-xu2ai5oymi.json"),
         "fnv1a-46fdc9ce09d94535" =>
             include_str!("../../../public/puzzles/hint-constraints/boss-qs2zx7uynr.json"),
+        "fnv1a-fc95fcd34dc16df3" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-vmp8mhugbr.json"),
+        "fnv1a-44b235114a140290" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-u6cj0y3fzy.json"),
+        "fnv1a-801b8045a51bb360" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-ofvhfxebg3.json"),
         "fnv1a-5c6daa6106a9c478" =>
             include_str!("../../../public/puzzles/hint-constraints/digits-of-despair.json"),
         "fnv1a-67182433ced04d65" =>
@@ -1526,6 +1532,18 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
         assert_eq!(count("anti_knight_anchors"),1);
         assert!(puzzle.hint_rules.is_none(),
             "Legacy boss must use validated typed constraints, not fake generator rules");
+    }
+
+    #[test]
+    fn snake_and_shared_ten_manifests_are_pinned_to_originals() {
+        for (scl,kind,count) in [
+            (include_str!("../../../public/puzzles/boss-ofvhfxebg3.scl"),"snake",1),
+            (include_str!("../../../public/puzzles/super-linked-u6cj0y3fzy.scl"),"snake",1),
+            (include_str!("../../../public/puzzles/boss-vmp8mhugbr.scl"),"shared_ten",11),
+        ] {
+            let puzzle=load(scl).unwrap();
+            assert_eq!(puzzle.hint_constraints.iter().filter(|r|r["type"]==kind).count(),count);
+        }
     }
 
     #[test]

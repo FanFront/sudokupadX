@@ -1,6 +1,7 @@
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
+import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
 import {canSearchVariant,variantProof,skylineCandidates} from './variant-search.js';
 import {linkedGroups} from './linked-groups.js';
 import {diagonalSupport} from './diagonal.js';
@@ -770,6 +771,28 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       }
       continue;
     }
+    if(type==='shared_ten'||type==='snake'){
+      if(tier<2||!cells.every(i=>isVisible(progress,i))||
+         !active.some(r=>r.type==='classic_sudoku'))continue;
+      const board=Uint16Array.from(values,(v,i)=>v?1<<(v-1):
+        (candidates[i]||[]).reduce((m,d)=>m|(1<<(d-1)),0));
+      const snake=type==='snake';
+      if(snake&&!standardBoxes(houses))continue;
+      const support=snake?snakeFilter(rule,board)?.(board):tenSupport(cells,rule.divisors,board);
+      if(!support)continue;
+      const targets=snake?Array.from(board.keys()):cells;
+      for(const [k,i] of targets.entries()){
+        if(values[i]||!candidates[i])continue;
+        const keep=candidates[i].filter(d=>support[k]&(1<<(d-1)));
+        const reason=snake?(rule.books.includes(i)&&candidates[i].includes(i%9+1)&&!keep.includes(i%9+1)
+          ?'所有可行蛇线都绕开此格。典籍格若索引自身就必须在蛇线上，因此不能填自己的列号。'
+          :'所有可行蛇线都经过此格。蛇身只能填'+(rule.kind==='odd'?'奇数':'5 至 9')+'。'):
+          '交叉格的数字按经过该格的线数均分。'+(rule.divisors[k]>1?'目标格按数字的 1/'+rule.divisors[k]+' 计入。':'')+
+          '检查所有分段方式后，只保留能让每段恰好凑成 10 的候选。';
+        add(type,i,candidates[i].filter(d=>!keep.includes(d)),keep,cells.filter(j=>j!==i),reason,2,true);
+      }
+      continue;
+    }
     if(type==='numbered_room'){
       if(!cells.every(i=>isVisible(progress,i))||
          !houses.some(h=>h.n===9&&h.cells.length===9&&cells.every(i=>h.cells.includes(i))))continue;
@@ -1009,6 +1032,19 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       return {status:'conflict',level:0,step:null};
   }
   if(state.notesConflict)return {status:'notes_conflict',level:0,step:null};
+  if(progress.pathPreview){
+    const rule=activeRules.find(r=>r.type==='snake');
+    if(trustNotes||!rule||!standardBoxes(houses)||
+       !canSearchVariant(puzzle,progress.visible,progress.entryId))
+      return {status:'unsupported',step:null};
+    const board=Uint16Array.from(state.values,(v,i)=>v?1<<(v-1):
+      (state.candidates[i]||[]).reduce((m,d)=>m|(1<<(d-1)),0));
+    const filter=snakeFilter(rule,board);
+    if(!filter)return {status:'search_limit',step:null};
+    const summary={};
+    if(!filter(board,summary))return {status:'variant_conflict',step:null};
+    return {status:'path_preview',step:null,summary};
+  }
   const searchable=tier===5&&!trustNotes&&canSearchVariant(puzzle,progress.visible,progress.entryId);
   if(progress.onlyFocus){
     if(!searchable||!Number.isInteger(focus)||focus<0||focus>=81||state.values[focus])

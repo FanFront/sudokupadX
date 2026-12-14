@@ -1,3 +1,4 @@
+import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
 import {pairRules} from './constraint-propagation.js';
 import {adventureHintCoverage} from './coverage.js';
 
@@ -71,6 +72,14 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
   const sums=[],lines=[];
   for(const r of rules){
     const c=r.cells;
+    if(r.type==='shared_ten')lines.push({cells:c,allowed:b=>tenSupport(c,r.divisors,b)});
+    if(r.type==='snake'){
+      for(const i of r.books){
+        const start=i-i%9;
+        for(let j=0;j<9;j++)if(j!==i%9)
+          pairs.push({a:i,b:start+j,test:(x,y)=>(x===j+1)===(y===i%9+1)});
+      }
+    }
     if(r.type==='ambiguous_thermo')lines.push({cells:c,allowed:b=>thermometer(c,b)});
     if(r.type==='skyscraper'&&groups.some(h=>h.length===9&&c.every(i=>h.includes(i))))
       lines.push({cells:c,allowed:b=>skyline(c,r.count,b)});
@@ -96,6 +105,12 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
     }
     if(r.type==='odd'||r.type==='even')for(const i of c)initial[i]&=r.type==='odd'?341:170;
     if(r.type==='greater_neighbors')for(const b of c.slice(1))pairs.push({a:c[0],b,test:(x,y)=>x>y});
+  }
+  for(const r of rules)if(r.type==='snake'){
+    if(!standardBoxes(houses))return null;
+    const allowed=snakeFilter(r,initial);
+    if(!allowed)return {status:'search_limit',level:5,step:null};
+    lines.push({cells:Array.from(initial.keys()),allowed});
   }
   // Compile each binary predicate. A table maps a domain on one
   // side to the union of all compatible digits on the other side.

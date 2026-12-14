@@ -150,7 +150,7 @@ function revealHint(stage){
   $('hintPanel').scrollTop=0;
   requestDraw();
 }
-async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=false){
+async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=false,pathPreview=false){
   if(!puzzle||!progress||pending||lessonPractice)return;
   const serial=++hintSerial;
   if(hintTask){hintTask.cancel?.();hintTask=null;}
@@ -205,7 +205,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     // Route them to independently verified typed constraints on both platforms.
     const targetTechnique=typed?'':technique;
     const task=typed
-      ?computeAdventureHint(puzzle,{cells,visible,proven,entryId:currentEntry?.id,onlyFocus,solved:progress.solved},tier,focus,trustNotes)
+      ?computeAdventureHint(puzzle,{cells,visible,proven,entryId:currentEntry?.id,onlyFocus,pathPreview,solved:progress.solved},tier,focus,trustNotes)
       :native?{promise:call(targetTechnique?'hint_step_focus':'hint_step',
           targetTechnique?{tier,focus:targetTechnique,trustNotes}:{tier,trustNotes})}
         :computeBrowserHint(activeRawInput,cells,tier,targetTechnique,trustNotes);
@@ -222,6 +222,23 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     if(serial!==hintSerial)return;
     hintTask=null;
     if(pending){clearHint();return;}
+    if(pathPreview){
+      if(originalResult.status==='path_preview'){
+        const {required,excluded,count}=originalResult.summary;
+        currentHint={sources:required,excluded,target:-1};
+        $('hintTitle').textContent='蛇线 · '+required.length+' 格必经，'+excluded.length+' 格不可走';
+        $('hintDescription').textContent='绿色为必经格，灰色斜线为不可走格，其余位置待定。';
+        $('hintCandidates').textContent='当前保留 '+count+' 条候选路径。';
+        $('hintSupportNote').textContent='按路径形状、必经点和已验证的数字范围筛选。候选路径不保证都能完成数独。手记和手绘线不会影响判断。';
+      }else{
+        $('hintTitle').textContent='无法确认蛇线';
+        $('hintDescription').textContent=originalResult.status==='search_limit'?
+          '路径过多，未显示不完整的结果。请先确定更多数字。':describeHint(originalResult,puzzle.cols,cells).description;
+        $('hintSupportNote').textContent='';
+      }
+      requestDraw();
+      return;
+    }
     const nativeResult=typed?originalResult:markTrustedResult(originalResult,trustNotes);
     const usefulCore=coreResult?.step&&!trustNotes&&
       !verifiedUpdates(puzzle,progress,coreResult).length?null:coreResult;
@@ -962,6 +979,7 @@ function updateSelection() {
   verify.hidden=!!lessonPractice||!usesTypedHintEngine(puzzle)||
     !canSearchVariant(puzzle,progress?.visible,currentEntry?.id);
   $('hintCleanupRow').hidden=verify.hidden;
+  $('snakePreviewButton').hidden=verify.hidden||!puzzle.hintConstraints.some(r=>r.type==='snake');
   if(!verify.hidden){
     verify.disabled=selectedCells.length!==1||selected<0||
       puzzle.cells[selected].given!=null||progress.cells[selected].value!=null;
@@ -1079,6 +1097,12 @@ function draw() {
     if(lessonPractice?.goal.index===idx){
       ctx.fillStyle='#ffca7366';
       ctx.fillRect(x+1,y+1,CELL-2,CELL-2);
+    }
+    if(currentHint?.excluded?.includes(idx)&&isVisible(progress,idx)){
+      ctx.save();
+      ctx.strokeStyle='#52607077';ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(x+5,y+CELL-5);ctx.lineTo(x+CELL-5,y+5);ctx.stroke();
+      ctx.restore();
     }
     if(currentHint?.sources.includes(idx)){
       ctx.fillStyle=currentHint.assumptionBased?'#ad85da66':'#4bcc9c55';
@@ -1798,6 +1822,7 @@ $('hintGuide').addEventListener('click',event=>{
   const button=event.target.closest('button[data-stage]');
   if(button)revealHint(Number(button.dataset.stage));
 });
+$('snakePreviewButton').addEventListener('click',()=>requestHint(false,false,false,true));
 $('hintFocusButton').addEventListener('click',()=>requestHint(false,false,true));
 $('hintButton').addEventListener('click',()=>requestHint());
 $('hintNotesButton').addEventListener('click',()=>requestHint(true,true));
