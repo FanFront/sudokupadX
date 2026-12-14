@@ -165,6 +165,7 @@ export function adaptCoreTeaching(tip,board,tier=4,unique=false){
       method,cell:u.index,removed:[digit],
       remaining:before.filter(d=>d!==digit),before:[...before],sources,
       affectedCells:[...new Set(affected)],forceElimination:true,
+      proofDomains:Object.fromEntries(affected.map(i=>[i,[...candidates[i]]])),
       source:'sudoku-core',label,reason,
       ...(proof?{proof}:{})
     }};

@@ -1,6 +1,7 @@
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
+import {diagonalSupport} from './diagonal.js';
 import {typedConstraints} from './constraint-data.js';
 import {findCombinedConstraintHint} from './constraint-propagation.js';
 import {hintImpact} from './priority.js';
@@ -178,6 +179,15 @@ function runCandidates(puzzle,progress,houses,domains,trustNotes=false,activeRul
     const excluded=new Set(peers[i].map(p=>p.digit));
     candidates[i]=candidates[i].filter(d=>!excluded.has(d));
     if(!candidates[i].length)candidates[i]=null;
+  }
+  // Session-only proofs are supplied by the editor, never by imported SCL.
+  if(!trustNotes&&progress.proven){
+    for(const [key,allowed] of Object.entries(progress.proven)){
+      const i=Number(key);
+      if(!isVisible(progress,i)||!candidates[i]||values[i])continue;
+      candidates[i]=candidates[i].filter(d=>allowed.includes(d));
+      if(!candidates[i].length)return {invalidDomain:true};
+    }
   }
   let assumed=false,notesConflict=false;
   if(trustNotes){
@@ -438,6 +448,7 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
   // are all taken directly from authored constraint records. In particular,
   // no line, dot or cage becomes a rule because of its display color.
   const constraints=[];
+  let diagonalBudget=24;
   for(const rule of typedConstraints(puzzle,progress)){
     const {cells,type}=rule;
     // Direct two-cell relations and regional neighbor rules are handled
@@ -714,7 +725,16 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       continue;
     }
     if(type==='little_killer'){
-      proveSum(cells,rule.sum,type,
+      const exact=tier>=2&&diagonalBudget-- > 0&&cells.every(i=>isVisible(progress,i))&&
+        diagonalSupport(cells,cells.map(i=>values[i]?[values[i]]:candidates[i]),rule.sum,houses);
+      if(exact){
+        cells.forEach((i,k)=>{
+          if(values[i])return;
+          const keep=candidates[i].filter(d=>exact[k].has(d));
+          add(type,i,candidates[i].filter(d=>!exact[k].has(d)),keep,cells.filter(j=>j!==i),
+            '小杀手斜线总和为 '+rule.sum+'。同一行、列、宫或其他不重复组内不能重复，排除不符合这些条件的组合。',2,true);
+        });
+      }else proveSum(cells,rule.sum,type,
         '小杀手斜线上全部数字之和等于 '+rule.sum+'；对角线允许重复数字。');
       continue;
     }
@@ -964,6 +984,7 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   if(!houses.length&&!activeRules.length)
     return {status:'unsupported',level:0,step:null};
   const state=runCandidates(puzzle,progress,houses,domains,trustNotes,activeRules);
+  if(state.invalidDomain)return {status:"domain_conflict",level:0,step:null};
   // Visible duplicate digits contradict an all-different rule: no logical
   // deduction from an inconsistent premise should be suggested.
   for(const house of houses){
@@ -1004,8 +1025,17 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
         (combined.method==='constraint_locked_digit'
           ? (relevant||basic)
           : (basic&&relevant))));
-  if(preferCombined){
-    return {status:'step',level:combined.level,step:combined};
+  if(preferCombined)step=combined;
+  if(step&&progress.proven&&!trustNotes){
+    const proofDomains={};
+    for(const i of new Set([step.cell,...(step.affectedCells||[])])){
+      if(!domains[i]||!isVisible(progress,i)||state.values[i])continue;
+      const before=step.method==='peer_elimination'?whole(domains[i]):state.candidates[i];
+      if(before)proofDomains[i]=before.filter(d=>!progress.proven[i]||progress.proven[i].includes(d));
+    }
+    step.proofDomains=proofDomains;
+    if(Object.keys(progress.proven).length)
+      step.reason='结合此前已验证的候选排除，'+step.reason;
   }
   if(step)return {status:'step',level:step.level,step};
   return {status:progress.visible?.some(flag=>flag===false)

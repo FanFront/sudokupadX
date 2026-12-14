@@ -74,7 +74,8 @@ export function describeHint(response,size,cells=[]){
   if(response?.status!=='step'||!response.step){
     const status={
       complete:'当前盘面已经解完，没有下一步。',
-      notes_conflict:'当前手记与题面规则形成矛盾（例如某格无候选、同一区域重复唯一候选或某数字没有位置）。请检查候选数后再使用提示+。',
+      domain_conflict:'已验证的候选与当前盘面矛盾，请撤销或检查已填数字。',
+      notes_conflict:'当前手记与题面规则形成矛盾（例如某格无候选、同一区域重复唯一候选或某数字没有位置）。请检查候选数后再按手记执行。',
       stalled:'当前设定等级没有找到可继续的逻辑步骤；可提高提示等级或自行推理。',
       search_limit:'前四级逻辑已停滞；第五级搜索在安全计算上限内未能给出可证明的排除。',
       not_unique:'根据当前棋盘和已知规则无法证明唯一解，因此不会猜一个数字。',

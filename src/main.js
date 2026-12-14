@@ -21,12 +21,13 @@ import {setupCreatorUI} from './creator/ui.js';
 import {computeBrowserHint,computeAdventureHint,computeClassicHint,analyzeClassicBoard} from './hints/runner.js';
 import {eligibleClassicNine,currentClassicBoard,chooseClassicHint,formatClassicAnalysis,markTrustedResult} from './hints/sudoku-core-adapter.js';
 import {usesTypedHintEngine} from './hints/mode.js';
-import {findPencilSubsetHint,preferPencilSubset} from './hints/pencil-subsets.js';
+import {selectHint} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
 import {nativeChainMethod,createNativeChainPractice} from './lesson-native-chain.js';
 import {startGeneration} from './creator/runner.js';
+import {currentDomains,proofRecord,verifiedUpdates} from './hints/verified.js';
 import {buildHintPlusUpdates,buildClearRedPlusUpdates} from './hints/apply.js';
 import {listCreated,readCreated,createdCatalogEntries} from './creator/storage.js';
 import {createLessonPractice,checkLessonMove} from './lesson-puzzles.js';
@@ -128,7 +129,7 @@ function showHintProof(proof,size){
     list.append(item);
   }
 }
-async function requestHint(applyAutomatically=false){
+async function requestHint(applyAutomatically=false,useNotes=false){
   if(!puzzle||!progress||pending||lessonPractice)return;
   const serial=++hintSerial;
   if(hintTask){hintTask.cancel?.();hintTask=null;}
@@ -147,7 +148,14 @@ async function requestHint(applyAutomatically=false){
   const cells=progress.cells.map(cloneCell);
   const trustedNotes=cells.map((cell,i)=>visible[i]===false||puzzle.cells[i]?.given!=null||cell.value!=null?[]:
     [...new Set((cell.center?.length?cell.center:cell.corner||[]).map(Number).filter(d=>Number.isInteger(d)&&d>=1&&d<=9))]);
-  const trustNotes=applyAutomatically&&trustedNotes.some(list=>list.length);
+  const trustNotes=useNotes&&trustedNotes.some(list=>list.length);
+  if(useNotes&&!trustNotes){
+    $('hintTitle').textContent='没有可用的数字手记';
+    $('hintDescription').textContent='请先标记候选数，或使用提示+执行已验证的推理。';
+    $('hintSupportNote').textContent='';
+    return;
+  }
+  const proven=currentDomains(undoStack,visible);
   const typed=usesTypedHintEngine(puzzle);
   const classicBoard=eligibleClassicNine(puzzle,visible)?currentClassicBoard(puzzle,cells):null;
   $('hintAnalyzeButton').hidden=!classicBoard;
@@ -162,13 +170,13 @@ async function requestHint(applyAutomatically=false){
       (missing.length>3?' 等':'')+
       '。本次只使用已支持的题面约束。';
   }
-  if(trustNotes)$('hintSupportNote').textContent+=' 提示+：有手记的格以手记为候选域，未标记格保留完整可行范围；不要求独立证明漏标。';
+  if(trustNotes)$('hintSupportNote').textContent+=' 按手记执行：有手记的格以手记为候选域，未标记格保留完整可行范围；不要求独立证明漏标。';
   try{
     // Legacy standalone 9×9 linked/Boss SCLs lack local-generator solverRules.
     // Route them to independently verified typed constraints on both platforms.
     const targetTechnique=typed?'':technique;
     const task=typed
-      ?computeAdventureHint(puzzle,{cells,visible},tier,focus,trustNotes)
+      ?computeAdventureHint(puzzle,{cells,visible,proven},tier,focus,trustNotes)
       :native?{promise:call(targetTechnique?'hint_step_focus':'hint_step',
           targetTechnique?{tier,focus:targetTechnique,trustNotes}:{tier,trustNotes})}
         :computeBrowserHint(activeRawInput,cells,tier,targetTechnique,trustNotes);
@@ -184,16 +192,19 @@ async function requestHint(applyAutomatically=false){
     ]);
     if(serial!==hintSerial)return;
     hintTask=null;
+    if(pending){clearHint();return;}
     const nativeResult=typed?originalResult:markTrustedResult(originalResult,trustNotes);
+    const usefulCore=coreResult?.step&&!trustNotes&&
+      !verifiedUpdates(puzzle,progress,coreResult).length?null:coreResult;
     const baseResult=technique||nativeResult?.status==='notes_conflict'?nativeResult:
-      chooseClassicHint(nativeResult,coreResult,cells);
+      chooseClassicHint(nativeResult,usefulCore,cells);
     // Focused chain/colour output must NOT be displaced by a pencil subset
     // or an unrelated third-party 9×9 deduction.
-    const pencil=technique?null:
-      findPencilSubsetHint(puzzle,{cells,visible},tier,focus);
     const result=technique?baseResult:
-      preferPencilSubset(baseResult,pencil,focus,cells,applyAutomatically);
+      selectHint(baseResult,puzzle,{cells,visible},tier,focus,trustNotes);
     const data=describeHint(result,puzzle.cols,cells);
+    if(result.status==='stalled'&&typed&&tier>=4)
+      data.description='已检查当前可见区域的已知规则。可检查已填数字、切换区域或查看本题尚未支持的规则。';
     if(technique&&!typed){
       $('hintSupportNote').textContent+=' 本步强弱链接与染色来自 SudokuPadX 原生 Rust / WASM 求解器，'+
         '棋盘将显示该步骤开始前的候选数；'+(trustNotes?'以玩家手记为推理前提。':'不会利用玩家手记作证明。');
@@ -203,7 +214,7 @@ async function requestHint(applyAutomatically=false){
     $('hintSupportNote').textContent+=' 建议等级：A 确定数字 ＞ B 批量排除 ＞ C 单一排除；技巧等级是使用的推理复杂度，与建议等级不同。';
     if(result?.step?.assumptionBased)
       $('hintSupportNote').textContent+=applyAutomatically
-        ?' 提示+ 将以当前手记为前提直接执行；若手记有误，结果也可能有误。'
+        ?' 将以当前手记为前提直接执行；若手记有误，结果也可能有误。'
         :' 本次为条件式中心手记推理，请先核实紫色格候选数已列全；它不是已验证的必然排除。';
     currentHint=result.status==='step'?data:null;
     showHintProof(currentHint?.proof,puzzle.cols);
@@ -213,7 +224,8 @@ async function requestHint(applyAutomatically=false){
     $('hintCandidates').textContent=data.candidates;
     requestDraw();
     if(!applyAutomatically||result.status!=='step'||!result.step)return;
-    const updates=buildHintPlusUpdates(puzzle,progress,result,
+    const plan=trustNotes?buildHintPlusUpdates:verifiedUpdates;
+    const updates=plan(puzzle,progress,result,
       index=>!lockedBossGate(puzzle,index,localStorage));
     if(!updates.length){
       toast('这一步没有可清除的已标候选数或可填入的大数字');
@@ -226,20 +238,20 @@ async function requestHint(applyAutomatically=false){
       const change=await call('update_notes',{updates});
       applyChange(change);
       if(change.changes?.length){
-        undoStack.push({kind:'cell'});redoStack=[];
+        undoStack.push(typed&&!trustNotes?proofRecord(proven,visible,result.step,updates):{kind:'cell'});redoStack=[];
         updateControls();scheduleSave();requestDraw();
         showCompletionIfNew();
       }
       const filled=updates.filter(update=>update.value!=null).length;
       // Keep the reason visible after clearing stale target highlights.
       $('hintPanel').hidden=false;
-      $('hintTitle').textContent='提示+ 已执行 · '+(result.step.assumptionBased?data.title.replace('待验证 · ','基于手记 · '):data.title);
+      $('hintTitle').textContent=(trustNotes?'已按手记执行 · ':'提示+ 已执行 · ')+(result.step.assumptionBased?data.title.replace('待验证 · ','基于手记 · '):data.title);
       $('hintDescription').textContent=data.description;
       $('hintCandidates').textContent='已更新 '+(change.changes?.length||0)+
         ' 格'+(filled?'，其中 '+filled+' 格已填入大数字':'')+'。可通过撤销恢复。';
-      $('hintSupportNote').textContent=result.step.assumptionBased
+      $('hintSupportNote').textContent=trustNotes
         ?'本步以玩家当前手记为前提执行，未独立验证手记是否完整；若手记有误，结果也可能有误。普通提示仍不会修改盘面，可撤销本步。'
-        :'本步排除已验证；当用户手记在本步后仅剩一个候选数时，会按该手记直接填入。普通提示仍不会修改盘面。';
+        :'本步已验证。空白目标格会显示剩余候选，手记只剩一个数字时仍需独立证明才能填入。';
     }finally{pending=false;}
   }catch(error){
     if(serial!==hintSerial)return;
@@ -885,6 +897,7 @@ function updateControls() {
   $('undoButton').disabled=undoStack.length===0;
   $('redoButton').disabled=redoStack.length===0;
   $('hintButton').disabled=Boolean(lessonPractice);
+  $('hintNotesButton').disabled=Boolean(lessonPractice);
   $('hintPlusButton').disabled=Boolean(lessonPractice);
   $('autoCenterButton').disabled=Boolean(lessonPractice);
   $('clearRedNotesButton').disabled=Boolean(lessonPractice) ||
@@ -1727,6 +1740,7 @@ $('clearRedNotesButton').addEventListener('click',()=>quickNotes('clear'));
 $('undoButton').addEventListener('click',()=>history('undo'));
 $('redoButton').addEventListener('click',()=>history('redo'));
 $('hintButton').addEventListener('click',()=>requestHint());
+$('hintNotesButton').addEventListener('click',()=>requestHint(true,true));
 $('hintPlusButton').addEventListener('click',()=>requestHint(true));
 $('hintClose').addEventListener('click',clearHint);
 $('hintTier').addEventListener('change',()=>{if(!$('hintPanel').hidden)requestHint();});
