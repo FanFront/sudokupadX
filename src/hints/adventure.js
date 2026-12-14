@@ -1,6 +1,10 @@
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
+import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
+import {canSearchVariant,variantProof,skylineCandidates} from './variant-search.js';
+import {linkedGroups} from './linked-groups.js';
+import {diagonalSupport} from './diagonal.js';
 import {typedConstraints} from './constraint-data.js';
 import {findCombinedConstraintHint} from './constraint-propagation.js';
 import {hintImpact} from './priority.js';
@@ -178,6 +182,15 @@ function runCandidates(puzzle,progress,houses,domains,trustNotes=false,activeRul
     const excluded=new Set(peers[i].map(p=>p.digit));
     candidates[i]=candidates[i].filter(d=>!excluded.has(d));
     if(!candidates[i].length)candidates[i]=null;
+  }
+  // Session-only proofs are supplied by the editor, never by imported SCL.
+  if(!trustNotes&&progress.proven){
+    for(const [key,allowed] of Object.entries(progress.proven)){
+      const i=Number(key);
+      if(!isVisible(progress,i)||!candidates[i]||values[i])continue;
+      candidates[i]=candidates[i].filter(d=>allowed.includes(d));
+      if(!candidates[i].length)return {invalidDomain:true};
+    }
   }
   let assumed=false,notesConflict=false;
   if(trustNotes){
@@ -438,7 +451,9 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
   // are all taken directly from authored constraint records. In particular,
   // no line, dot or cage becomes a rule because of its display color.
   const constraints=[];
-  for(const rule of typedConstraints(puzzle,progress)){
+  let diagonalBudget=24;
+  const active=typedConstraints(puzzle,progress);
+  for(const rule of active){
     const {cells,type}=rule;
     // Direct two-cell relations and regional neighbor rules are handled
     // without brute-force search. Each elimination has a concrete witness
@@ -714,7 +729,16 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       continue;
     }
     if(type==='little_killer'){
-      proveSum(cells,rule.sum,type,
+      const exact=tier>=2&&diagonalBudget-- > 0&&cells.every(i=>isVisible(progress,i))&&
+        diagonalSupport(cells,cells.map(i=>values[i]?[values[i]]:candidates[i]),rule.sum,houses);
+      if(exact){
+        cells.forEach((i,k)=>{
+          if(values[i])return;
+          const keep=candidates[i].filter(d=>exact[k].has(d));
+          add(type,i,candidates[i].filter(d=>!exact[k].has(d)),keep,cells.filter(j=>j!==i),
+            '小杀手斜线总和为 '+rule.sum+'。同一行、列、宫或其他不重复组内不能重复，排除不符合这些条件的组合。',2,true);
+        });
+      }else proveSum(cells,rule.sum,type,
         '小杀手斜线上全部数字之和等于 '+rule.sum+'；对角线允许重复数字。');
       continue;
     }
@@ -747,44 +771,62 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       }
       continue;
     }
+    if(type==='shared_ten'||type==='snake'){
+      if(tier<2||!cells.every(i=>isVisible(progress,i))||
+         !active.some(r=>r.type==='classic_sudoku'))continue;
+      const board=Uint16Array.from(values,(v,i)=>v?1<<(v-1):
+        (candidates[i]||[]).reduce((m,d)=>m|(1<<(d-1)),0));
+      const snake=type==='snake';
+      if(snake&&!standardBoxes(houses))continue;
+      const support=snake?snakeFilter(rule,board)?.(board):tenSupport(cells,rule.divisors,board);
+      if(!support)continue;
+      const targets=snake?Array.from(board.keys()):cells;
+      for(const [k,i] of targets.entries()){
+        if(values[i]||!candidates[i])continue;
+        const keep=candidates[i].filter(d=>support[k]&(1<<(d-1)));
+        const reason=snake?(rule.books.includes(i)&&candidates[i].includes(i%9+1)&&!keep.includes(i%9+1)
+          ?'所有可行蛇线都绕开此格。典籍格若索引自身就必须在蛇线上，因此不能填自己的列号。'
+          :'所有可行蛇线都经过此格。蛇身只能填'+(rule.kind==='odd'?'奇数':'5 至 9')+'。'):
+          '交叉格的数字按经过该格的线数均分。'+(rule.divisors[k]>1?'目标格按数字的 1/'+rule.divisors[k]+' 计入。':'')+
+          '检查所有分段方式后，只保留能让每段恰好凑成 10 的候选。';
+        add(type,i,candidates[i].filter(d=>!keep.includes(d)),keep,cells.filter(j=>j!==i),reason,2,true);
+      }
+      continue;
+    }
+    if(type==='numbered_room'){
+      if(!cells.every(i=>isVisible(progress,i))||
+         !houses.some(h=>h.n===9&&h.cells.length===9&&cells.every(i=>h.cells.includes(i))))continue;
+      const lists=cells.map(i=>values[i]?[values[i]]:candidates[i]||[]);
+      const possible=lists[0].filter(n=>n===1?rule.clue===1:
+        n!==rule.clue&&lists[n-1].includes(rule.clue));
+      if(!possible.length)continue;
+      const explanation='从线索侧看，首格的数字决定 '+rule.clue+' 所在的位置。'+
+        '按首格和各落点的候选，可能的位置为第 '+possible.join('、')+' 格。';
+      cells.forEach((cell,k)=>{
+        if(values[cell])return;
+        const before=lists[k];
+        const keep=k===0?possible:before.filter(d=>d===rule.clue?
+          possible.includes(k+1):possible.some(n=>n!==k+1));
+        add(type,cell,before.filter(d=>!keep.includes(d)),keep,
+          cells.filter(i=>i!==cell),explanation,2,true);
+      });
+      continue;
+    }
     if(type==='skyscraper'){
       // True skyline visibility is counted only when all nine distinct
-      // numbers form a proven row/column house. Search permutations in a
-      // bounded worker; an unfinished search never licenses elimination.
+      // numbers form a proven row/column house. Reuse the same exact
+      // prefix-state search as the level-five verifier.
       if(cells.length!==9||cells.some(i=>!isVisible(progress,i))||
          !houses.some(h=>h.n===9&&h.cells.length===9&&
            cells.every(i=>h.cells.includes(i))))continue;
       const lists=cells.map(i=>values[i]?[values[i]]:candidates[i]||[]);
       if(lists.some(list=>!list.length))continue;
-      const seenDigits=Array(9).fill(0),assign=[],supports=cells.map(()=>new Set());
-      let remainingBudget=500000,aborted=false,valid=false;
-      const walk=(k,tallest,seenCount)=>{
-        if(--remainingBudget<0){aborted=true;return;}
-        // Only heights strictly above the tallest building can create
-        // another visible building, even if all remaining cells are free.
-        if(seenCount>rule.count||
-           seenCount+Math.min(9-k,9-tallest)<rule.count)return;
-        if(k===9){
-          if(seenCount===rule.count){
-            valid=true;
-            assign.forEach((d,j)=>supports[j].add(d));
-          }
-          return;
-        }
-        for(const d of lists[k]){
-          if(seenDigits[d])continue;
-          seenDigits[d]=1;assign.push(d);
-          walk(k+1,Math.max(tallest,d),seenCount+(d>tallest?1:0));
-          assign.pop();seenDigits[d]=0;
-          if(aborted)return;
-        }
-      };
-      walk(0,0,0);
-      if(aborted||!valid)continue;
+      const supports=skylineCandidates(cells,rule.count,lists);
+      if(!supports)continue;
       for(let k=0;k<9;k++){
         const cell=cells[k],before=candidates[cell];
         if(!before)continue;
-        const keep=before.filter(d=>supports[k].has(d));
+        const keep=before.filter(d=>supports[k].includes(d));
         add(type,cell,before.filter(d=>!keep.includes(d)),keep,
           cells.filter(i=>i!==cell),
           '从题目箭头方向看去，只有 '+rule.count+
@@ -939,6 +981,23 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
         cells.filter(x=>x!==i),rule.reason,1,true);
     }
   }
+  // A direct dot deduction on a selected pencil mark takes priority over
+  // a more complex chain in a different part of the board.
+  const focusedDot=options.some(({step})=>step.method==='kropki'&&step.cell===focus&&
+    step.removed.some(d=>notes[focus].includes(d)));
+  if(!focusedDot&&tier>=3&&active.some(rule=>rule.type==='kropki')){
+    const lists=candidates.map((ds,i)=>!isVisible(progress,i)?null:values[i]?[values[i]]:ds);
+    for(const {cells,support,count,cages} of linkedGroups(active,houses,lists)){
+      const reason='同时满足相连的黑白点关系'+(cages.length?'、笼和 '+cages.join('、'):'')+
+        '及所在不重复组的限制后，共有 '+count+' 种局部排列。';
+      for(const i of cells){
+        if(values[i])continue;
+        const keep=[...support.get(i)].sort((a,b)=>a-b);
+        add('linked_group',i,candidates[i].filter(d=>!support.get(i).has(d)),keep,
+          cells.filter(j=>j!==i),reason+'目标格只能取 '+keep.join('、')+'。',3,true);
+      }
+    }
+  }
   // Select a reproducible first proof; no guess/exhaustive solution search.
   options.sort((a,b)=>b.rank-a.rank||a.step.level-b.step.level||a.step.cell-b.step.cell);
   return options[0]?.step||null;
@@ -964,6 +1023,7 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   if(!houses.length&&!activeRules.length)
     return {status:'unsupported',level:0,step:null};
   const state=runCandidates(puzzle,progress,houses,domains,trustNotes,activeRules);
+  if(state.invalidDomain)return {status:"domain_conflict",level:0,step:null};
   // Visible duplicate digits contradict an all-different rule: no logical
   // deduction from an inconsistent premise should be suggested.
   for(const house of houses){
@@ -972,6 +1032,28 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       return {status:'conflict',level:0,step:null};
   }
   if(state.notesConflict)return {status:'notes_conflict',level:0,step:null};
+  if(progress.pathPreview){
+    const rule=activeRules.find(r=>r.type==='snake');
+    if(trustNotes||!rule||!standardBoxes(houses)||
+       !canSearchVariant(puzzle,progress.visible,progress.entryId))
+      return {status:'unsupported',step:null};
+    const board=Uint16Array.from(state.values,(v,i)=>v?1<<(v-1):
+      (state.candidates[i]||[]).reduce((m,d)=>m|(1<<(d-1)),0));
+    const filter=snakeFilter(rule,board);
+    if(!filter)return {status:'search_limit',step:null};
+    const summary={};
+    if(!filter(board,summary))return {status:'variant_conflict',step:null};
+    return {status:'path_preview',step:null,summary};
+  }
+  const searchable=tier===5&&!trustNotes&&canSearchVariant(puzzle,progress.visible,progress.entryId);
+  if(progress.onlyFocus){
+    if(!searchable||!Number.isInteger(focus)||focus<0||focus>=81||state.values[focus])
+      return {status:'focus_unproved',level:0,step:null};
+    return variantProof(puzzle,houses,activeRules,state,focus,undefined,true)||
+      {status:'focus_unproved',level:5,step:null};
+  }
+  if(state.values.every(Boolean)&&domains.every(n=>n===9)&&rows===9&&cols===9)
+    return {status:progress.solved?'complete':'filled',level:0,step:null};
   let step=chooseStep(puzzle,progress,domains,houses,sectors,state,
     Math.min(tier,4),focus);
   if(state.assumed&&tier>=4){
@@ -1004,10 +1086,23 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
         (combined.method==='constraint_locked_digit'
           ? (relevant||basic)
           : (basic&&relevant))));
-  if(preferCombined){
-    return {status:'step',level:combined.level,step:combined};
+  if(preferCombined)step=combined;
+  if(step&&progress.proven&&!trustNotes){
+    const proofDomains={};
+    for(const i of new Set([step.cell,...(step.affectedCells||[])])){
+      if(!domains[i]||!isVisible(progress,i)||state.values[i])continue;
+      const before=step.method==='peer_elimination'?whole(domains[i]):state.candidates[i];
+      if(before)proofDomains[i]=before.filter(d=>!progress.proven[i]||progress.proven[i].includes(d));
+    }
+    step.proofDomains=proofDomains;
+    if(Object.keys(progress.proven).length)
+      step.reason='结合此前已验证的候选排除，'+step.reason;
   }
   if(step)return {status:'step',level:step.level,step};
+  if(searchable){
+    const proof=variantProof(puzzle,houses,activeRules,state,focus);
+    if(proof)return proof;
+  }
   return {status:progress.visible?.some(flag=>flag===false)
     ?'fog_stalled':'stalled',level:Math.min(tier,4),step:null};
 }

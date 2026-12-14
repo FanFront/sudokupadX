@@ -165,7 +165,7 @@
             <button id="clearRedNotesButton" type="button" title="移除整盘红色候选数，单候选自动填入大数字" aria-label="快速移除红色候选数并填入单候选">清红</button>
             <button id="checkButton" type="button" aria-label="检查">检查</button>
             <button id="hintButton" type="button" aria-label="获取下一步逻辑提示" title="下一步提示（不改盘面）">提示</button>
-            <button id="hintPlusButton" type="button" aria-label="获取并执行下一步逻辑提示" title="提示+：清除已证实的候选数，单候选自动填数">提示+</button>
+            <button id="hintPlusButton" type="button" aria-label="获取并执行下一步逻辑提示" title="提示+：记录已验证的排除，只填入已证明的数字">提示+</button>
             <button id="letterPage" type="button" aria-label="切换字母页" hidden>下一组</button>
           </div>
         </div>
@@ -174,6 +174,14 @@
             <strong id="hintTitle">逻辑提示</strong>
             <button id="hintClose" type="button" aria-label="关闭提示并清除高亮">✕</button>
           </div>
+          <div id="hintGuide" role="group" aria-label="分步提示" hidden>
+            <button type="button" data-stage="1">方向</button>
+            <button type="button" data-stage="2">技巧</button>
+            <button type="button" data-stage="3">依据</button>
+            <button type="button" data-stage="4">答案</button>
+          </div>
+          <p id="hintDescription">根据当前填写的大数字查找下一步。</p>
+          <small id="hintCandidates"></small>
           <label class="hint-tier-label" for="hintTier">最高技巧等级
             <select id="hintTier">
               <option value="1">1 · 基础排除与变体</option>
@@ -183,6 +191,12 @@
               <option value="5">5 · 允许穷举反证</option>
             </select>
           </label>
+          <label id="hintCleanupRow" class="hint-tier-label" hidden>
+            提示+ 同步清理相关格的冲突手记
+            <input id="hintCleanup" type="checkbox" checked>
+          </label>
+          <button id="snakePreviewButton" type="button" hidden>查看蛇线必经格</button>
+          <button id="hintFocusButton" type="button" hidden>验证选中格 · 等级 5</button>
           <label class="hint-tier-label" for="hintTechnique">原生技巧
             <select id="hintTechnique">
               <option value="" selected>自动选择下一步</option>
@@ -196,9 +210,10 @@
               <option value="medusa_trap">3D Medusa · 双色陷阱</option>
             </select>
           </label>
+          <label class="hint-tier-label">漏标可能导致误填
+            <button id="hintNotesButton" type="button">按手记执行</button>
+          </label>
           <button id="hintAnalyzeButton" type="button" hidden title="分析当前标准 9×9 盘面的剩余难度和技巧">分析标准数独难度</button>
-          <p id="hintDescription">根据当前填写的大数字查找下一步。</p>
-          <small id="hintCandidates"></small>
           <div id="hintProofPanel" class="hint-proof-panel" hidden>
             <div class="hint-proof-heading">
               <strong id="hintProofName">交替推理链</strong>
@@ -215,7 +230,7 @@
               <ol id="hintProofLinks"></ol>
             </details>
           </div>
-          <small class="hint-footnote" id="hintSupportNote">绿色：依据格；橙色：目标格。中心/角标手记用来跳过重复排除，不作为已证明的事实。普通提示不改盘面；提示+ 自动执行已验证的步骤并填入单候选。等级 5 可能使用穷举反证。</small>
+          <small class="hint-footnote" id="hintSupportNote">绿色：依据格；橙色：目标格。中心/角标手记用来跳过重复排除，不作为已证明的事实。普通提示不改盘面；提示+ 只执行已验证的步骤。等级 5 可能使用穷举反证。</small>
         </section>
         <div class="detail-panel">
           <div class="detail-heading"><span id="sectorHeading">谜题规则</span><button id="moreRules" type="button">展开</button></div>

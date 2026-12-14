@@ -3,7 +3,7 @@ import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
   peer_elimination:'已知数排除',hidden_single:'隐性唯一数',
-  naked_single:'显性唯一数',
+  snake:'蛇线路径',shared_ten:'分摊十和线',numbered_room:'房间编号',naked_single:'显性唯一数',
   naked_subset:'显性数组',hidden_subset:'隐性数组',
   constraint_locked_digit:'变体强制数字与区块排除',
   pencil_subset:'中心手记数组（条件提示）',
@@ -15,7 +15,7 @@ export const TECHNIQUES=Object.freeze({
   medusa_trap:'3D Medusa · 双色陷阱',
   two_string_kite:'Two-String Kite',
   w_wing:'W-Wing',simple_coloring:'Simple Colouring',
-  killer_sum:'杀手笼求和',kropki:'黑白点',
+  linked_group:'黑白点与区域联合推理',killer_sum:'杀手笼求和',kropki:'黑白点',
   thermo:'温度计',renban:'连续数线',whisper:'低语线',
   arrow:'箭头求和',xv:'XV 和',entropic:'熵线',reverse_thermo:'逆温度计',
   modular:'模三线',between:'夹心线',region_sum:'区域等和线',
@@ -31,7 +31,7 @@ export const TECHNIQUES=Object.freeze({
   clone:'克隆区域',indexing_rows:'列索引',little_killer:'小杀手对角线',
   x_sums:'X-Sums',sandwich:'三明治求和',skyscraper:'摩天楼可见数',
   ambiguous_thermo:'缺失圆头的温度计',
-  search_contradiction:'穷举反证'
+  variant_contradiction:'变体联合反证',search_contradiction:'穷举反证'
 });
 const ruleText={
   peer_elimination:'同行、同列或同宫中已有的确定数字，不能再次出现在目标格。',
@@ -74,9 +74,13 @@ export function describeHint(response,size,cells=[]){
   if(response?.status!=='step'||!response.step){
     const status={
       complete:'当前盘面已经解完，没有下一步。',
-      notes_conflict:'当前手记与题面规则形成矛盾（例如某格无候选、同一区域重复唯一候选或某数字没有位置）。请检查候选数后再使用提示+。',
+      domain_conflict:'已验证的候选与当前盘面矛盾，请撤销或检查已填数字。',
+      notes_conflict:'当前手记与题面规则形成矛盾（例如某格无候选、同一区域重复唯一候选或某数字没有位置）。请检查候选数后再按手记执行。',
       stalled:'当前设定等级没有找到可继续的逻辑步骤；可提高提示等级或自行推理。',
-      search_limit:'前四级逻辑已停滞；第五级搜索在安全计算上限内未能给出可证明的排除。',
+      filled:'当前盘面已填满，请使用检查功能核对结果。',
+      focus_unproved:'现有约束无法证明选中格的唯一数字。可以继续推理或换一个空格。',
+      variant_conflict:'已填数字与已核验的约束无法同时成立，请检查盘面或撤销最近的填写。',
+      search_limit:'第五级反证已达到计算上限，尚未证明结论，盘面未改动。',
       not_unique:'根据当前棋盘和已知规则无法证明唯一解，因此不会猜一个数字。',
       notes_current:'已标记的候选数没有新排除项，且暂时找不到确定填数。玩家手记仅用于避免重复提示，可能需要补充其他格的候选。',
       fog_stalled:'当前已揭开的格子与可验证规则中暂时找不到新的无猜测步骤。请检查相邻已解锁区域和关联首领谜题；不能利用迷雾下的提示数字或未解锁规则偷看答案。',
