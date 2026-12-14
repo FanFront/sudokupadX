@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -55,3 +56,33 @@ test('CI verifies Android package metadata and distributes the real APK instead 
   assert.ok(!workflow.includes('path: src-tauri/gen/android/app/build/outputs/apk/**/*release*.apk'));
   assert.ok(!workflow.includes('echo "File: `'), 'backticks in double-quoted echo execute filenames as commands');
 });
+
+test('Android CI retries Gradle 429s only, with bounded backoff and the final exit code',
+  {skip:process.platform==='win32'},()=>{
+    const workflow=fs.readFileSync(path.join(root,'.github/workflows/android.yml'),'utf8');
+    assert.ok(workflow.includes('bash scripts/retry-gradle-429.sh npx tauri android build'));
+    const run=scenario=>spawnSync('bash',['-c',`
+      sleep() { echo "wait $1"; attempt=$((attempt+1)); }
+      attempt=1
+      build() {
+        echo "attempt $attempt"
+        if [[ "$MODE" == recover && $attempt == 2 ]]; then return 0; fi
+        if [[ "$MODE" == compile || ( "$MODE" == mixed && $attempt == 2 ) ]]; then
+          echo 'Compilation failed' >&2
+          return 13
+        fi
+        echo 'Received status code 429 from server: Too Many Requests' >&2
+        return 17
+      }
+      source scripts/retry-gradle-429.sh build
+    `],{cwd:root,encoding:'utf8',env:{...process.env,MODE:scenario},timeout:3000});
+    for(const [mode,status,waits] of [
+      ['recover',0,['wait 60']],['compile',13,[]],['mixed',13,['wait 60']],
+      ['persistent',17,['wait 60','wait 120','wait 240']]
+    ]){
+      const result=run(mode);
+      assert.equal(result.status,status,mode+': '+result.stderr);
+      assert.deepEqual(result.stdout.match(/wait \d+/g)||[],waits);
+      assert.equal(result.stdout.match(/attempt \d+/g).length,waits.length+1);
+    }
+  });
