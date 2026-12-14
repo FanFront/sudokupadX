@@ -151,7 +151,14 @@ try{
     if(id==='generated-9x9-001'){
       // The live Canvas must route focused chain hints into native Rust/WASM.
       await page.locator('#hintButton').click();
+      const options=page.locator('#hintOptions');
+      assert.equal(await options.getAttribute('aria-expanded'),'false');
+      await options.click();
+      assert.equal(await options.getAttribute('aria-expanded'),'true');
       await page.locator('#hintTechnique').selectOption('x_chain');
+      await page.locator('#hintSettings').waitFor({state:'hidden'});
+      assert.equal(await options.getAttribute('aria-expanded'),'false');
+      assert.equal(await page.locator('#hintTechnique').inputValue(),'x_chain');
       await page.waitForFunction(()=>{
         const title=document.querySelector('#hintTitle')?.textContent||'';
         return title && !title.includes('正在计算');

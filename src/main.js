@@ -57,6 +57,8 @@ let highlightedNumber = null;
 let lastBoardTap = null;
 let currentHint = null;
 let hintGuide=null;
+let walk=null;
+let confirmedPreview=null;
 let showHintProofLines = true;
 let hintTask = null;
 let hintSerial = 0;
@@ -98,9 +100,28 @@ function cloneCell(v) {
   return {value:v.value ?? null,corner:[...(v.corner || [])],center:[...(v.center || [])],color:v.color ?? null};
 }
 function clearCell() { return {value:null,corner:[],center:[],color:null}; }
+function hintSettings(open){
+  $('hintSettings').hidden=!open;
+  $('hintOptions').setAttribute('aria-expanded',String(open));
+  $('hintOptions').textContent=open?'完成':'设置';
+  $('hintPanel').classList.toggle('configuring',open);
+  if(open)$('hintSettings').scrollTop=0;
+}
+function resetHintView(){
+  walk=null;
+  confirmedPreview=null;
+  $('hintApply').textContent='提示+';
+  $('hintAutoProof').disabled=false;
+  hintSettings(false);
+  $('hintBody').scrollTop=0;
+  $('hintWalk').hidden=true;
+  $('walkOpen').hidden=true;
+  $('hintPanel').classList.remove('walking');
+}
 function clearHint(){
   hintSerial++;
   if(hintTask){hintTask.cancel?.();hintTask=null;}
+  resetHintView();
   currentHint=null;
   hintGuide=null;
   $('hintGuide').hidden=true;
@@ -135,9 +156,48 @@ function showHintProof(proof,size){
     list.append(item);
   }
 }
+function setWalk(step){
+  if(!step?.walks?.length)return;
+  walk={paths:step.walks,index:0,step};
+  const select=$('walkBranch');
+  select.replaceChildren(...walk.paths.map((path,i)=>new Option('假设 '+path.digit,String(i))));
+  select.hidden=walk.paths.length<2;
+  $('walkOpen').hidden=false;
+}
+function showWalk(index=0){
+  if(!walk)return;
+  const path=walk.paths[Number($('walkBranch').value)||0];
+  const last=path.steps.length;
+  walk.index=Math.min(last,Math.max(0,index));
+  const event=path.steps[walk.index];
+  const target=walk.step.cell;
+  const location=i=>'R'+(Math.floor(i/puzzle.cols)+1)+'C'+(i%puzzle.cols+1);
+  const tags={assume:'假设',deduction:'推导',conflict:'矛盾',split:'分情况',closed:'合并分支'};
+  $('hintPanel').classList.add('walking');
+  $('hintWalk').hidden=false;
+  $('hintTitle').textContent=location(target)+' · '+(event?tags[event.kind]:'排除')+
+    (path.partial?' · 分支示例':'');
+  $('walkText').textContent=event?event.text:
+    (path.partial?'这里只展开一条分支。其余分支已由求解器验证。':'')+
+    '因此 '+location(target)+' 不能填 '+path.digit+'。'+
+    (walk.paths.length>1?'其他假设可在下方切换。':
+    '剩余候选为 '+walk.step.remaining.join('、')+'。');
+  $('walkText').scrollTop=0;
+  $('walkPrev').disabled=walk.index===0;
+  $('walkNext').disabled=walk.index===last;
+  $('walkCount').textContent=(walk.index+1)+' / '+(last+1);
+  const [cell,...sources]=event?.cells||[target];
+  currentHint={target:cell,sources,concealed:true,affectedCells:[],removed:[],
+    conflict:event?.kind==='conflict',assumptionBased:['assume','split'].includes(event?.kind)};
+  focusHintTarget(cell);
+  requestDraw();
+}
 function revealHint(stage){
   if(!hintGuide)return;
   const {data,method}=hintGuide;
+  $('hintPanel').classList.remove('walking');
+  $('hintWalk').hidden=true;
+  $('walkOpen').hidden=!walk||stage<3;
   currentHint=guideView(data,method,puzzle.cols,stage);
   $('hintGuide').hidden=false;
   for(const button of $('hintGuide').querySelectorAll('button'))
@@ -147,27 +207,36 @@ function revealHint(stage){
   $('hintCandidates').textContent=currentHint.candidates;
   showHintProof(currentHint.proof,puzzle.cols);
   if(stage>=3)focusHintTarget(data.target);
+  $('hintBody').scrollTop=0;
   $('hintPanel').scrollTop=0;
   requestDraw();
 }
-async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=false,pathPreview=false){
+async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=false,pathPreview=false,autoProof=false){
   if(!puzzle||!progress||pending||lessonPractice)return;
+  const cached=applyAutomatically&&!useNotes?confirmedPreview:null;
   const serial=++hintSerial;
   if(hintTask){hintTask.cancel?.();hintTask=null;}
+  resetHintView();
   currentHint=null;
   hintGuide=null;
   $('hintGuide').hidden=true;
   showHintProof(null);
   $('hintPanel').hidden=false;
+  $('hintBody').scrollTop=0;
   $('hintPanel').scrollTop=0;
   $('hintTitle').textContent='正在计算逻辑步骤…';
   $('hintDescription').textContent='正在基于当前大数字与题面规则计算下一步，并跳过已完成的排除。';
   if(applyAutomatically)$('hintDescription').textContent='正在基于当前题面和玩家手记计算可执行步骤…';
   $('hintCandidates').textContent='';
   requestDraw();
-  const technique=$('hintTechnique').value;
-  const tier=onlyFocus?5:technique?4:Number($('hintTier').value);
+  const technique=autoProof?'':$('hintTechnique').value;
+  const tier=onlyFocus||autoProof?5:technique?4:Number($('hintTier').value);
   const focus=selected;
+  if(autoProof){
+    $('hintTitle').textContent='正在比较反证…';
+    $('hintDescription').textContent='优先找不需要再假设、推理更短、涉及格子更少的反证。';
+    $('hintAutoProof').disabled=true;
+  }
   if(onlyFocus){
     $('hintTitle').textContent='正在验证选中格…';
     $('hintDescription').textContent='只检查这一个格子，不采用手记假设，也不会自动填数。';
@@ -204,12 +273,12 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     // Legacy standalone 9×9 linked/Boss SCLs lack local-generator solverRules.
     // Route them to independently verified typed constraints on both platforms.
     const targetTechnique=typed?'':technique;
-    const task=typed
-      ?computeAdventureHint(puzzle,{cells,visible,proven,entryId:currentEntry?.id,onlyFocus,pathPreview,solved:progress.solved},tier,focus,trustNotes)
+    const task=cached?{promise:Promise.resolve(cached)}:typed||autoProof
+      ?computeAdventureHint(puzzle,{cells,visible,proven,autoProof,entryId:currentEntry?.id,onlyFocus,pathPreview,solved:progress.solved},tier,focus,trustNotes)
       :native?{promise:call(targetTechnique?'hint_step_focus':'hint_step',
           targetTechnique?{tier,focus:targetTechnique,trustNotes}:{tier,trustNotes})}
         :computeBrowserHint(activeRawInput,cells,tier,targetTechnique,trustNotes);
-    const coreTask=!targetTechnique&&classicBoard&&tier>1?
+    const coreTask=!cached&&!autoProof&&!targetTechnique&&classicBoard&&tier>1?
       computeClassicHint(classicBoard,tier,trustNotes?trustedNotes:null):null;
     hintTask={cancel(){
       task.cancel?.();
@@ -239,16 +308,27 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
       requestDraw();
       return;
     }
-    const nativeResult=typed?originalResult:markTrustedResult(originalResult,trustNotes);
+    let nativeResult=typed?originalResult:markTrustedResult(originalResult,trustNotes);
+    if(!typed&&!trustNotes&&nativeResult?.step?.method==='search_contradiction'){
+      const comparison=computeAdventureHint(puzzle,{cells,visible,autoProof:true},5,-1,false);
+      hintTask=comparison;
+      const ranked=await comparison.promise;
+      if(serial!==hintSerial)return;
+      hintTask=null;
+      if(ranked?.step)nativeResult=ranked;
+    }
     const usefulCore=coreResult?.step&&!trustNotes&&
       !verifiedUpdates(puzzle,progress,coreResult).length?null:coreResult;
-    const baseResult=onlyFocus||technique||nativeResult?.status==='notes_conflict'?nativeResult:
+    const baseResult=nativeResult?.step?.walks||onlyFocus||technique||nativeResult?.status==='notes_conflict'?nativeResult:
       chooseClassicHint(nativeResult,usefulCore,cells);
     // Focused chain/colour output must NOT be displaced by a pencil subset
     // or an unrelated third-party 9×9 deduction.
-    const result=onlyFocus||technique?baseResult:
+    const result=cached||autoProof||onlyFocus||technique||baseResult?.step?.walks?baseResult:
       selectHint(baseResult,puzzle,{cells,visible},tier,focus,trustNotes);
     const data=describeHint(result,puzzle.cols,cells);
+    if(result.step?.walks?.length)data.title='反证 · '+(result.step.placement?'确定数字':'排除候选');
+    if(autoProof&&result.status==='stalled')
+      data.description='未找到可证明的反证，试试常规提示。';
     if(result.status==='stalled'&&typed&&tier===4&&!trustNotes&&canSearchVariant(puzzle,visible,currentEntry?.id))
       data.description='常规推理暂时停住。可将最高技巧等级调到 5，尝试变体反证。';
     else if(result.status==='stalled'&&typed&&tier>=4)
@@ -259,14 +339,20 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     }
     if(result?.step?.source==='sudoku-core')
       $('hintSupportNote').textContent+=trustNotes?' 已使用 sudoku-core 基于手记的标准数独逻辑。':' 已使用 sudoku-core 独立验证的标准数独逻辑；不适用于变体或未揭开的谜题。';
-    $('hintSupportNote').textContent+=' 建议等级：A 确定数字 ＞ B 批量排除 ＞ C 单一排除；技巧等级是使用的推理复杂度，与建议等级不同。';
+    if(!autoProof)$('hintSupportNote').textContent+=' 建议等级：A 确定数字 ＞ B 批量排除 ＞ C 单一排除；技巧等级是使用的推理复杂度，与建议等级不同。';
     if(result?.step?.assumptionBased)
       $('hintSupportNote').textContent+=applyAutomatically
         ?' 将以当前手记为前提直接执行；若手记有误，结果也可能有误。'
         :' 本次为条件式中心手记推理，请先核实紫色格候选数已列全；它不是已验证的必然排除。';
     if(!applyAutomatically&&result.status==='step'){
+      setWalk(result.step);
+      if(walk&&!onlyFocus){
+        confirmedPreview=result;
+        $('hintApply').textContent='执行';
+      }
       hintGuide={data,method:result.step.method};
-      revealHint(onlyFocus||technique?4:1);
+      revealHint(autoProof||onlyFocus||technique?4:1);
+      if(walk&&(autoProof||onlyFocus))showWalk();
       return;
     }
     currentHint=result.status==='step'?data:null;
@@ -298,6 +384,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
         showCompletionIfNew();
       }
       const filled=updates.filter(update=>update.value!=null).length;
+      setWalk(result.step);
       // Keep the reason visible after clearing stale target highlights.
       $('hintPanel').hidden=false;
       $('hintTitle').textContent=(trustNotes?'已按手记执行 · ':'提示+ 已执行 · ')+(result.step.assumptionBased?data.title.replace('待验证 · ','基于手记 · '):data.title);
@@ -317,6 +404,8 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     $('hintDescription').textContent=String(error?.message||error);
     $('hintCandidates').textContent='';
     requestDraw();
+  }finally{
+    if(serial===hintSerial)$('hintAutoProof').disabled=false;
   }
 }
 
@@ -329,6 +418,7 @@ async function analyzeCurrentClassicBoard(){
   if(!board)return;
   const serial=++hintSerial;
   if(hintTask)hintTask.cancel?.();
+  resetHintView();
   currentHint=null;
   hintGuide=null;
   $('hintGuide').hidden=true;
@@ -953,7 +1043,7 @@ function updateControls() {
     btn.disabled=mode==='color'||mode==='pen';
     pad.appendChild(btn);
   }
-  $('undoButton').disabled=undoStack.length===0;
+  $('undoButton').disabled=$('hintUndo').disabled=undoStack.length===0;
   $('redoButton').disabled=redoStack.length===0;
   $('hintButton').disabled=Boolean(lessonPractice);
   $('hintNotesButton').disabled=Boolean(lessonPractice);
@@ -979,12 +1069,15 @@ function updateSelection() {
   verify.hidden=!!lessonPractice||!usesTypedHintEngine(puzzle)||
     !canSearchVariant(puzzle,progress?.visible,currentEntry?.id);
   $('hintCleanupRow').hidden=verify.hidden;
+  $('hintAutoProof').hidden=!!lessonPractice||!puzzle||
+    (usesTypedHintEngine(puzzle)?verify.hidden:!progress.visible.every(Boolean));
   $('snakePreviewButton').hidden=verify.hidden||!puzzle.hintConstraints.some(r=>r.type==='snake');
   if(!verify.hidden){
     verify.disabled=selectedCells.length!==1||selected<0||
       puzzle.cells[selected].given!=null||progress.cells[selected].value!=null;
-    verify.textContent=verify.disabled?'请选择一个空格进行反证':
-      '验证 R'+(Math.floor(selected/9)+1)+'C'+(selected%9+1)+' · 等级 5';
+    verify.textContent=verify.disabled?'选择空格后可单独验证':'仅验证选中格 · 等级 5';
+    verify.title=verify.disabled?'请先选择一个空格':'验证 R'+(Math.floor(selected/9)+1)+'C'+(selected%9+1)+' · 等级 5';
+    verify.setAttribute('aria-label',verify.title);
   }
   const highlightLabel=highlightedNumber===null?'':' · 高亮 '+highlightedNumber;
   if(mode==='pen'){
@@ -1113,7 +1206,7 @@ function draw() {
       ctx.fillRect(x+2,y+2,CELL-4,CELL-4);
     }
     if(currentHint?.target===idx){
-      ctx.fillStyle=currentHint.assumptionBased?'#cba3ee88':'#ffad5b88';
+      ctx.fillStyle=currentHint.conflict?'#fa666688':currentHint.assumptionBased?'#cba3ee88':'#ffad5b88';
        ctx.fillRect(x+2,y+2,CELL-4,CELL-4);
     }
     if(selectedCells.includes(idx)){ctx.fillStyle='#a0d5eb6d';ctx.fillRect(x,y,CELL,CELL);}
@@ -1208,7 +1301,7 @@ function draw() {
     const index=currentHint.target;
     const x=(index%puzzle.cols)*CELL,y=Math.floor(index/puzzle.cols)*CELL;
     ctx.setLineDash(currentHint.assumptionBased?[4,3]:[]);
-     ctx.strokeStyle=currentHint.assumptionBased?'#945dc4':'#ea8433';
+     ctx.strokeStyle=currentHint.conflict?'#c32929':currentHint.assumptionBased?'#945dc4':'#ea8433';
      ctx.lineWidth=3.5;
     ctx.strokeRect(x+2,y+2,CELL-4,CELL-4);
     if(!currentHint.concealed){
@@ -1822,11 +1915,29 @@ $('hintGuide').addEventListener('click',event=>{
   const button=event.target.closest('button[data-stage]');
   if(button)revealHint(Number(button.dataset.stage));
 });
+$('hintAutoProof').addEventListener('click',()=>requestHint(false,false,false,false,true));
+$('walkOpen').addEventListener('click',()=>showWalk());
+$('walkBranch').addEventListener('change',()=>showWalk());
+$('walkNext').addEventListener('click',()=>showWalk(walk.index+1));
+$('walkPrev').addEventListener('click',()=>showWalk(walk.index-1));
+$('walkEnd').addEventListener('click',()=>{
+  if(hintGuide)revealHint(4);
+  else{
+    $('hintPanel').classList.remove('walking');
+    $('hintWalk').hidden=true;
+    $('hintTitle').textContent='上一步 · 已执行';
+    currentHint=null;requestDraw();
+  }
+});
 $('snakePreviewButton').addEventListener('click',()=>requestHint(false,false,false,true));
 $('hintFocusButton').addEventListener('click',()=>requestHint(false,false,true));
 $('hintButton').addEventListener('click',()=>requestHint());
 $('hintNotesButton').addEventListener('click',()=>requestHint(true,true));
 $('hintPlusButton').addEventListener('click',()=>requestHint(true));
+$('hintOptions').addEventListener('click',()=>hintSettings($('hintSettings').hidden));
+$('hintRefresh').addEventListener('click',()=>requestHint());
+$('hintApply').addEventListener('click',()=>requestHint(true));
+$('hintUndo').addEventListener('click',()=>history('undo'));
 $('hintClose').addEventListener('click',clearHint);
 $('hintTier').addEventListener('change',()=>{if(!$('hintPanel').hidden)requestHint();});
 $('hintTechnique').addEventListener('change',()=>{

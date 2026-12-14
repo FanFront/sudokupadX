@@ -44,12 +44,14 @@ function sumSupports(lists,goal){
 }
 export function pairRules(puzzle,rules){
   const {rows,cols}=puzzle,pairs=[];
+  let typeName;
   function pair(a,b,test){
     if(Number.isInteger(a)&&Number.isInteger(b)&&a!==b)
-      pairs.push({a,b,test});
+      pairs.push({a,b,test,type:typeName});
   }
   for(const rule of rules){
     const {type,cells}=rule;
+    typeName=type;
     if(type==='odd'||type==='even')continue;
     if(type==='kropki'&&cells.length===2){
       pair(...cells,rule.dot==='white'

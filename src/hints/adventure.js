@@ -1046,6 +1046,9 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
     return {status:'path_preview',step:null,summary};
   }
   const searchable=tier===5&&!trustNotes&&canSearchVariant(puzzle,progress.visible,progress.entryId);
+  if(searchable)state.marks=progress.cells.map(c=>noteDigits(c,9));
+  if(progress.autoProof&&searchable)
+    return variantProof(puzzle,houses,activeRules,state,-1);
   if(progress.onlyFocus){
     if(!searchable||!Number.isInteger(focus)||focus<0||focus>=81||state.values[focus])
       return {status:'focus_unproved',level:0,step:null};
@@ -1100,7 +1103,8 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   }
   if(step)return {status:'step',level:step.level,step};
   if(searchable){
-    const proof=variantProof(puzzle,houses,activeRules,state,focus);
+    state.preferPlacement=true;
+    const proof=variantProof(puzzle,houses,activeRules,state,-1);
     if(proof)return proof;
   }
   return {status:progress.visible?.some(flag=>flag===false)

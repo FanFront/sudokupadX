@@ -78,7 +78,12 @@ export function snakeFilter(rule,board){
   const paths=snakePaths(rule,board);
   if(!paths)return null;
   const allowed=rule.kind==='odd'?341:496;
-  const templates=paths.map(path=>{
+  // Index membership in 32-path blocks. A hypothetical placement can
+  // invalidate thousands of paths before checking the per-house counts.
+  const blocks=Math.ceil(paths.length/32);
+  const inside=indices.map(()=>new Uint32Array(blocks));
+  const templates=paths.map((path,k)=>{
+    for(const i of path)inside[i][k>>>5]|=1<<(k&31);
     const off=rule.books.filter(i=>!path.includes(i));
     const capacity=new Uint8Array(27);
     for(const i of path)for(const u of units[i])capacity[u]++;
@@ -88,11 +93,18 @@ export function snakeFilter(rule,board){
     const forced=indices.filter(i=>!(current[i]&~allowed));
     const on=new Uint16Array(81),outside=new Uint16Array(81);
     let count=0;
-    outer:for(const {path,off,capacity} of templates){
-      for(const i of path)if(!(current[i]&allowed))continue outer;
-      for(const i of off)if(current[i]===(1<<col(i)))continue outer;
-      const used=capacity.slice();
-      for(const i of forced)if(!path.includes(i)){
+    const possible=new Uint32Array(blocks).fill(0xffffffff);
+    for(const i of indices)if(!(current[i]&allowed))
+      for(let b=0;b<blocks;b++)possible[b]&=~inside[i][b];
+    for(const i of rule.books)if(current[i]===(1<<col(i)))
+      for(let b=0;b<blocks;b++)possible[b]&=inside[i][b];
+    const used=new Uint8Array(27);
+    for(let b=0;b<blocks;b++)outer:for(let bits=possible[b];bits;bits&=bits-1){
+      const flag=bits&-bits,k=b*32+31-Math.clz32(flag);
+      if(k>=templates.length)break;
+      const {path,off,capacity}=templates[k];
+      used.set(capacity);
+      for(const i of forced)if(!(inside[i][b]&flag)){
         for(const u of units[i])if(++used[u]>5)continue outer;
       }
       count++;
