@@ -1,6 +1,7 @@
 import {TECHNIQUES,cellName} from './format.js';
 
 const prompts={
+  variant_contradiction:'尝试逐一假设其他候选成立，检查行列宫和题目约束能否同时满足。',
   linked_group:'沿相连的黑白点列出可行排列，同时检查笼和与同组不重复。比较各排列中目标格的取值。',
   hidden_single:'逐个查看缺少的数字，哪个数字在这个区域只剩一个位置？',
   naked_single:'依次划去同行、同列、同宫已经出现的数字，再数一数还剩几个。',

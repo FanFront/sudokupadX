@@ -18,15 +18,38 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
       cells:source.cells.flat().map(c=>({given:c.value??null})),
       regions:source.regions||[],cages:source.cages||[],
       hintConstraints:JSON.parse(read('hint-constraints/'+id+'.json')).constraints};
-    const progress={visible:Array(81).fill(true),
+    // Mirror Rust's import of explicit boolean metadata in addition to the sidecar.
+    for(const [field,type] of [['antiknight','anti_knight'],['antiking','anti_king']]){
+      if(source.metadata[field]===true&&!puzzle.hintConstraints.some(r=>r.type===type))
+        puzzle.hintConstraints.push({type,cells:Array.from({length:81},(_,i)=>i)});
+    }
+    const progress={entryId:id,visible:Array(81).fill(true),
       cells:puzzle.cells.map(()=>({center:[],corner:[],value:null}))};
+    // Direct verification gets no solution field, and must ignore even a
+    // deliberately misleading single pencil mark on the selected square.
+    const target=puzzle.cells.findIndex(c=>c.given==null);
+    const marked=structuredClone(progress);
+    marked.onlyFocus=true;
+    marked.cells[target].center=[String(solution[target]%9+1)];
+    const direct=nextAdventureHint(puzzle,marked,5,target);
+    assert.equal(direct.step?.cell,target,id+' '+direct.status);
+    assert.deepEqual(direct.step.remaining,[solution[target]]);
     const history=[];
     let focus=-1;
+    const full=process.env.REPLAY_FULL==='1';
+    const tier=full?Number(process.env.REPLAY_TIER||5):4;
+    let proofs=0;
     const steps=['super-linked-70qpd43i45','super-linked-f4c9vuptqj'].includes(id)?50:12;
-    for(let turn=0;turn<Number(process.env.REPLAY_STEPS||steps);turn++){
+    for(let turn=0;turn<(full?810:Number(process.env.REPLAY_STEPS||steps));turn++){
       progress.proven=currentDomains(history,progress.visible);
-      const base=nextAdventureHint(puzzle,progress,4,focus);
-      const result=selectHint(base,puzzle,progress,4,focus);
+      const base=nextAdventureHint(puzzle,progress,tier,focus);
+      if(full&&base.status==='filled'){
+        assert.deepEqual(progress.cells.map((c,i)=>Number(puzzle.cells[i].given??c.value)),solution);
+        console.log(id,turn,'steps',proofs,'contradictions');
+        return;
+      }
+      if(base.step?.method==='variant_contradiction')proofs++;
+      const result=selectHint(base,puzzle,progress,tier,focus);
       const updates=verifiedUpdates(puzzle,progress,result);
       const info=JSON.stringify({turn,result});
       assert.ok(updates.length,info);
@@ -42,5 +65,6 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
       history.push(proofRecord(progress.proven,progress.visible,result.step,updates));
       if(process.env.REPLAY_FOLLOW_TARGET)focus=result.step.cell;
     }
+    if(full)assert.fail("Replay exceeded the step limit");
   });
 }

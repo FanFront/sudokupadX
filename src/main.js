@@ -23,6 +23,7 @@ import {eligibleClassicNine,currentClassicBoard,chooseClassicHint,formatClassicA
 import {usesTypedHintEngine} from './hints/mode.js';
 import {selectHint} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
+import {canSearchVariant} from './hints/variant-search.js';
 import {guideView} from './hints/guide.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
@@ -148,7 +149,7 @@ function revealHint(stage){
   $('hintPanel').scrollTop=0;
   requestDraw();
 }
-async function requestHint(applyAutomatically=false,useNotes=false){
+async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=false){
   if(!puzzle||!progress||pending||lessonPractice)return;
   const serial=++hintSerial;
   if(hintTask){hintTask.cancel?.();hintTask=null;}
@@ -164,8 +165,12 @@ async function requestHint(applyAutomatically=false,useNotes=false){
   $('hintCandidates').textContent='';
   requestDraw();
   const technique=$('hintTechnique').value;
-  const tier=technique?4:Number($('hintTier').value);
+  const tier=onlyFocus?5:technique?4:Number($('hintTier').value);
   const focus=selected;
+  if(onlyFocus){
+    $('hintTitle').textContent='正在验证选中格…';
+    $('hintDescription').textContent='只检查这一个格子，不采用手记假设，也不会自动填数。';
+  }
   const visible=[...progress.visible];
   const cells=progress.cells.map(cloneCell);
   const trustedNotes=cells.map((cell,i)=>visible[i]===false||puzzle.cells[i]?.given!=null||cell.value!=null?[]:
@@ -182,8 +187,9 @@ async function requestHint(applyAutomatically=false,useNotes=false){
   const classicBoard=eligibleClassicNine(puzzle,visible)?currentClassicBoard(puzzle,cells):null;
   $('hintAnalyzeButton').hidden=!classicBoard;
   $('hintSupportNote').textContent=typed
-    ?'绿色：依据格；橙色：目标格。旧版冒险与首领题采用题目明确声明的约束类型，不会根据颜色猜测规则；迷雾下的数字不参与推理。此路径不使用等级 5 穷举。'
+    ?'绿色：依据格；橙色：目标格。旧版冒险与首领题采用题目明确声明的约束类型，不会根据颜色猜测规则；迷雾下的数字不参与推理。'+(canSearchVariant(puzzle,visible,currentEntry?.id)&&!trustNotes?'等级 5 仅在常规推理停滞时尝试有界反证。':'当前模式不使用等级 5 反证。')
     :'绿色：依据格；橙色：目标格。中心/角标手记只用来跳过重复排除，不作为已证明的事实。普通提示不改盘面。';
+  if(onlyFocus)$('hintSupportNote').textContent='本次仅验证选中格。反证不会读取答案或把手记当成事实。';
   const coverage=adventureHintCoverage(currentEntry?.id);
   if(coverage?.status==='partial'){
     const missing=coverage.unmodelled;
@@ -198,7 +204,7 @@ async function requestHint(applyAutomatically=false,useNotes=false){
     // Route them to independently verified typed constraints on both platforms.
     const targetTechnique=typed?'':technique;
     const task=typed
-      ?computeAdventureHint(puzzle,{cells,visible,proven},tier,focus,trustNotes)
+      ?computeAdventureHint(puzzle,{cells,visible,proven,entryId:currentEntry?.id,onlyFocus,solved:progress.solved},tier,focus,trustNotes)
       :native?{promise:call(targetTechnique?'hint_step_focus':'hint_step',
           targetTechnique?{tier,focus:targetTechnique,trustNotes}:{tier,trustNotes})}
         :computeBrowserHint(activeRawInput,cells,tier,targetTechnique,trustNotes);
@@ -218,14 +224,16 @@ async function requestHint(applyAutomatically=false,useNotes=false){
     const nativeResult=typed?originalResult:markTrustedResult(originalResult,trustNotes);
     const usefulCore=coreResult?.step&&!trustNotes&&
       !verifiedUpdates(puzzle,progress,coreResult).length?null:coreResult;
-    const baseResult=technique||nativeResult?.status==='notes_conflict'?nativeResult:
+    const baseResult=onlyFocus||technique||nativeResult?.status==='notes_conflict'?nativeResult:
       chooseClassicHint(nativeResult,usefulCore,cells);
     // Focused chain/colour output must NOT be displaced by a pencil subset
     // or an unrelated third-party 9×9 deduction.
-    const result=technique?baseResult:
+    const result=onlyFocus||technique?baseResult:
       selectHint(baseResult,puzzle,{cells,visible},tier,focus,trustNotes);
     const data=describeHint(result,puzzle.cols,cells);
-    if(result.status==='stalled'&&typed&&tier>=4)
+    if(result.status==='stalled'&&typed&&tier===4&&!trustNotes&&canSearchVariant(puzzle,visible,currentEntry?.id))
+      data.description='常规推理暂时停住。可将最高技巧等级调到 5，尝试变体反证。';
+    else if(result.status==='stalled'&&typed&&tier>=4)
       data.description='已检查当前可见区域的已知规则。可检查已填数字、切换区域或查看本题尚未支持的规则。';
     if(technique&&!typed){
       $('hintSupportNote').textContent+=' 本步强弱链接与染色来自 SudokuPadX 原生 Rust / WASM 求解器，'+
@@ -240,7 +248,7 @@ async function requestHint(applyAutomatically=false,useNotes=false){
         :' 本次为条件式中心手记推理，请先核实紫色格候选数已列全；它不是已验证的必然排除。';
     if(!applyAutomatically&&result.status==='step'){
       hintGuide={data,method:result.step.method};
-      revealHint(technique?4:1);
+      revealHint(onlyFocus||technique?4:1);
       return;
     }
     currentHint=result.status==='step'?data:null;
@@ -937,13 +945,23 @@ function updateControls() {
   if(typed)$('hintTechnique').value='';
   // Rust's classic Sudoku solver handles 4×4, 6×6 and 9×9 using the
   // same logical tiers; do not silently downgrade small-board hints.
+  const restrictSearch=typed&&!canSearchVariant(puzzle,progress.visible,currentEntry?.id);
   for(const option of $('hintTier').options)
-    option.disabled=typed&&Number(option.value)===5;
-  if(typed&&Number($('hintTier').value)===5)$('hintTier').value='4';
+    option.disabled=restrictSearch&&Number(option.value)===5;
+  if(restrictSearch&&Number($('hintTier').value)===5)$('hintTier').value='4';
   $('zoomLabel').textContent=Math.round(camera.scale*100)+'%';
   updateSelection();
 }
 function updateSelection() {
+  const verify=$('hintFocusButton');
+  verify.hidden=!!lessonPractice||!usesTypedHintEngine(puzzle)||
+    !canSearchVariant(puzzle,progress?.visible,currentEntry?.id);
+  if(!verify.hidden){
+    verify.disabled=selectedCells.length!==1||selected<0||
+      puzzle.cells[selected].given!=null||progress.cells[selected].value!=null;
+    verify.textContent=verify.disabled?'请选择一个空格进行反证':
+      '验证 R'+(Math.floor(selected/9)+1)+'C'+(selected%9+1)+' · 等级 5';
+  }
   const highlightLabel=highlightedNumber===null?'':' · 高亮 '+highlightedNumber;
   if(mode==='pen'){
     $('selectionLabel').textContent=(penErase?'擦线模式 · 单指擦除':'画线模式 · 单指描线')+highlightLabel;
@@ -1774,6 +1792,7 @@ $('hintGuide').addEventListener('click',event=>{
   const button=event.target.closest('button[data-stage]');
   if(button)revealHint(Number(button.dataset.stage));
 });
+$('hintFocusButton').addEventListener('click',()=>requestHint(false,false,true));
 $('hintButton').addEventListener('click',()=>requestHint());
 $('hintNotesButton').addEventListener('click',()=>requestHint(true,true));
 $('hintPlusButton').addEventListener('click',()=>requestHint(true));

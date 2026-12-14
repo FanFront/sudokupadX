@@ -42,7 +42,7 @@ function sumSupports(lists,goal){
   return lists.map((list,i)=>new Set(list.filter(d=>
     [...pref[i]].some(s=>suff[i+1].has(goal-s-d)))));
 }
-function pairRules(puzzle,rules){
+export function pairRules(puzzle,rules){
   const {rows,cols}=puzzle,pairs=[];
   function pair(a,b,test){
     if(Number.isInteger(a)&&Number.isInteger(b)&&a!==b)

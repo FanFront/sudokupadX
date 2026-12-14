@@ -1,6 +1,7 @@
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
+import {canSearchVariant,variantProof} from './variant-search.js';
 import {linkedGroups} from './linked-groups.js';
 import {diagonalSupport} from './diagonal.js';
 import {typedConstraints} from './constraint-data.js';
@@ -1012,6 +1013,15 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       return {status:'conflict',level:0,step:null};
   }
   if(state.notesConflict)return {status:'notes_conflict',level:0,step:null};
+  const searchable=tier===5&&!trustNotes&&canSearchVariant(puzzle,progress.visible,progress.entryId);
+  if(progress.onlyFocus){
+    if(!searchable||!Number.isInteger(focus)||focus<0||focus>=81||state.values[focus])
+      return {status:'focus_unproved',level:0,step:null};
+    return variantProof(puzzle,houses,activeRules,state,focus,undefined,true)||
+      {status:'focus_unproved',level:5,step:null};
+  }
+  if(state.values.every(Boolean)&&domains.every(n=>n===9)&&rows===9&&cols===9)
+    return {status:progress.solved?'complete':'filled',level:0,step:null};
   let step=chooseStep(puzzle,progress,domains,houses,sectors,state,
     Math.min(tier,4),focus);
   if(state.assumed&&tier>=4){
@@ -1057,6 +1067,10 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       step.reason='结合此前已验证的候选排除，'+step.reason;
   }
   if(step)return {status:'step',level:step.level,step};
+  if(searchable){
+    const proof=variantProof(puzzle,houses,activeRules,state,focus);
+    if(proof)return proof;
+  }
   return {status:progress.visible?.some(flag=>flag===false)
     ?'fog_stalled':'stalled',level:Math.min(tier,4),step:null};
 }

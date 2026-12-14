@@ -189,7 +189,7 @@ export function preferPencilSubset(base,pencil,focus=-1,cells=[],trustNotes=fals
 // Used by the UI and real-board replay. Conditional subsets require the
 // explicit note mode even when no other deduction is available.
 export function selectHint(base,puzzle,progress,tier,focus,trustNotes=false){
-  if(['domain_conflict','conflict','complete','notes_conflict'].includes(base?.status))
+  if(['filled','focus_unproved','variant_conflict','search_limit','domain_conflict','conflict','complete','notes_conflict'].includes(base?.status))
     return base;
   const pencil=findPencilSubsetHint(puzzle,progress,tier,focus);
   if(!pencil||(!trustNotes&&pencil.step.assumptionBased))return base;
