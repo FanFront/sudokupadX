@@ -1,7 +1,9 @@
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
-import {mapThermoBox} from './map-thermo.js';
+import {mapArrows} from './map-arrows.js';
+import {mapReward} from './map-rewards.js';
+import {mapThermoBox,fogSubset} from './map-thermo.js';
 import {starSupports} from './star-count.js';
 import {adventureLine} from './adventure-lines.js';
 import {blinkFilter,blinkReason} from './blink.js';
@@ -493,6 +495,10 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
   const active=typedConstraints(puzzle,progress);
   const mapped=active.some(r=>r.type==='map_grid');
   if(mapped&&tier>=3)mapThermoBox(active,houses,progress,state,add);
+  if(mapped&&tier>=3){
+    const entry=mapArrows(active,houses,progress,state,cols,add);
+    if(entry&&!state.assumed)return entry;
+  }
   for(const rule of active){
     const {cells,type}=rule;
     // Direct two-cell relations and regional neighbor rules are handled
@@ -1054,6 +1060,18 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
           ' 次，所以至少为 '+(j+1)+'。',1,true);
       }
     }
+    if(mapped&&type==='whisper'){
+      for(let k=1;k<cells.length;k++){
+        const a=cells[k-1],b=cells[k];
+        if(isVisible(progress,a)===isVisible(progress,b))continue;
+        const [lit,fog]=isVisible(progress,a)?[a,b]:[b,a];
+        if(!candidates[lit]||!candidates[fog])continue;
+        const keep=candidates[lit].filter(d=>candidates[fog].some(x=>Math.abs(x-d)>=5));
+        add(type,lit,candidates[lit].filter(d=>!keep.includes(d)),keep,
+          peers[fog].map(p=>p.source),'耳语线伸进相邻雾格。用已填数字排除后，雾格只能选 '+
+            candidates[fog].join('、')+'。目标格必须与其中一个数至少相差 5。',1,true);
+      }
+    }
     if(type==='whisper'||type==='thermo'||type==='reverse_thermo'){
       for(let j=1;j<cells.length;j++){
         if(type==='whisper')
@@ -1176,6 +1194,10 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
      !Number.isInteger(tier)||tier<1||tier>5){
     return {status:'unsupported',level:0,step:null};
   }
+  if(!trustNotes&&!progress.onlyFocus&&!progress.pathPreview&&!progress.autoProof){
+    const reward=mapReward(puzzle,progress);
+    if(reward)return reward;
+  }
   const activeRules=typedConstraints(puzzle,progress);
   const {domains,houses,sectors}=gridsAndHouses(puzzle,activeRules);
   // The 3×3 magic square in Super Sudokoid is a *separate* digit system,
@@ -1259,24 +1281,53 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
           ? (relevant||basic)
           : (basic&&relevant))));
   if(preferCombined)step=combined;
-  // The castle entrance requires typing into fog to open the courtyard.
-  // Only designated exits with a proof from visible fixed digits qualify.
+  // Only designated entries may be filled under fog. Proofs can use
+  // visible digits and executed deductions, never handwritten guesses.
   if(!trustNotes&&step?.remaining?.length!==1){
     for(const rule of activeRules){
       if(rule.type!=='map_grid')continue;
       for(const cell of rule.fogEntries){
         if(!domains[cell]||!state.candidates[cell]?.length)continue;
         if(isVisible(progress,cell)||progress.cells[cell]?.value!=null)continue;
+        for(const line of activeRules){
+          if(line.type!=='whisper')continue;
+          const k=line.cells.indexOf(cell);
+          if(k<0)continue;
+          for(const j of [line.cells[k-1],line.cells[k+1]]){
+            if(j==null||!isVisible(progress,j))continue;
+            const ds=state.values[j]?[state.values[j]]:state.candidates[j];
+            if(!ds?.length)continue;
+            const keep=state.candidates[cell].filter(d=>ds.some(v=>Math.abs(v-d)>=5));
+            if(keep.length!==1)continue;
+            const before=whole(domains[cell]);
+            return {status:'step',level:1,step:{method:'whisper',cell,before,
+              remaining:keep,removed:before.filter(d=>d!==keep[0]),
+              sources:distinct([j,...state.peers[cell].map(p=>p.source)]),
+              adventure:true,placement:true,fogEntry:true,level:1,
+              reason:'耳语线另一端可能是 '+ds.join('、')+'，两端至少相差 5。'+
+                '排除同行、同列或同宫已有的数字，这个雾格只能填 '+keep[0]+'。'}};
+          }
+        }
+        for(const arrow of activeRules){
+          if(arrow.type!=='arrow'||arrow.cells[0]!==cell)continue;
+          const shaft=arrow.cells.slice(1);
+          if(!shaft.every(i=>isVisible(progress,i)&&state.values[i]))continue;
+          const digits=shaft.map(i=>state.values[i]),sum=digits.reduce((a,b)=>a+b,0);
+          if(!state.candidates[cell].includes(sum))continue;
+          const before=whole(domains[cell]);
+          return {status:'step',level:1,step:{method:'arrow',cell,before,
+            remaining:[sum],removed:before.filter(d=>d!==sum),sources:shaft,
+            adventure:true,placement:true,fogEntry:true,level:1,
+            reason:'箭杆上的数字已经确定，雾中圆圈应填 '+digits.join(' + ')+' = '+sum+
+              '。这扇门需要同时填对多个格子，填入后迷雾可能暂时保留。'}};
+        }
         // A visible stem runs into the next fog square. Even if it
         // continues farther, the next digit must be greater.
         for(const line of activeRules){
           if(line.type!=='thermo')continue;
-          if(line.cells[0]===cell&&line.cells.slice(1).every(i=>isVisible(progress,i))&&
-            state.values[line.cells[1]]===2&&state.candidates[cell].includes(1)){
-            return {status:'step',level:1,step:{method:'thermo',cell,before:whole(domains[cell]),
-              remaining:[1],removed:whole(domains[cell]).slice(1),sources:[line.cells[1]],
-              adventure:true,placement:true,fogEntry:true,level:1,
-              reason:'温度计从相邻雾格向外递增，下一格是 2。这个雾格在数独区内，只能填 1。'}};
+          if(line.cells[0]===cell){
+            const proof=fogSubset(cell,line.cells.slice(1),houses,progress,state,domains,tier);
+            if(proof)return proof;
           }
           if(line.cells.at(-1)!==cell)continue;
           const stem=line.cells.slice(0,-1);
@@ -1308,6 +1359,8 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
                   d+' 在同一行、列或宫内，只能在这个雾格填入 '+d+'。'}};
             }
           }
+          const subset=fogSubset(cell,[],houses,progress,state,domains,tier);
+          if(subset)return subset;
           continue;
         }
         if(!remaining.length)continue;

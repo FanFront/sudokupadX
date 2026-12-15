@@ -50,3 +50,39 @@ export function mapThermoBox(rules,houses,progress,state,add){
     }
   }
 }
+
+// A bulb just inside fog can be bounded by its exposed stem. Naked
+// subsets are built exclusively from visible, independently proved domains.
+export function fogSubset(cell,stem,houses,progress,state,domains,tier){
+  if(!stem.every(i=>progress.visible[i]))return null;
+  const tip=stem[0],limit=stem.length?(state.values[tip]||Math.max(...(state.candidates[tip]||[]))):domains[cell]+1;
+  if(!(limit>1))return null;
+  let keep=state.candidates[cell].filter(d=>d<limit);
+  const sources=new Set(stem.slice(0,1)),reasons=[];
+  for(const {source,digit} of state.peers[cell])if(digit<limit)sources.add(source);
+  if(keep.length>1&&tier>=2){
+    for(const house of houses){
+      if(!house.cells.includes(cell))continue;
+      const open=house.cells.filter(i=>progress.visible[i]&&
+        state.candidates[i]?.length<=4&&!state.values[i]);
+      for(let mask=1;mask<1<<open.length;mask++){
+        const group=open.filter((_,k)=>mask&(1<<k));
+        if(group.length>4)continue;
+        const digits=new Set(group.flatMap(i=>state.candidates[i]));
+        if(digits.size!==group.length||!keep.some(d=>digits.has(d)))continue;
+        keep=keep.filter(d=>!digits.has(d));
+        group.forEach(i=>sources.add(i));
+        reasons.push(house.description+'中另有 '+group.length+' 格占用 '+[...digits].join('、'));
+      }
+    }
+  }
+  if(keep.length!==1)return null;
+  const before=Array.from({length:domains[cell]},(_,i)=>i+1);
+  const level=reasons.length?2:1;
+  const reason=(stem.length?'温度计从雾格向外递增，下一格'+(state.values[tip]?'是':'最多为')+
+    limit+'，所以雾格要小于 '+limit+'。':'')+(reasons.length?reasons.join('。')+'。':'')+
+    '排除同行、同列和同宫已占用的数字，只剩 '+keep[0]+'。';
+  return {status:'step',level,step:{method:stem.length?'thermo':'naked_subset',cell,before,remaining:keep,
+    removed:before.filter(d=>!keep.includes(d)),sources:[...sources],adventure:true,
+    placement:true,fogEntry:true,level,reason}};
+}

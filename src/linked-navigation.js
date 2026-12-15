@@ -59,17 +59,3 @@ export function returnDestination(entry,catalog,navigationStack=[]) {
   const parent=parentMain(entry,catalog);
   return parent?{id:parent.id,backState:null,fromStack:false}:null;
 }
-
-// Original Sudokuvania marks boss squares with a visible icon. It is a
-// navigation cue only. Never interpret the artwork as a numerical axiom.
-export function visibleMapBoss(puzzle,progress,catalog,id){
-  if(id!=='digits-of-despair')return null;
-  for(const mark of puzzle.underlays||[]){
-    if(mark.text!=='😈'||!Array.isArray(mark.center))continue;
-    const [r,c]=mark.center.map(Math.floor),index=r*puzzle.cols+c;
-    if(!progress.visible?.[index]||progress.cells[index]?.value!=null)continue;
-    const links=linksAtCell(puzzle,progress,index,catalog,id);
-    if(links.length===1)return {index,entry:links[0]};
-  }
-  return null;
-}

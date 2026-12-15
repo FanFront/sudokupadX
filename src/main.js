@@ -10,7 +10,7 @@ import {cellInk} from './cell-ink.js';
 import {SELECTION_MODE_KEY,readSelectionMode,switchSelectionMode,selectionAfterModeChange,tapSelection,dragSelection} from './selection-mode.js';
 import {TAP_MOVE_TOLERANCE,cellLargeValue,isHighlightedNumber,advanceNumberHighlight} from './number-highlight.js';
 import {PEN_COLORS,normalizePenLines,normalizePenMarks,penNodeAt,penMarkAt,tapPenMark,tracePenNodes,straightDiagonalPenNodes,createPenStroke,applyPenStep,penStrokeLines,drawPenLines,drawPenMarks} from './pen-lines.js';
-import {visibleMapBoss,linksAtCell,returnDestination,rulePuzzleEntry} from './linked-navigation.js';
+import {linksAtCell,returnDestination,rulePuzzleEntry} from './linked-navigation.js';
 import {markBossCleared,lockedBossGate,bossGateAt,applyBossReveals} from './boss-gates.js';
 import {editableCellIndices} from './fog-editing.js';
 import {variantKeypadSymbols} from './variant-keypad.js';
@@ -110,8 +110,6 @@ function hintSettings(open){
   if(open)$('hintSettings').scrollTop=0;
 }
 function resetHintView(){
-  $('hintDestination').hidden=true;
-  $('hintDestination').replaceChildren();
   walk=null;
   confirmedPreview=null;
   $('hintApply').textContent='提示+';
@@ -344,17 +342,6 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     const result=cached||autoProof||onlyFocus||technique||baseResult?.step?.walks?baseResult:
       selectHint(baseResult,puzzle,{cells,visible},tier,focus,trustNotes);
     const data=describeHint(result,puzzle.cols,cells);
-    if(result.status==='fog_stalled'){
-      const boss=visibleMapBoss(puzzle,progress,catalog,currentEntry?.id);
-      if(boss){
-        const location=mapLocation(typedConstraints(puzzle,{visible}),boss.index);
-        data.title='已发现首领格';
-        data.description=(location?.label||'地图')+' 的首领格还空着。挑战首领后，回到这里填入获得的数字。';
-        renderSectorLinks($('hintDestination'),[boss.entry]);
-        $('hintDestination').hidden=false;
-        focusHintTarget(boss.index);
-      }
-    }
     if(data.target>=0&&puzzle.hintConstraints?.some(r=>r.type==='map_grid')){
       data.location=mapLocation(typedConstraints(puzzle,{visible}),data.target);
       if(data.location)data.description=data.location.label+' · '+data.description;
@@ -384,7 +371,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
         $('hintApply').textContent='执行';
       }
       hintGuide={data,method:result.step.method};
-      revealHint(autoProof||onlyFocus||technique?4:1);
+      revealHint(autoProof||onlyFocus||technique||result.step.method==='map_reward'?4:1);
       if(walk&&(autoProof||onlyFocus))showWalk();
       return;
     }
@@ -414,7 +401,8 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
         :await call('update_notes',{updates});
       applyChange(change);
       if(change.changes?.length){
-        undoStack.push(typed&&!trustNotes?proofRecord(proven,visible,result.step,updates):{kind:'cell'});redoStack=[];
+        undoStack.push(typed&&!trustNotes?proofRecord(proven,visible,result.step,updates,
+          currentEntry?.id==='digits-of-despair'?progress.visible:null):{kind:'cell'});redoStack=[];
         updateControls();scheduleSave();requestDraw();
         showCompletionIfNew();
       }

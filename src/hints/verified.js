@@ -10,7 +10,7 @@ export function currentDomains(history,visible){
   return {};
 }
 
-export function proofRecord(previous,visible,step,updates){
+export function proofRecord(previous,visible,step,updates,expanded=null){
   const record={kind:'cell'};
   if(!step||step.assumptionBased)return record;
   const domains={...previous};
@@ -23,7 +23,11 @@ export function proofRecord(previous,visible,step,updates){
       (!previous[i]||previous[i].includes(d)));
     if(keep.length)domains[i]=keep;
   }
-  return {...record,domains,visibility:visible.join(',')};
+  // On the overworld a proven placement can add clues but cannot revoke
+  // prior deductions. Undo restores the preceding record and its own mask.
+  const mask=expanded?.length===visible.length&&visible.every((v,i)=>!v||expanded[i])
+    ?expanded:visible;
+  return {...record,domains,visibility:mask.join(',')};
 }
 
 // A single handwritten symbol is not a proof, even after a valid deletion.

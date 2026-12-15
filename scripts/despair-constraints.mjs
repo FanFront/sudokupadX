@@ -32,7 +32,7 @@ export function addDespairRules(puzzle,out,lineCells){
       assert(known.every(d=>d>=1&&d<=n)&&new Set(known).size===known.length,name);
     }
     zones.push({cells,k,n});
-    // Some transitions require typing into a still-covered cell. Only
+    // Some transitions require typing into a still-covered cell. Normally only
     // single-cell triggers which reveal themselves are safe entry points.
     const fogEntries=[];
     for(const {trigger,effect} of puzzle.triggereffect){
@@ -41,6 +41,13 @@ export function addDespairRules(puzzle,out,lineCells){
         !effect.cells.match(/r\d+c\d+/g)?.includes(trigger.cell))continue;
       const entry=index([Number(m[1])-1,Number(m[2])-1]);
       if(cells.includes(entry)&&!fogEntries.includes(entry))fogEntries.push(entry);
+    }
+    // Courtyard east door: two visible shaft pairs end in covered
+    // circles. Both circles must be entered before either is revealed.
+    if(k===1){
+      const door=puzzle.triggereffect.find(a=>a.trigger.cell==='r32c14r31c14r30c14r33c14');
+      assert(door?.effect.cells.includes('r30c14')&&door.effect.cells.includes('r33c14'));
+      fogEntries.push(index([29,13]),index([32,13]));
     }
     add('map_grid','metadata.grids',k,cells,{name,groups,...fogEntries.length?{fogEntries}:{}});
   });

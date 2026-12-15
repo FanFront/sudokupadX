@@ -9,6 +9,8 @@ export function mapLocation(rules,index){
 }
 
 const prompts={
+  map_arrows:'把相邻箭头的求和组合放在一起，检查数字是否重复、温度计能否递增。',
+  map_reward:'已揭开的首领格默认已通关，查看奖励数字后即可继续探索。',
   map_eye:'顺着箭头看相邻分区。前面的高数字会遮住哪些格？',
   map_book:'先看书本在本区的列号，再把格内数字当作列号，在同一行找对应格。',
   map_coins:'数一数已经找到的同号硬币，哪些数字已经达到数量上限？',
@@ -44,6 +46,7 @@ export function guideView(data,method,cols,stage){
   const title=stage===1?'先看哪里':TECHNIQUES[method]||data.title.split(' · ')[0];
   const description=stage===1?'先观察'+area+'附近的空格和线索。':
     stage===2?area+'。'+(prompts[method]||'试着用这项技巧缩小这一带的候选范围。'):
+    method==='map_reward'?'首领格位于 '+(data.location?.label||cellName(data.target,cols))+'。查看奖励后，用提示+填入。':
     '重点看 '+(data.location?.label||cellName(data.target,cols))+'。'+(sources.length?
       '结合绿色依据格 '+sources.slice(0,6).map(i=>cellName(i,cols)).join('、')+
       (sources.length>6?' 等':'')+'，判断哪些候选仍然可行。':'结合题面限制，检查这个格子的候选数。');

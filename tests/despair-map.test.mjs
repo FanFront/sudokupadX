@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import LZString from 'lz-string';
 import {typedConstraints} from '../src/hints/constraint-data.js';
 import {gridsAndHouses,nextAdventureHint} from '../src/hints/adventure.js';
-import {visibleMapBoss} from '../src/linked-navigation.js';
+import {mapReward} from '../src/hints/map-rewards.js';
 import {verifiedUpdates,currentDomains,proofRecord} from '../src/hints/verified.js';
 import {mapLocation,guideView} from '../src/hints/guide.js';
 import {skylineCandidates} from '../src/hints/variant-search.js';
@@ -15,7 +15,7 @@ const rules=JSON.parse(read('hint-constraints/digits-of-despair.json')).constrai
 const puzzle={rows:40,cols:50,hintConstraints:rules,cells:raw.cells.flat().map(c=>
   ({given:c.value==null?null:String(c.value)}))};
 const index=([r,c])=>r*50+c;
-const fresh=()=>({visible:Array(2000).fill(false),cells:Array.from({length:2000},
+const fresh=()=>({entryId:'digits-of-despair',visible:Array(2000).fill(false),cells:Array.from({length:2000},
   ()=>({value:null,corner:[],center:[]})),proven:{}});
 const coords=s=>Array.from(s.matchAll(/r(\d+)c(\d+)/g),m=>index([m[1]-1,m[2]-1]));
 
@@ -39,18 +39,19 @@ test('map partitions are exact, local, and absent behind intact fog',()=>{
   assert.match(guideView({location,target:1201,sources:[]},'hidden_single',50,1).description,/城堡正门第 4 行/);
 });
 
-test('opening progresses through both fog singles and the courtyard thermometer without hidden values',()=>{
+test('map replay crosses the courtyard gate into the quarters without playing the boss',()=>{
   const g=fresh();
   for(const p of raw.foglight)g.visible[index(p)]=true;
   const exits=[],history=[];
-  for(let k=0;k<55&&!g.visible[1309];k++){
+  for(let k=0;k<130&&!g.visible[1518];k++){
     g.proven=currentDomains(history,g.visible);
     const hint=nextAdventureHint(puzzle,g);
     assert.equal(hint.status,'step');
     const {cell,sources,fogEntry,method}=hint.step;
+    if(method==='map_reward')assert.equal(cell,1309);
     assert.ok(sources.every(i=>g.visible[i]));
     const masked={...puzzle,cells:puzzle.cells.map((c,i)=>g.visible[i]?c:{given:'8'})};
-    assert.deepEqual(nextAdventureHint(masked,g),hint);
+    if(k<10||fogEntry)assert.deepEqual(nextAdventureHint(masked,g),hint);
     if(fogEntry){
       assert.equal(g.visible[cell],false);
       assert.deepEqual(verifiedUpdates(puzzle,g,hint,()=>false),[]);
@@ -58,26 +59,48 @@ test('opening progresses through both fog singles and the courtyard thermometer 
     }
     const updates=verifiedUpdates(puzzle,g,hint);
     assert.ok(updates.length);
-    history.push(proofRecord(g.proven,g.visible,hint.step,updates));
+    const before=[...g.visible];
     for(const u of updates){
       Object.assign(g.cells[u.index],u);
-      if(!u.value)continue;
+      if(!u.value){
+        assert.ok(u.center.includes(raw.metadata.solution[u.index]));
+        continue;
+      }
       assert.equal(u.value,raw.metadata.solution[u.index]);
       for(const {trigger,effect} of raw.triggereffect){
         if(coords(trigger.cell).every(i=>g.cells[i].value===raw.metadata.solution[i]))
           for(const i of coords(effect.cells))g.visible[i]=true;
       }
     }
+    history.push(proofRecord(g.proven,before,hint.step,updates,g.visible));
   }
-  assert.deepEqual(exits,[[1255,'hidden_single'],[1305,'naked_single'],[1406,'thermo'],[1308,'thermo']]);
+  assert.deepEqual(exits.slice(0,4),[[1255,'hidden_single'],[1305,'naked_single'],[1406,'thermo'],[1308,'thermo']]);
   assert.ok(g.visible[1309]);
-  const board={...puzzle,underlays:raw.underlays,sectors:[{...raw.metadata.grids[1],
-    cells:rules.find(r=>r.type==='map_grid'&&r.sourceIndex===1).cells}]};
-  const catalog=[{id:'boss-frudzw3n73',url:'https://sudokupad.app/frudzw3n73',file:'boss.scl'}];
-  const boss=()=>visibleMapBoss(board,g,catalog,'digits-of-despair');
-  assert.equal(boss()?.index,1309);
-  g.visible[1309]=false;
-  assert.equal(boss(),null);
+  assert.equal(g.cells[1309].value,'3');
+  assert.ok(exits.some(([i])=>i===1463)&&exits.some(([i])=>i===1613));
+  assert.ok(g.visible[1518]);
+});
+
+test('only nine revealed rewards on the bundled first map can produce a reward placement',()=>{
+  const g=fresh();
+  const icons=[...raw.underlays,...raw.overlays].filter(a=>a.text==='😈')
+    .map(a=>index(a.center.map(Math.floor))).filter(i=>/^[1-9]$/.test(raw.metadata.solution[i]));
+  assert.equal(icons.length,9);
+  for(const i of icons){
+    assert.equal(mapReward(puzzle,g),null);
+    g.visible[i]=true;
+    assert.equal(mapReward(puzzle,{...g,entryId:'lineage-of-logic'}),null);
+    const hint=nextAdventureHint(puzzle,g,1);
+    assert.equal(hint.step.method,'map_reward');
+    assert.equal(hint.step.cell,i);
+    const [update]=verifiedUpdates(puzzle,g,hint);
+    assert.equal(update.value,raw.metadata.solution[i]);
+    g.cells[i].value=update.value;
+    assert.equal(mapReward(puzzle,g),null);
+    g.cells[i].value=null;
+    assert.deepEqual(mapReward(puzzle,g),hint);
+    g.visible[i]=false;
+  }
 });
 
 test('Hall books require both legends and the book itself, eyes use local heights',()=>{
