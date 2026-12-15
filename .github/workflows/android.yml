@@ -43,10 +43,20 @@ jobs:
         run: node scripts/android-release.mjs version
       - name: Generate Android project
         run: npx tauri android init --ci
+      # Tauri generates the wrapper and buildSrc during android init.
+      - name: Cache Gradle wrapper and Maven dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+          key: android-gradle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src-tauri/gen/android/**/gradle-wrapper.properties', 'src-tauri/gen/android/**/*.gradle*', 'src-tauri/gen/android/**/*.toml', 'package.json') }}
+          restore-keys: |
+            android-gradle-${{ runner.os }}-${{ runner.arch }}-
       - name: Configure permanent test signing and Android shrinker
         run: node scripts/android-release.mjs sign
       - name: Build optimized signed ARM64 release APK
-        run: npx tauri android build --apk --target aarch64 --ci
+        run: bash scripts/retry-gradle-429.sh npx tauri android build --apk --target aarch64 --ci
       - name: Verify APK signing, manifest, ABI, size and version
         shell: bash
         run: |
