@@ -1,7 +1,9 @@
 // A puzzle's solver rules must be *typed data*, never inferred from strokes,
 // colors, line thickness, overlay backgrounds, or human-language rule prose.
 // The compact SudokuPad SCL format frequently stores artwork only.
+import {blinkCells} from './blink.js';
 const TYPES=new Set([
+  'blink','latin_square','mini_regions','star_count',
   'killer','kropki','xv','whisper','thermo','renban','between',
   'entropic','modular','region_sum','arrow','reverse_thermo',
   'palindrome','parity_line','zipline','prime_sum','anti_xv',
@@ -51,8 +53,8 @@ export function typedConstraints(puzzle,progress){
     const items=type==='arrow'&&Array.isArray(raw.circle)&&Array.isArray(raw.shaft)
       ?[...raw.circle,...raw.shaft]:raw.cells;
     const cells=positions(items,rows,cols,
-      ['anti_king','anti_knight','anti_xv','lava',
-        'classic_sudoku','anti_knight_anchors','anti_kropki_black',
+      ['star_count','mini_regions','anti_king','anti_knight','anti_xv','lava',
+        'classic_sudoku','latin_square','anti_knight_anchors','anti_kropki_black',
         'anti_whisper_anchors','indexing_rows','odd','even'].includes(type)?121:20);
     // An unlocked constraint may span fog. Its already visible local parts
     // can be used independently; the solver must still reject hidden
@@ -63,7 +65,28 @@ export function typedConstraints(puzzle,progress){
     if(raw.unlockCells!==undefined&&!unlock)continue;
     if(unlock&&!unlock.some(i=>progress.visible[i]===true))continue;
     const rule={type,cells};
-    if(type==='classic_sudoku'){
+    if(type==='mini_regions'){
+      if(!Array.isArray(raw.groups)||!raw.groups.length||raw.groups.length>32)continue;
+      const groups=raw.groups.map(g=>positions(g,rows,cols,4));
+      if(![3,4].includes(groups[0]?.length)||groups.some(g=>g?.length!==groups[0].length)||
+         groups.flat().length!==cells.length||groups.flat().some((i,k)=>cells[k]!==i))continue;
+      rule.groups=groups;
+    }
+    if(type==='star_count'){
+      const weights=raw.weights;
+      if(rows!==9||cols!==9||!Array.isArray(weights)||weights.length!==cells.length||
+        !weights.every(w=>validDigit(w))||weights.reduce((a,b)=>a+b,0)!==45||
+        !cells.every(i=>progress.visible[i]===true))continue;
+      rule.weights=weights.slice();
+    }
+    if(type==='blink'){
+      const expected=blinkCells(cells[0]);
+      if(rows!==9||cols!==9||cells.length!==17||cells.some((i,j)=>i!==expected[j]||progress.visible[i]!==true)||
+        !['left','right','up','down'].includes(raw.direction)||!['row','column'].includes(raw.axis))continue;
+      rule.direction=raw.direction;
+      rule.digit=raw.axis==='row'?Math.floor(cells[0]/9)+1:cells[0]%9+1;
+    }
+    if(type==='classic_sudoku'||type==='latin_square'){
       // Only a completely specified 9×9 board can introduce its 27 houses.
       if(rows!==9||cols!==9||cells.length!==81||
          cells.some((cell,i)=>cell!==i))continue;

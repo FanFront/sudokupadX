@@ -273,6 +273,36 @@ fn bundled_legacy_hint_constraints(input: &str, root: &Value,
     rows: usize, cols: usize) -> Vec<Value> {
     if !input.starts_with("scl") { return Vec::new(); }
     let json = match stable_key(input).as_str() {
+        "fnv1a-5648fe98fb64ffde" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-hf8r43jwsj.json"),
+        "fnv1a-f44ba986b202c0c7" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-7asln8p2u1.json"),
+        "fnv1a-b1ce9a8843169174" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-boss-the-witching-hour.json"),
+        "fnv1a-4857a6ec0c3c80fd" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-boss-saving-grace.json"),
+        "fnv1a-7b1e668761426f7b" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-boss-a-nights-tale.json"),
+        "fnv1a-5265170c0994eaed" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-boss-bone-constrictor.json"),
+        "fnv1a-13cc46ae37dc7a83" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-mtrhhm8g95.json"),
+        "fnv1a-3978ba5bc5991dfe" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-bpij5pdi3x.json"),
+        "fnv1a-5f44f1a69fdf201b" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-gidcd5jrz7.json"),
+        "fnv1a-53189b893231c7e6" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-dxr2zdfldv.json"),
+        "fnv1a-97653be507551931" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-64c4lkb5ss.json"),
+        "fnv1a-86e2b9c3db8efd6a" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-boss-clones-quad.json"),
+        "fnv1a-7b72d4def873ac16" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-boss-big-little-lines.json"),
+        "fnv1a-c894bb588eca75d6" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-boss-in10sity.json"),
+        "fnv1a-4f09961581c9339c" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-boss-fantasy-footwork.json"),
         "fnv1a-fe38f155f7c783a5" =>
             include_str!("../../../public/puzzles/hint-constraints/boss-xu2ai5oymi.json"),
         "fnv1a-46fdc9ce09d94535" =>
@@ -1543,6 +1573,42 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
         ] {
             let puzzle=load(scl).unwrap();
             assert_eq!(puzzle.hint_constraints.iter().filter(|r|r["type"]==kind).count(),count);
+        }
+    }
+
+    #[test]
+    fn mini_region_lessons_have_pinned_rules() {
+        for (input, side, count) in [
+            (include_str!("../../../public/puzzles/super-linked-hf8r43jwsj.scl"), 9, 4),
+            (include_str!("../../../public/puzzles/super-linked-7asln8p2u1.scl"), 6, 3),
+        ] {
+            let puzzle = load(input).unwrap();
+            assert_eq!((puzzle.rows, puzzle.cols), (side, side));
+            assert_eq!(puzzle.hint_constraints.len(), count);
+            assert_eq!(puzzle.hint_constraints[0]["type"], "mini_regions");
+        }
+    }
+
+    #[test]
+    fn castle_and_linked_clues_are_bound_to_the_original_9x9_packages() {
+        for (input, count) in [
+            (include_str!("../../../public/puzzles/boss-boss-the-witching-hour.scl"), 23),
+            (include_str!("../../../public/puzzles/boss-boss-saving-grace.scl"), 15),
+            (include_str!("../../../public/puzzles/boss-boss-a-nights-tale.scl"), 8),
+            (include_str!("../../../public/puzzles/boss-boss-bone-constrictor.scl"), 13),
+            (include_str!("../../../public/puzzles/boss-mtrhhm8g95.scl"), 17),
+            (include_str!("../../../public/puzzles/super-linked-bpij5pdi3x.scl"), 11),
+            (include_str!("../../../public/puzzles/super-linked-gidcd5jrz7.scl"), 11),
+            (include_str!("../../../public/puzzles/super-linked-dxr2zdfldv.scl"), 7),
+            (include_str!("../../../public/puzzles/super-linked-64c4lkb5ss.scl"), 9),
+            (include_str!("../../../public/puzzles/boss-boss-clones-quad.scl"), 28),
+            (include_str!("../../../public/puzzles/boss-boss-big-little-lines.scl"), 22),
+            (include_str!("../../../public/puzzles/boss-boss-in10sity.scl"), 16),
+            (include_str!("../../../public/puzzles/boss-boss-fantasy-footwork.scl"), 10),
+        ] {
+            let puzzle = load(input).unwrap();
+            assert_eq!((puzzle.rows, puzzle.cols), (9, 9), "{}", puzzle.key);
+            assert_eq!(puzzle.hint_constraints.len(), count, "{}", puzzle.key);
         }
     }
 

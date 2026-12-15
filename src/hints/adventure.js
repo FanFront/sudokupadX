@@ -1,6 +1,8 @@
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
+import {starSupports} from './star-count.js';
+import {blinkFilter,blinkReason} from './blink.js';
 import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
 import {canSearchVariant,variantProof,skylineCandidates} from './variant-search.js';
 import {linkedGroups} from './linked-groups.js';
@@ -77,7 +79,8 @@ function hiddenRegionLayout(puzzle){
 function gridsAndHouses(puzzle,typedRules=[]){
   const {rows,cols}=puzzle,total=rows*cols;
   const domains=Array(total).fill(0),houses=[],seen=new Set();
-  const authoredRegions=hiddenRegionLayout(puzzle)?[]:puzzle.regions||[];
+  const latin=typedRules.some(r=>r.type==='latin_square');
+  const authoredRegions=latin||hiddenRegionLayout(puzzle)?[]:puzzle.regions||[];
   const add=(indices,kind,n,description)=>{
     const members=distinct(indices.filter(i=>Number.isInteger(i)&&i>=0&&i<total));
     if(members.length<2)return;
@@ -86,12 +89,28 @@ function gridsAndHouses(puzzle,typedRules=[]){
     seen.add(key);houses.push({cells:members,kind,n,description});
   };
   const sectors=(puzzle.sectors||[]).filter(s=>squareSector(s,rows,cols));
+  const mini=typedRules.find(r=>r.type==='mini_regions');
+  if(mini){
+    const n=mini.groups[0].length;
+    for(const i of mini.cells)domains[i]=n;
+    for(const group of mini.groups)add(group,'region',n,'迷你区域');
+    for(const axis of ['row','column']){
+      const lines=new Map();
+      for(const i of mini.cells){
+        const key=axis==='row'?Math.floor(i/cols):i%cols;
+        if(!lines.has(key))lines.set(key,[]);
+        lines.get(key).push(i);
+      }
+      for(const indices of lines.values())add(indices,axis,n,'迷你数独'+(axis==='row'?'行':'列'));
+    }
+    return {domains,houses,sectors:[]};
+  }
   // Standalone linked puzzles are regular 9×9 boards, not giant sectors.
   // The explicit author rule / typed declaration establishes the domain.
   // Variant-only artwork NEVER establishes full-board Sudoku restrictions.
   const classic=typedRules.some(rule=>rule.type==='classic_sudoku')||
     explicitlyClassicalNine(puzzle);
-  if(classic){
+  if(classic||latin){
     for(let i=0;i<81;i++)domains[i]=9;
     for(let r=0;r<9;r++){
       add(whole(9).map(c=>r*9+c-1),'row',9,'标准数独第 '+(r+1)+' 行');
@@ -105,8 +124,8 @@ function gridsAndHouses(puzzle,typedRules=[]){
       new Set(listed.flat()).size===81&&listed.flat().every(i=>i>=0);
     if(valid)listed.forEach((cells,index)=>add(cells,'box',9,
       '标准数独第 '+(index+1)+' 宫'));
-    else if(/(每宫|每个宫|每个九宫格|box|3[×x]3)/i.test(puzzle.rules||'')||
-      typedRules.some(rule=>rule.type==='classic_sudoku')){
+    else if(!latin&&(/(每宫|每个宫|每个九宫格|box|3[×x]3)/i.test(puzzle.rules||'')||
+      typedRules.some(rule=>rule.type==='classic_sudoku'))){
       for(let r=0;r<9;r+=3)for(let c=0;c<9;c+=3)
         add(Array.from({length:9},(_,i)=>(r+Math.floor(i/3))*9+c+i%3),
           'box',9,'标准数独 3×3 宫');
@@ -487,6 +506,35 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       }
       continue;
     }
+    if(type==='star_count'){
+      const support=starSupports(rule.weights,cells.map(i=>values[i]?[values[i]]:candidates[i]||whole(9)));
+      if(!support)continue;
+      cells.forEach((i,k)=>{
+        if(values[i]||!candidates[i])return;
+        const keep=candidates[i].filter(d=>support[k].has(d));
+        const removed=candidates[i].filter(d=>!support[k].has(d));
+        const reason=removed.every(d=>d<rule.weights[k])?
+          '这个格子有 '+rule.weights[k]+' 颗星，不能填比星数小的数字。':
+          '45 颗星恰好等于 1 到 9 的总和。每个数字 N 必须占满 N 颗星，同格的星不能拆分。检查剩余星格的组合后可排除这些候选。';
+        add(type,i,removed,keep,cells.filter(j=>i!==j),reason,2,true);
+      });
+      continue;
+    }
+    if(type==='blink'){
+      if(!active.some(r=>r.type==='classic_sudoku'))continue;
+      const board=[];
+      for(const i of cells)board[i]=values[i]?1<<(values[i]-1):
+        (candidates[i]||[]).reduce((m,d)=>m|(1<<(d-1)),0);
+      const masks=blinkFilter(rule)(board);
+      if(!masks)continue;
+      cells.forEach((i,k)=>{
+        if(values[i]||!candidates[i])return;
+        const keep=candidates[i].filter(d=>masks[k]&(1<<(d-1)));
+        add(type,i,candidates[i].filter(d=>!keep.includes(d)),keep,cells.filter(j=>j!==i),
+          blinkReason(rule)+'。比较同行、同列所有可行位置后排除不符合的候选。',2,true);
+      });
+      continue;
+    }
     if(type==='inequality'){
       relation(cells[0],cells[1],type,(x,y)=>x<y,
         '结构化不等号指定第一个格的数字严格小于第二个格。');
@@ -551,7 +599,7 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       }
       continue;
     }
-    if(type==='classic_sudoku')continue;
+    if(['classic_sudoku','latin_square','mini_regions'].includes(type))continue;
     if(type==='anti_kropki_black'||type==='anti_whisper_anchors'){
       const anchors=type==='anti_kropki_black'?cells:cells;
       const group=new Set(cells);
@@ -1055,6 +1103,9 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
     return variantProof(puzzle,houses,activeRules,state,focus,undefined,true)||
       {status:'focus_unproved',level:5,step:null};
   }
+  const mini=activeRules.find(r=>r.type==='mini_regions');
+  if(mini&&mini.cells.every(i=>state.values[i]))
+    return {status:progress.solved?'complete':'filled',level:0,step:null};
   if(state.values.every(Boolean)&&domains.every(n=>n===9)&&rows===9&&cols===9)
     return {status:progress.solved?'complete':'filled',level:0,step:null};
   let step=chooseStep(puzzle,progress,domains,houses,sectors,state,

@@ -1,0 +1,283 @@
+{
+  "schemaVersion": 1,
+  "sourcePuzzleId": "sxsm_SkepticalMario_a6af39053badb012849becf9fbea1e61",
+  "sourceFingerprint": "fnv1a-7b72d4def873ac16",
+  "sourceDimensions": [
+    9,
+    9
+  ],
+  "constraints": [
+    {
+      "type": "classic_sudoku",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80
+      ]
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        23,
+        32
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        12,
+        21
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        20,
+        21
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        20,
+        29
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        28,
+        29
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        47,
+        48
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        36,
+        45
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        75,
+        76
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        78,
+        79
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        53,
+        62
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        44,
+        53
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        35,
+        44
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        4,
+        5
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "little_killer",
+      "cells": [
+        73,
+        63
+      ],
+      "sum": 14
+    },
+    {
+      "type": "little_killer",
+      "cells": [
+        75,
+        65,
+        55,
+        45
+      ],
+      "sum": 8
+    },
+    {
+      "type": "little_killer",
+      "cells": [
+        44,
+        52,
+        60,
+        68,
+        76
+      ],
+      "sum": 27
+    },
+    {
+      "type": "little_killer",
+      "cells": [
+        5,
+        15,
+        25,
+        35
+      ],
+      "sum": 12
+    },
+    {
+      "type": "little_killer",
+      "cells": [
+        36,
+        28,
+        20,
+        12,
+        4
+      ],
+      "sum": 37
+    },
+    {
+      "type": "little_killer",
+      "cells": [
+        71,
+        79
+      ],
+      "sum": 15
+    },
+    {
+      "type": "little_killer",
+      "cells": [
+        62,
+        70,
+        78
+      ],
+      "sum": 8
+    },
+    {
+      "type": "little_killer",
+      "cells": [
+        80,
+        70,
+        60,
+        50,
+        40,
+        30,
+        20,
+        10,
+        0
+      ],
+      "sum": 33
+    }
+  ]
+}

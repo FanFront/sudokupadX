@@ -11,6 +11,10 @@ const label=t=>t==='killer'?'杀手笼':TECHNIQUES[t]||'题面规则';
 
 function relation(type,test){
   switch(type){
+    case 'clone':return '克隆区域内相同位置必须填相同数字';
+    case 'inequality':return '三角形尖端的数字必须小于底边一侧的数字';
+    case 'anti_xv':return '相邻两数之和不能为 5 或 10';
+    case 'xv':return '标记两侧数字之和必须为 '+(test(1,9)?10:5);
     case 'whisper':return '低语线相邻数字至少相差 5';
     case 'anti_whisper_anchors':case 'reverse_whisper':return '两格数字之差必须小于 5';
     case 'anti_kropki_black':return '反黑点禁止相邻两数成 2∶1';
@@ -152,16 +156,16 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
         if(!narrow(i,mask(ds[board[i]].filter(d=>d>=min&&d<=max)),title+'，扣除其余格后可取 '+Math.max(1,min)+' 至 '+Math.min(n,max),all))return finish();
       }
     }
-    for(const {type,cells,allowed} of lines){
+    for(const {type,cells,allowed,reason} of lines){
       const keep=allowed(board);
       if(!keep){
-        const detail=type==='snake'?'必经点已无法连成不自接触的合法蛇线':
+        const detail=reason?reason+'，没有可行的位置组合':type==='snake'?'必经点已无法连成不自接触的合法蛇线':
           type==='shared_ten'?'按交叉格分摊后，无法在格子边界把整条线分成每段和为 10 的组合':
           type==='skyscraper'?'没有一种排列能满足外侧可见楼数':
           '已找不到任何满足条件的排列';
         return fail(label(type)+'（'+name(cells[0])+' 至 '+name(cells.at(-1))+'）'+detail+'。',cells);
       }
-      for(const [k,i] of cells.entries())if(!narrow(i,keep[k],label(type)+'的可行组合限制',cells))return finish();
+      for(const [k,i] of cells.entries())if(!narrow(i,keep[k],reason||label(type)+'的可行组合限制',cells))return finish();
     }
     if(events.length!==count)continue;
     if(!branch)break;
