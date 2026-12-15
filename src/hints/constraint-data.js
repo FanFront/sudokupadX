@@ -1,8 +1,10 @@
 // A puzzle's solver rules must be *typed data*, never inferred from strokes,
 // colors, line thickness, overlay backgrounds, or human-language rule prose.
 // The compact SudokuPad SCL format frequently stores artwork only.
+import {missilePath} from './adventure-lines.js';
 import {blinkCells} from './blink.js';
 const TYPES=new Set([
+  'hot_arrow','hot_sandwich','recipe_sum','missile',
   'blink','latin_square','mini_regions','star_count',
   'killer','kropki','xv','whisper','thermo','renban','between',
   'entropic','modular','region_sum','arrow','reverse_thermo',
@@ -65,6 +67,25 @@ export function typedConstraints(puzzle,progress){
     if(raw.unlockCells!==undefined&&!unlock)continue;
     if(unlock&&!unlock.some(i=>progress.visible[i]===true))continue;
     const rule={type,cells};
+    if(['hot_arrow','hot_sandwich','recipe_sum','missile'].includes(type)){
+      if(rows!==9||cols!==9||!cells.every(i=>progress.visible[i]===true))continue;
+      if(type==='hot_arrow'){
+        if(cells.length!==3)continue;
+      }else if(type==='missile'){
+        const {dr,dc}=raw,walls=positions(raw.walls,9,9,81);
+        if(!walls||!walls.every(i=>progress.visible[i]===true)||
+          ![-1,0,1].includes(dr)||![-1,0,1].includes(dc)||(!dr&&!dc))continue;
+        const path=missilePath(cells[1],dr,dc,walls);
+        if(path.length+1!==cells.length||path.some((i,k)=>i!==cells[k+1]))continue;
+        Object.assign(rule,{dr,dc,walls});
+      }else{
+        const stride=cells[1]-cells[0];
+        if(cells.length!==9||![1,9].includes(stride)||
+          stride===1&&cells[0]%9!==0||cells.some((i,k)=>i!==cells[0]+stride*k)||
+          !Number.isInteger(raw.sum)||raw.sum<0||raw.sum>52)continue;
+        rule.sum=raw.sum;
+      }
+    }
     if(type==='mini_regions'){
       if(!Array.isArray(raw.groups)||!raw.groups.length||raw.groups.length>32)continue;
       const groups=raw.groups.map(g=>positions(g,rows,cols,4));

@@ -2,6 +2,7 @@
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
 import {starSupports} from './star-count.js';
+import {adventureLine} from './adventure-lines.js';
 import {blinkFilter,blinkReason} from './blink.js';
 import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
 import {canSearchVariant,variantProof,skylineCandidates} from './variant-search.js';
@@ -504,6 +505,45 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
           type==='odd'?'题目明确将此格标记为奇数。':
             '题目明确将此格标记为偶数。',1,true);
       }
+      continue;
+    }
+    const extraLine=adventureLine(rule);
+    if(extraLine){
+      if(tier<2||!active.some(r=>r.type==='classic_sudoku'))continue;
+      const board=[];
+      for(const i of cells)board[i]=values[i]?1<<(values[i]-1):
+        (candidates[i]||[]).reduce((m,d)=>m|(1<<(d-1)),0);
+      // A circle is also the shaft sum. Only use the stronger triangular
+      // lower bound when all shaft cells share an explicit no-repeat house.
+      let lowerBound='',shaft=[];
+      if(type==='missile'){
+        const arrow=active.find(r=>r.type==='arrow'&&r.cells[0]===cells[0]&&
+          r.cells.at(-1)===cells[1]&&r.cells.every(j=>isVisible(progress,j)));
+        if(arrow){
+          shaft=arrow.cells.slice(1);
+          const distinct=houses.some(h=>shaft.every(j=>h.cells.includes(j)));
+          const terms=distinct?whole(shaft.length):shaft.map(()=>1);
+          const min=terms.reduce((a,b)=>a+b,0);
+          if(min>9)continue;
+          board[cells[0]]&=~((1<<(min-1))-1);
+          lowerBound='。箭杆'+(distinct?'各格不能重复，':'')+'最小和为 '+terms.join('＋')+'＝'+min+
+            '，路径最多走 '+(cells.length-1)+' 格';
+        }
+      }
+      const support=extraLine.allowed(board);
+      if(!support)continue;
+      cells.forEach((i,k)=>{
+        if(values[i]||!candidates[i])return;
+        const keep=candidates[i].filter(d=>support[k]&(1<<(d-1)));
+        let detail='';
+        if(type==='missile'){
+          const lengths=whole(9).filter(d=>support[0]&(1<<(d-1)));
+          const route=cells.slice(1,lengths.at(-1)+1).map(j=>'R'+(1+Math.floor(j/9))+'C'+(j%9+1));
+          detail=lowerBound+(lengths.length===1?'。线长只能是 ':'。线长还可能是 ')+lengths.join('、')+'，'+(lengths.length>1?'最长':'')+'路线为 '+route.join(' → ');
+        }
+        add(type,i,candidates[i].filter(d=>!keep.includes(d)),keep,[...cells,...shaft].filter(j=>i!==j),
+          extraLine.reason+detail+'。',2,true);
+      });
       continue;
     }
     if(type==='star_count'){

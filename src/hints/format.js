@@ -2,6 +2,7 @@
 import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
+  missile:'导弹反弹连续线',hot_arrow:'高温攀墙',hot_sandwich:'高温三明治',recipe_sum:'食谱区间和',
   star_count:'星格计数',blink:'闪现最近目标',peer_elimination:'已知数排除',hidden_single:'隐性唯一数',
   snake:'蛇线路径',shared_ten:'分摊十和线',numbered_room:'房间编号',naked_single:'显性唯一数',
   naked_subset:'显性数组',hidden_subset:'隐性数组',

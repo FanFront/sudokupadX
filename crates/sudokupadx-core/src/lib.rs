@@ -273,6 +273,8 @@ fn bundled_legacy_hint_constraints(input: &str, root: &Value,
     rows: usize, cols: usize) -> Vec<Value> {
     if !input.starts_with("scl") { return Vec::new(); }
     let json = match stable_key(input).as_str() {
+        "fnv1a-efc7dbd181abc1af" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-boss-hot-cuisine.json"),
         "fnv1a-5648fe98fb64ffde" =>
             include_str!("../../../public/puzzles/hint-constraints/super-linked-hf8r43jwsj.json"),
         "fnv1a-f44ba986b202c0c7" =>
@@ -1593,13 +1595,14 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
     fn castle_and_linked_clues_are_bound_to_the_original_9x9_packages() {
         for (input, count) in [
             (include_str!("../../../public/puzzles/boss-boss-the-witching-hour.scl"), 23),
-            (include_str!("../../../public/puzzles/boss-boss-saving-grace.scl"), 15),
+            (include_str!("../../../public/puzzles/boss-boss-hot-cuisine.scl"), 16),
+            (include_str!("../../../public/puzzles/boss-boss-saving-grace.scl"), 22),
             (include_str!("../../../public/puzzles/boss-boss-a-nights-tale.scl"), 8),
             (include_str!("../../../public/puzzles/boss-boss-bone-constrictor.scl"), 13),
             (include_str!("../../../public/puzzles/boss-mtrhhm8g95.scl"), 17),
             (include_str!("../../../public/puzzles/super-linked-bpij5pdi3x.scl"), 11),
             (include_str!("../../../public/puzzles/super-linked-gidcd5jrz7.scl"), 11),
-            (include_str!("../../../public/puzzles/super-linked-dxr2zdfldv.scl"), 7),
+            (include_str!("../../../public/puzzles/super-linked-dxr2zdfldv.scl"), 13),
             (include_str!("../../../public/puzzles/super-linked-64c4lkb5ss.scl"), 9),
             (include_str!("../../../public/puzzles/boss-boss-clones-quad.scl"), 28),
             (include_str!("../../../public/puzzles/boss-boss-big-little-lines.scl"), 22),

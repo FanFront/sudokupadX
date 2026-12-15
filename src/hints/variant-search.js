@@ -1,3 +1,4 @@
+import {adventureLine} from './adventure-lines.js';
 import {blinkFilter,blinkReason} from './blink.js';
 import {creatorLine,derive,explain,cheaper,groupPeers} from './walkthrough.js';
 import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
@@ -277,6 +278,8 @@ export function compileVariant(puzzle,houses,rules,start){
     const c=r.cells;
     if(['renban','between','region_sum','entropic','modular'].includes(r.type))
       lines.push({type:r.type,cells:c,allowed:creatorLine(r,puzzle.cols)});
+    const extra=adventureLine(r);
+    if(extra&&rules.some(x=>x.type==='classic_sudoku'))lines.push(extra);
     if(r.type==='blink'&&rules.some(x=>x.type==='classic_sudoku'))
       lines.push({type:r.type,cells:c,allowed:blinkFilter(r),reason:blinkReason(r)});
     if(r.type==='shared_ten')lines.push({type:r.type,cells:c,allowed:b=>tenSupport(c,r.divisors,b)});
