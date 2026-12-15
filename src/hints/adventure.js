@@ -1,6 +1,9 @@
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
+import {mapDotHint} from './map-dots.js';
+import {factoryHint} from './map-factory.js';
+import {mapWhispers} from './map-whispers.js';
 import {mapArrows} from './map-arrows.js';
 import {mapReward} from './map-rewards.js';
 import {mapThermoBox,fogSubset} from './map-thermo.js';
@@ -960,12 +963,20 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       const [clue,...ray]=cells,count=values[clue];
       if(!count||count>ray.length||!houses.some(h=>h.n===ray.length&&
         ['row','column'].includes(h.kind)&&ray.every(i=>h.cells.includes(i))))continue;
-      const lists=ray.map(i=>values[i]?[values[i]]:candidates[i]||[]);
+      // Do not inspect covered givens or marks. Allow every digit on the
+      // covered part of the ray and only report visible consequences.
+      const lists=ray.map(i=>!isVisible(progress,i)?whole(ray.length):
+        values[i]?[values[i]]:candidates[i]||[]);
       const supports=skylineCandidates(ray,count,lists);
       if(!supports)continue;
       ray.forEach((i,k)=>{
-        if(!values[i])add(type,i,lists[k].filter(d=>!supports[k].includes(d)),
-          supports[k],cells.filter(j=>j!==i),'顺着眼睛的箭头，只看相邻分区的 '+
+        if(!isVisible(progress,i)||values[i])return;
+        const bound=ray.length-count+1;
+        const reason=k===0&&lists[k].some(d=>d>bound)?
+          '要看见 '+count+' 个数，首格后面至少还要有 '+(count-1)+' 个更大的数。'+
+          '本区最大数字是 '+ray.length+'，所以首格至多为 '+bound+'。':'';
+        add(type,i,lists[k].filter(d=>!supports[k].includes(d)),
+          supports[k],cells.filter(j=>j!==i),reason+'顺着眼睛的箭头，只看相邻分区的 '+
           ray.length+' 格。每遇到比前面所有数都大的数字才计一次，必须恰好看见 '+
           count+' 个数字。',3,true);
       });
@@ -1384,6 +1395,12 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       step.reason='结合此前已验证的候选排除，'+step.reason;
   }
   if(step)return {status:'step',level:step.level,step};
+  if(!trustNotes&&tier>=3&&activeRules.some(r=>r.type==='map_grid')){
+    const extra=mapDotHint(activeRules,houses,progress,state,cols)||
+      mapWhispers(activeRules,houses,progress,state,cols)||
+      (tier>=4&&factoryHint(puzzle,activeRules,houses,progress,state));
+    if(extra)return {status:'step',level:extra.level,step:extra};
+  }
   if(searchable){
     state.preferPlacement=true;
     const proof=variantProof(puzzle,houses,activeRules,state,-1);

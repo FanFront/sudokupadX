@@ -89,7 +89,8 @@ export function typedConstraints(puzzle,progress){
     if(type==='map_eye'){
       const stride=cells[1]-cells[0];
       if(![5,7,10].includes(cells.length)||![1,cols].includes(Math.abs(stride))||
-        cells.some((i,k)=>i!==cells[0]+stride*k||!progress.visible[i]||
+        !progress.visible[cells[0]]||!progress.visible[cells[1]]||
+        cells.some((i,k)=>i!==cells[0]+stride*k||
           Math.abs(stride)===1&&Math.floor(i/cols)!==Math.floor(cells[0]/cols)))continue;
     }
     if(type==='map_book'){

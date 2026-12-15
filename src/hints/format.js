@@ -2,6 +2,7 @@
 import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
+  factory_chain:'工厂禁马推理',map_whispers:'耳语线联合推理',
   map_arrows:'箭头联合推理',map_reward:'领取首领奖励',map_eye:'眼睛视线',map_book:'书本索引',map_coins:'硬币计数',
   missile:'导弹反弹连续线',hot_arrow:'高温攀墙',hot_sandwich:'高温三明治',recipe_sum:'食谱区间和',
   star_count:'星格计数',blink:'闪现最近目标',peer_elimination:'已知数排除',hidden_single:'隐性唯一数',
