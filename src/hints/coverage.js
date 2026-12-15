@@ -3,6 +3,8 @@
 // missing, but it must NOT be advertised as complete variant-aware solving.
 // Entries are keyed to the bundled catalog, not translated display titles.
 const CERTIFIED=[
+  'boss-boss-hot-cuisine',
+  'super-linked-dxr2zdfldv',
   'super-linked-7asln8p2u1',
   'super-linked-hf8r43jwsj',
   'boss-boss-the-witching-hour',
@@ -21,7 +23,7 @@ const CERTIFIED=[
   'super-linked-jo12qmyc5v','super-linked-80kqa7jo0h'
 ];
 const GAPS={
-  'digits-of-despair':['全地图交互与剧情相关的动态解谜状态'],
+  'digits-of-despair':['跨维通道数填方、王座厅特殊区域','部分颠倒线索、巡游线与红线','地图外含 0 的算术及剧情机关'],
   'lineage-of-logic':['全地图交互与剧情相关的动态解谜状态'],
   'prologue-empty-house':['序章多阶段教学地图与动态迷雾相关的完整提示推理约束'],
   'super-sudokoid-1':['全地图关联线索、动态状态和特殊区域的完整一致性'],
@@ -30,15 +32,13 @@ const GAPS={
   'boss-mtrhhm8g95':['动态推导不规则宫','区域连通性和线条跨宫规则'],
   'boss-boss-a-nights-tale':['星系旋转对称分区','星系求和'],
   'boss-boss-bone-constrictor':['动态不规则宫'],
-  'boss-boss-hot-cuisine':['高温格加值','数值修正的三明治','攀墙箭头'],
-  'boss-boss-saving-grace':['可变配料三明治'],
+  'boss-boss-saving-grace':['食谱配料配对和寿司小于 20 的线索'],
   'boss-boss-stalking-the-freezer':['Icelom 非交叉路径','冰面区域等和','冰柱数值修正'],
   'boss-boss-through-the-ringer':['模仿格旋转数值','弹弓箭头','黑点'],
   'super-linked-n4c0dem40c':['多层母脑变形及盘面动态结构'],
   'super-linked-y4o6cjk9ao':['王后/主教视线与挡墙','合法穿越路径'],
   'super-linked-64c4lkb5ss':['奇偶双蛇','蛇邻域计数'],
   'super-linked-bpij5pdi3x':['未知屏障线机制'],
-  'super-linked-dxr2zdfldv':['障碍反弹 Renban 路径'],
   'super-linked-dz1iu0r3tl':['九宫照片旋转复位','关联规则的动态匹配'],
   'super-linked-gidcd5jrz7':['未知屏障线机制'],
   'super-linked-vaz2rx345r':['跨宫等和路径','不可自接触及星格避让','九星全异']

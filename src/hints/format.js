@@ -2,6 +2,8 @@
 import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
+  map_arrows:'箭头联合推理',map_reward:'领取首领奖励',map_eye:'眼睛视线',map_book:'书本索引',map_coins:'硬币计数',
+  missile:'导弹反弹连续线',hot_arrow:'高温攀墙',hot_sandwich:'高温三明治',recipe_sum:'食谱区间和',
   star_count:'星格计数',blink:'闪现最近目标',peer_elimination:'已知数排除',hidden_single:'隐性唯一数',
   snake:'蛇线路径',shared_ten:'分摊十和线',numbered_room:'房间编号',naked_single:'显性唯一数',
   naked_subset:'显性数组',hidden_subset:'隐性数组',
@@ -125,7 +127,7 @@ export function describeHint(response,size,cells=[]){
   const action=step.method==='search_contradiction'
     ?'经反证，可排除 '+removed
     :placement?(conditional?'按手记填入 ':'确定填入 ')+remaining:'排除候选数 '+removed;
-  const notesSummary=annotated
+  const notesSummary=step.method==='map_reward'?'首领奖励 · '+remaining:annotated
     ?'已标候选：'+noted.join('、')+' ｜ 本步可删：'+
       (removed||'无')+' ｜ 手记剩余：'+(notedAfter.join('、')||'无')+
       (notedAfter.length===1 && !placement

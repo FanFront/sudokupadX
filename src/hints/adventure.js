@@ -1,7 +1,11 @@
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
+import {mapArrows} from './map-arrows.js';
+import {mapReward} from './map-rewards.js';
+import {mapThermoBox,fogSubset} from './map-thermo.js';
 import {starSupports} from './star-count.js';
+import {adventureLine} from './adventure-lines.js';
 import {blinkFilter,blinkReason} from './blink.js';
 import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
 import {canSearchVariant,variantProof,skylineCandidates} from './variant-search.js';
@@ -88,6 +92,23 @@ function gridsAndHouses(puzzle,typedRules=[]){
     if(seen.has(key))return;
     seen.add(key);houses.push({cells:members,kind,n,description});
   };
+  // Pinned maps have an exact partition, including jigsaw regions.
+  // Never fill gaps in that partition using prose or decorative cages.
+  if(Array.isArray(puzzle.hintConstraints)&&puzzle.hintConstraints.some(r=>r?.type==='map_grid')){
+    const sectors=[];
+    for(const {type,cells,groups,name} of typedRules){
+      if(type!=='map_grid')continue;
+      const n=groups.length;
+      sectors.push({top:Math.floor(cells[0]/cols),left:cells[0]%cols,width:n,height:n,title:name});
+      for(const i of cells)domains[i]=Math.min(domains[i]||n,n);
+      for(let j=0;j<n;j++){
+        add(cells.slice(j*n,j*n+n),'row',n,name+'第 '+(j+1)+' 行');
+        add(whole(n).map(r=>cells[(r-1)*n+j]),'column',n,name+'第 '+(j+1)+' 列');
+        add(groups[j],'box',n,name+'第 '+(j+1)+' 宫');
+      }
+    }
+    return {domains,houses,sectors};
+  }
   const sectors=(puzzle.sectors||[]).filter(s=>squareSector(s,rows,cols));
   const mini=typedRules.find(r=>r.type==='mini_regions');
   if(mini){
@@ -472,11 +493,20 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
   const constraints=[];
   let diagonalBudget=24;
   const active=typedConstraints(puzzle,progress);
+  const mapped=active.some(r=>r.type==='map_grid');
+  if(mapped&&tier>=3)mapThermoBox(active,houses,progress,state,add);
+  if(mapped&&tier>=3){
+    const entry=mapArrows(active,houses,progress,state,cols,add);
+    if(entry&&!state.assumed)return entry;
+  }
   for(const rule of active){
     const {cells,type}=rule;
     // Direct two-cell relations and regional neighbor rules are handled
     // without brute-force search. Each elimination has a concrete witness
     // and never assumes invisible digits or a guessed visual rule.
+    if(type==='reverse_whisper'&&rule.closed)
+      relation(cells.at(-1),cells[0],type,(x,y)=>Math.abs(x-y)<5,
+        '幻象大厅的颠倒耳语线首尾相接，相邻数字之差必须小于 5。');
     if(['palindrome','parity_line','prime_sum','reverse_whisper'].includes(type)){
       for(let j=0;j<Math.floor((type==='palindrome'?cells.length:0)/2);j++)
         relation(cells[j],cells[cells.length-1-j],'palindrome',
@@ -504,6 +534,45 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
           type==='odd'?'题目明确将此格标记为奇数。':
             '题目明确将此格标记为偶数。',1,true);
       }
+      continue;
+    }
+    const extraLine=adventureLine(rule);
+    if(extraLine){
+      if(tier<2||!active.some(r=>r.type==='classic_sudoku'))continue;
+      const board=[];
+      for(const i of cells)board[i]=values[i]?1<<(values[i]-1):
+        (candidates[i]||[]).reduce((m,d)=>m|(1<<(d-1)),0);
+      // A circle is also the shaft sum. Only use the stronger triangular
+      // lower bound when all shaft cells share an explicit no-repeat house.
+      let lowerBound='',shaft=[];
+      if(type==='missile'){
+        const arrow=active.find(r=>r.type==='arrow'&&r.cells[0]===cells[0]&&
+          r.cells.at(-1)===cells[1]&&r.cells.every(j=>isVisible(progress,j)));
+        if(arrow){
+          shaft=arrow.cells.slice(1);
+          const distinct=houses.some(h=>shaft.every(j=>h.cells.includes(j)));
+          const terms=distinct?whole(shaft.length):shaft.map(()=>1);
+          const min=terms.reduce((a,b)=>a+b,0);
+          if(min>9)continue;
+          board[cells[0]]&=~((1<<(min-1))-1);
+          lowerBound='。箭杆'+(distinct?'各格不能重复，':'')+'最小和为 '+terms.join('＋')+'＝'+min+
+            '，路径最多走 '+(cells.length-1)+' 格';
+        }
+      }
+      const support=extraLine.allowed(board);
+      if(!support)continue;
+      cells.forEach((i,k)=>{
+        if(values[i]||!candidates[i])return;
+        const keep=candidates[i].filter(d=>support[k]&(1<<(d-1)));
+        let detail='';
+        if(type==='missile'){
+          const lengths=whole(9).filter(d=>support[0]&(1<<(d-1)));
+          const route=cells.slice(1,lengths.at(-1)+1).map(j=>'R'+(1+Math.floor(j/9))+'C'+(j%9+1));
+          detail=lowerBound+(lengths.length===1?'。线长只能是 ':'。线长还可能是 ')+lengths.join('、')+'，'+(lengths.length>1?'最长':'')+'路线为 '+route.join(' → ');
+        }
+        add(type,i,candidates[i].filter(d=>!keep.includes(d)),keep,[...cells,...shaft].filter(j=>i!==j),
+          extraLine.reason+detail+'。',2,true);
+      });
       continue;
     }
     if(type==='star_count'){
@@ -545,6 +614,33 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       for(let k=0;k<groups[0].length;k++)for(let j=1;j<groups.length;j++)
         relation(groups[0][k],groups[j][k],type,(a,b)=>a===b,
           '克隆区域中相同位置的数字必须完全相同。');
+      continue;
+    }
+    if(type==='map_book'){
+      const {column,inverted}=rule,book=cells[column-1];
+      for(const [j,target] of cells.entries()){
+        if(book===target){
+          if(inverted&&candidates[book]?.includes(column))
+            add(type,book,[column],null,[],'颠倒书本不能指向自己，否则索引关系会成立。',1,true);
+          continue;
+        }
+        // In a permutation, forbidding the pointer X -> N is equivalent
+        // to forbidding the two equalities from holding simultaneously.
+        const reason='书本在本区第 '+column+' 列。若填 '+(j+1)+'，同一行第 '+(j+1)+
+          ' 列'+(inverted?'因颠倒规则不能':'就必须')+'填 '+column+'。';
+        relation(book,target,type,(x,y)=>inverted?x!==j+1||y!==column:
+          (x===j+1)===(y===column),reason);
+      }
+      continue;
+    }
+    if(type==='map_coins'){
+      for(const d of whole(9)){
+        const found=cells.filter(i=>values[i]===d);
+        if(found.length!==d)continue;
+        for(const i of cells)if(candidates[i]?.includes(d))
+          add(type,i,[d],null,found,'全图标有 '+d+' 的硬币只能有 '+d+
+            ' 枚，已全部找到，其他硬币不能再填 '+d+'。',1,true);
+      }
       continue;
     }
     if(type==='indexing_rows'){
@@ -860,6 +956,21 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       });
       continue;
     }
+    if(type==='map_eye'){
+      const [clue,...ray]=cells,count=values[clue];
+      if(!count||count>ray.length||!houses.some(h=>h.n===ray.length&&
+        ['row','column'].includes(h.kind)&&ray.every(i=>h.cells.includes(i))))continue;
+      const lists=ray.map(i=>values[i]?[values[i]]:candidates[i]||[]);
+      const supports=skylineCandidates(ray,count,lists);
+      if(!supports)continue;
+      ray.forEach((i,k)=>{
+        if(!values[i])add(type,i,lists[k].filter(d=>!supports[k].includes(d)),
+          supports[k],cells.filter(j=>j!==i),'顺着眼睛的箭头，只看相邻分区的 '+
+          ray.length+' 格。每遇到比前面所有数都大的数字才计一次，必须恰好看见 '+
+          count+' 个数字。',3,true);
+      });
+      continue;
+    }
     if(type==='skyscraper'){
       // True skyline visibility is counted only when all nine distinct
       // numbers form a proven row/column house. Reuse the same exact
@@ -935,6 +1046,31 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       relation(a,b,'xv',(x,y)=>x+y===sum,
         '题目指定这两格的数字之和为 '+sum+'。');
       continue;
+    }
+    if(type==='thermo'&&mapped&&
+       cells.every(i=>domains[i])&&cells.slice(1).every(i=>isVisible(progress,i))&&
+       !isVisible(progress,cells[0])){
+      // The visible line runs back into fog. Its predecessor is in a
+      // positive-digit grid, so the first exposed square cannot be 1.
+      for(let j=1;j<cells.length;j++){
+        const before=candidates[cells[j]];
+        if(!before)continue;
+        add(type,cells[j],before.filter(d=>d<=j),null,cells.slice(1,j),
+          '温度计从相邻雾格伸出，雾格至少为 1。到这里已严格递增 '+j+
+          ' 次，所以至少为 '+(j+1)+'。',1,true);
+      }
+    }
+    if(mapped&&type==='whisper'){
+      for(let k=1;k<cells.length;k++){
+        const a=cells[k-1],b=cells[k];
+        if(isVisible(progress,a)===isVisible(progress,b))continue;
+        const [lit,fog]=isVisible(progress,a)?[a,b]:[b,a];
+        if(!candidates[lit]||!candidates[fog])continue;
+        const keep=candidates[lit].filter(d=>candidates[fog].some(x=>Math.abs(x-d)>=5));
+        add(type,lit,candidates[lit].filter(d=>!keep.includes(d)),keep,
+          peers[fog].map(p=>p.source),'耳语线伸进相邻雾格。用已填数字排除后，雾格只能选 '+
+            candidates[fog].join('、')+'。目标格必须与其中一个数至少相差 5。',1,true);
+      }
     }
     if(type==='whisper'||type==='thermo'||type==='reverse_thermo'){
       for(let j=1;j<cells.length;j++){
@@ -1058,6 +1194,10 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
      !Number.isInteger(tier)||tier<1||tier>5){
     return {status:'unsupported',level:0,step:null};
   }
+  if(!trustNotes&&!progress.onlyFocus&&!progress.pathPreview&&!progress.autoProof){
+    const reward=mapReward(puzzle,progress);
+    if(reward)return reward;
+  }
   const activeRules=typedConstraints(puzzle,progress);
   const {domains,houses,sectors}=gridsAndHouses(puzzle,activeRules);
   // The 3×3 magic square in Super Sudokoid is a *separate* digit system,
@@ -1141,6 +1281,97 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
           ? (relevant||basic)
           : (basic&&relevant))));
   if(preferCombined)step=combined;
+  // Only designated entries may be filled under fog. Proofs can use
+  // visible digits and executed deductions, never handwritten guesses.
+  if(!trustNotes&&step?.remaining?.length!==1){
+    for(const rule of activeRules){
+      if(rule.type!=='map_grid')continue;
+      for(const cell of rule.fogEntries){
+        if(!domains[cell]||!state.candidates[cell]?.length)continue;
+        if(isVisible(progress,cell)||progress.cells[cell]?.value!=null)continue;
+        for(const line of activeRules){
+          if(line.type!=='whisper')continue;
+          const k=line.cells.indexOf(cell);
+          if(k<0)continue;
+          for(const j of [line.cells[k-1],line.cells[k+1]]){
+            if(j==null||!isVisible(progress,j))continue;
+            const ds=state.values[j]?[state.values[j]]:state.candidates[j];
+            if(!ds?.length)continue;
+            const keep=state.candidates[cell].filter(d=>ds.some(v=>Math.abs(v-d)>=5));
+            if(keep.length!==1)continue;
+            const before=whole(domains[cell]);
+            return {status:'step',level:1,step:{method:'whisper',cell,before,
+              remaining:keep,removed:before.filter(d=>d!==keep[0]),
+              sources:distinct([j,...state.peers[cell].map(p=>p.source)]),
+              adventure:true,placement:true,fogEntry:true,level:1,
+              reason:'耳语线另一端可能是 '+ds.join('、')+'，两端至少相差 5。'+
+                '排除同行、同列或同宫已有的数字，这个雾格只能填 '+keep[0]+'。'}};
+          }
+        }
+        for(const arrow of activeRules){
+          if(arrow.type!=='arrow'||arrow.cells[0]!==cell)continue;
+          const shaft=arrow.cells.slice(1);
+          if(!shaft.every(i=>isVisible(progress,i)&&state.values[i]))continue;
+          const digits=shaft.map(i=>state.values[i]),sum=digits.reduce((a,b)=>a+b,0);
+          if(!state.candidates[cell].includes(sum))continue;
+          const before=whole(domains[cell]);
+          return {status:'step',level:1,step:{method:'arrow',cell,before,
+            remaining:[sum],removed:before.filter(d=>d!==sum),sources:shaft,
+            adventure:true,placement:true,fogEntry:true,level:1,
+            reason:'箭杆上的数字已经确定，雾中圆圈应填 '+digits.join(' + ')+' = '+sum+
+              '。这扇门需要同时填对多个格子，填入后迷雾可能暂时保留。'}};
+        }
+        // A visible stem runs into the next fog square. Even if it
+        // continues farther, the next digit must be greater.
+        for(const line of activeRules){
+          if(line.type!=='thermo')continue;
+          if(line.cells[0]===cell){
+            const proof=fogSubset(cell,line.cells.slice(1),houses,progress,state,domains,tier);
+            if(proof)return proof;
+          }
+          if(line.cells.at(-1)!==cell)continue;
+          const stem=line.cells.slice(0,-1);
+          if(!stem.every(i=>isVisible(progress,i))||!state.values[stem[0]])continue;
+          const start=state.values[stem[0]],n=domains[cell];
+          if(!state.candidates[cell].includes(n)||start+stem.length!==n||stem.some((i,j)=>state.values[i]&&
+            state.values[i]!==start+j||!state.values[i]&&!state.candidates[i]?.includes(start+j)))continue;
+          return {status:'step',level:1,step:{method:'thermo',cell,before:whole(n),
+            remaining:[n],removed:whole(n-1),sources:stem,adventure:true,placement:true,
+            fogEntry:true,level:1,reason:'圆头是 '+start+'，到相邻雾格还要严格递增 '+
+              stem.length+' 次。最大数字为 '+n+'，所以只能是 '+
+              whole(stem.length+1).map(d=>d+start-1).join(' → ')+'。'}};
+        }
+        const seen=new Map(state.peers[cell].map(p=>[p.digit,p.source]));
+        const before=whole(domains[cell]),remaining=before.filter(d=>!seen.has(d));
+        if(remaining.length>1){
+          for(const house of houses){
+            if(house.n!==domains[cell]||!house.cells.includes(cell))continue;
+            for(const d of remaining){
+              const other=house.cells.filter(i=>i!==cell);
+              if(other.some(i=>!isVisible(progress,i)||state.values[i]===d))continue;
+              const evidence=other.map(i=>state.values[i]?i:
+                state.peers[i].find(p=>p.digit===d)?.source);
+              if(evidence.includes(undefined))continue;
+              return {status:'step',level:1,step:{method:'hidden_single',cell,before,
+                remaining:[d],removed:before.filter(v=>v!==d),sources:distinct(evidence),
+                adventure:true,placement:true,fogEntry:true,level:1,
+                reason:house.description+'必须有 '+d+'。其他位置已有数字，或与已填的 '+
+                  d+' 在同一行、列或宫内，只能在这个雾格填入 '+d+'。'}};
+            }
+          }
+          const subset=fogSubset(cell,[],houses,progress,state,domains,tier);
+          if(subset)return subset;
+          continue;
+        }
+        if(!remaining.length)continue;
+        const removed=before.filter(d=>seen.has(d));
+        return {status:'step',level:1,step:{method:'naked_single',cell,before,remaining,
+          removed,sources:removed.map(d=>seen.get(d)),adventure:true,placement:true,
+          fogEntry:true,level:1,reason:'这个雾格属于'+rule.name+'。同行、同列或同宫已出现 '+
+            removed.join('、')+'，只剩 '+remaining[0]+'。在雾中填入即可探索前方。'}};
+      }
+    }
+  }
   if(step&&progress.proven&&!trustNotes){
     const proofDomains={};
     for(const i of new Set([step.cell,...(step.affectedCells||[])])){

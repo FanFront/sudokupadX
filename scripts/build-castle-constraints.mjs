@@ -1,6 +1,7 @@
 // Offline transcription of reviewed clues. Never derive a clue from the
 // solution. The author digits are checked independently in the tests.
 import {readFileSync,writeFileSync} from 'node:fs';
+import {missilePath} from '../src/hints/adventure-lines.js';
 import {blinkCells} from '../src/hints/blink.js';
 import {readScl} from './read-scl.mjs';
 const root=new URL('../public/puzzles/',import.meta.url);
@@ -24,7 +25,20 @@ const blink=[
 // Only the listed cells belong to the lesson. The surrounding canvas
 // contains scenery and must never supply additional Sudoku houses.
 const mini=(groups)=>({type:'mini_regions',groups,cells:groups.flat()});
+const dragonWalls=[44,45,46,54,55,56,65].map(cell);
+const dragonArrows=[[81,71,62],[93,94,84],[41,31,42],[13,12,23],[77,87,97,86],[28,39,48]];
+const missiles=dragonArrows.map(arrow=>{
+  const tip=cell(arrow.at(-1)),prev=cell(arrow.at(-2));
+  const dr=Math.floor(tip/9)-Math.floor(prev/9),dc=tip%9-prev%9;
+  return {type:'missile',cells:[cell(arrow[0]),...missilePath(tip,dr,dc,dragonWalls)],
+    dr,dc,walls:dragonWalls};
+});
 export const castleRules={
+  'boss-boss-hot-cuisine':[classic,
+    ...[[22,12,21],[54,34,45],[55,74,65],[76,85,86],[83,81,92],
+      [88,98,89],[56,47,57],[28,29,18],[15,27,26]].map(c=>rule('hot_arrow',c)),
+    ...[[71,1,42],[41,1,30],[11,10,10],[19,10,12],[51,1,19],[15,10,0]]
+      .map(([start,stride,sum])=>rule('hot_sandwich',line(start,stride,9),{sum}))],
   'super-linked-hf8r43jwsj':[
     mini([[81,91,92],[79,88,89],[17,18,28],[22,23,32],[63,73,74],[57,66,67],[35,36,46]]
       .map(g=>g.map(cell))),
@@ -37,7 +51,11 @@ export const castleRules={
   'boss-boss-the-witching-hour':[classic,...blink,
     dot([68,69],'black'),dot([47,48],'black'),dot([26,36]),dot([61,62]),
     ...[[64,73,82],[99,88,77],[33,22,11],[46,37,28]].map(c=>rule('arrow',c))],
-  'boss-boss-saving-grace':[classic,...blink],
+  // Seven exact totals are usable without disclosing any unlocked recipe.
+  // The sushi clue is an inequality, not an exact total.
+  'boss-boss-saving-grace':[classic,...blink,
+    ...[[14,10,13],[18,10,18],[11,1,11],[51,1,20],[41,1,5],[71,1,0],[11,1,15]]
+      .map(([start,stride,sum])=>rule('recipe_sum',line(start,stride,9),{sum}))],
   'boss-boss-a-nights-tale':[classic,
     rule('star_count',[13,15,17,24,27,32,34,38,43,44,46,47,51,54,59,65,66,72,76,78,83],
       {weights:[3,3,3,3,1,1,1,1,1,3,3,3,1,3,1,3,3,1,3,1,3]}),
@@ -53,7 +71,7 @@ export const castleRules={
   'super-linked-bpij5pdi3x':[classic,...scan],
   'super-linked-gidcd5jrz7':[classic,...scan],
   'super-linked-dxr2zdfldv':[classic,
-    ...[[81,71,62],[93,94,84],[41,31,42],[13,12,23],[77,87,97,86],[28,39,48]].map(c=>rule('arrow',c))],
+    ...dragonArrows.map(c=>rule('arrow',c)),...missiles],
   'super-linked-64c4lkb5ss':[classic,
     ...[[95,94],[24,25],[61,71],[21,11],[91,81],[28,38],[58,57],[19,29]].map(c=>rule('inequality',c))],
 

@@ -26,7 +26,8 @@ import {adventureHintCoverage} from './hints/coverage.js';
 import {withPeerCleanup} from './hints/peer-cleanup.js';
 import {canSearchVariant} from './hints/variant-search.js';
 import {hintOffset,replayBoard,replayDetail,replayIntro,replayCaption,replayPosition,replayJump,replayConclusion,drawReplayMark} from './hints/replay-board.js';
-import {guideView} from './hints/guide.js';
+import {typedConstraints} from './hints/constraint-data.js';
+import {guideView,mapLocation} from './hints/guide.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
 import {nativeChainMethod,createNativeChainPractice} from './lesson-native-chain.js';
@@ -341,6 +342,10 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     const result=cached||autoProof||onlyFocus||technique||baseResult?.step?.walks?baseResult:
       selectHint(baseResult,puzzle,{cells,visible},tier,focus,trustNotes);
     const data=describeHint(result,puzzle.cols,cells);
+    if(data.target>=0&&puzzle.hintConstraints?.some(r=>r.type==='map_grid')){
+      data.location=mapLocation(typedConstraints(puzzle,{visible}),data.target);
+      if(data.location)data.description=data.location.label+' · '+data.description;
+    }
     if(result.step?.walks?.length)data.title='反证 · '+(result.step.placement?'确定数字':'排除候选');
     if(autoProof&&result.status==='stalled')
       data.description='未找到可证明的反证，试试常规提示。';
@@ -366,7 +371,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
         $('hintApply').textContent='执行';
       }
       hintGuide={data,method:result.step.method};
-      revealHint(autoProof||onlyFocus||technique?4:1);
+      revealHint(autoProof||onlyFocus||technique||result.step.method==='map_reward'?4:1);
       if(walk&&(autoProof||onlyFocus))showWalk();
       return;
     }
@@ -391,10 +396,13 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     pending=true;
     try{
       // Note removal and any singleton placements share one Rust undo record.
-      const change=await call('update_notes',{updates});
+      const change=result.step.fogEntry
+        ?await call('update_cell',{index:updates[0].index,mode:'value',symbol:updates[0].value})
+        :await call('update_notes',{updates});
       applyChange(change);
       if(change.changes?.length){
-        undoStack.push(typed&&!trustNotes?proofRecord(proven,visible,result.step,updates):{kind:'cell'});redoStack=[];
+        undoStack.push(typed&&!trustNotes?proofRecord(proven,visible,result.step,updates,
+          currentEntry?.id==='digits-of-despair'?progress.visible:null):{kind:'cell'});redoStack=[];
         updateControls();scheduleSave();requestDraw();
         showCompletionIfNew();
       }

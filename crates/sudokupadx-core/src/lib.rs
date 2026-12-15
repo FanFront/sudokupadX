@@ -273,6 +273,8 @@ fn bundled_legacy_hint_constraints(input: &str, root: &Value,
     rows: usize, cols: usize) -> Vec<Value> {
     if !input.starts_with("scl") { return Vec::new(); }
     let json = match stable_key(input).as_str() {
+        "fnv1a-efc7dbd181abc1af" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-boss-hot-cuisine.json"),
         "fnv1a-5648fe98fb64ffde" =>
             include_str!("../../../public/puzzles/hint-constraints/super-linked-hf8r43jwsj.json"),
         "fnv1a-f44ba986b202c0c7" =>
@@ -1593,13 +1595,14 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
     fn castle_and_linked_clues_are_bound_to_the_original_9x9_packages() {
         for (input, count) in [
             (include_str!("../../../public/puzzles/boss-boss-the-witching-hour.scl"), 23),
-            (include_str!("../../../public/puzzles/boss-boss-saving-grace.scl"), 15),
+            (include_str!("../../../public/puzzles/boss-boss-hot-cuisine.scl"), 16),
+            (include_str!("../../../public/puzzles/boss-boss-saving-grace.scl"), 22),
             (include_str!("../../../public/puzzles/boss-boss-a-nights-tale.scl"), 8),
             (include_str!("../../../public/puzzles/boss-boss-bone-constrictor.scl"), 13),
             (include_str!("../../../public/puzzles/boss-mtrhhm8g95.scl"), 17),
             (include_str!("../../../public/puzzles/super-linked-bpij5pdi3x.scl"), 11),
             (include_str!("../../../public/puzzles/super-linked-gidcd5jrz7.scl"), 11),
-            (include_str!("../../../public/puzzles/super-linked-dxr2zdfldv.scl"), 7),
+            (include_str!("../../../public/puzzles/super-linked-dxr2zdfldv.scl"), 13),
             (include_str!("../../../public/puzzles/super-linked-64c4lkb5ss.scl"), 9),
             (include_str!("../../../public/puzzles/boss-boss-clones-quad.scl"), 28),
             (include_str!("../../../public/puzzles/boss-boss-big-little-lines.scl"), 22),
@@ -1628,7 +1631,7 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
     #[test]
     fn four_bundled_original_scls_receive_only_fingerprint_pinned_constraints() {
         let originals = [
-            (include_str!("../../../public/puzzles/digits-of-despair.scl"),57usize),
+            (include_str!("../../../public/puzzles/digits-of-despair.scl"),179usize),
             (include_str!("../../../public/puzzles/lineage-of-logic.scl"),10usize),
             (include_str!("../../../public/puzzles/super-sudokoid-1.scl"),125usize),
             (include_str!("../../../public/puzzles/super-sudokoid-2.scl"),172usize),
@@ -1640,7 +1643,11 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
             assert!(puzzle.hint_constraints.iter().all(|rule|
                 rule.get("type").and_then(Value::as_str).is_some() &&
                 rule.get("cells").and_then(Value::as_array).is_some() &&
-                rule.get("unlockCells").and_then(Value::as_array).is_some()));
+                (if rule["type"] == "map_grid" {
+                    rule["groups"].as_array().is_some_and(|g| matches!(g.len(), 4 | 6 | 9))
+                } else {
+                    rule.get("unlockCells").and_then(Value::as_array).is_some()
+                })));
         }
     }
 

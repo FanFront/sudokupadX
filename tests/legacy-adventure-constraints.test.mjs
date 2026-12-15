@@ -9,7 +9,7 @@ import {typedConstraints} from '../src/hints/constraint-data.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const names=[
-  ['digits-of-despair',57],
+  ['digits-of-despair',179],
   ['lineage-of-logic',10],
   ['super-sudokoid-1',125],
   ['super-sudokoid-2',172]
@@ -66,7 +66,7 @@ test('legacy rules remain unavailable while their unlock or target cells are fog
     const visible=Array(rows*cols).fill(false);
     assert.deepEqual(typedConstraints(puzzle,{visible}),[],name);
     for(const cell of first.cells)visible[cell]=true;
-    assert.deepEqual(typedConstraints(puzzle,{visible}),[],name);
+    assert.deepEqual(typedConstraints(puzzle,{visible}).filter(r=>r.type!=='map_grid'),[],name);
     const unlock=first.unlockCells[0];
     visible[unlock[0]*cols+unlock[1]]=true;
     const typed=typedConstraints(puzzle,{visible});

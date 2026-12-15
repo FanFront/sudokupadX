@@ -10,7 +10,7 @@ export function currentDomains(history,visible){
   return {};
 }
 
-export function proofRecord(previous,visible,step,updates){
+export function proofRecord(previous,visible,step,updates,expanded=null){
   const record={kind:'cell'};
   if(!step||step.assumptionBased)return record;
   const domains={...previous};
@@ -23,7 +23,11 @@ export function proofRecord(previous,visible,step,updates){
       (!previous[i]||previous[i].includes(d)));
     if(keep.length)domains[i]=keep;
   }
-  return {...record,domains,visibility:visible.join(',')};
+  // On the overworld a proven placement can add clues but cannot revoke
+  // prior deductions. Undo restores the preceding record and its own mask.
+  const mask=expanded?.length===visible.length&&visible.every((v,i)=>!v||expanded[i])
+    ?expanded:visible;
+  return {...record,domains,visibility:mask.join(',')};
 }
 
 // A single handwritten symbol is not a proof, even after a valid deletion.
@@ -38,12 +42,15 @@ export function verifiedUpdates(puzzle,progress,result,canPlace=()=>true){
   const updates=[];
   for(const index of new Set([step.cell,...(step.affectedCells||[])])){
     const cell=progress.cells[index];
-    if(!cell||!puzzle.cells[index]||progress.visible?.[index]===false||
+    const exit=step.fogEntry===true&&direct&&index===step.cell&&
+      puzzle.hintConstraints?.some(r=>r.type==='map_grid'&&r.fogEntries?.includes(index));
+    if(!cell||!puzzle.cells[index]||(!exit&&progress.visible?.[index]===false)||
        cell.value!=null||puzzle.cells[index].given!=null)continue;
     if(index===step.cell&&direct&&canPlace(index)){
       updates.push({index,value:String(step.remaining[0]),center:[],corner:[]});
       continue;
     }
+    if(exit)continue;
     const center=(cell.center||[]).filter(d=>!removed.has(String(d)));
     const corner=(cell.corner||[]).filter(d=>!removed.has(String(d)));
     const count=(cell.center?.length||0)+(cell.corner?.length||0);

@@ -1,6 +1,23 @@
 import {TECHNIQUES,cellName} from './format.js';
 
+export function mapLocation(rules,index){
+  const grid=rules.find(r=>r.type==='map_grid'&&r.cells.includes(index));
+  if(!grid)return null;
+  const offset=grid.cells.indexOf(index),n=grid.groups.length;
+  const row=Math.floor(offset/n)+1,col=offset%n+1;
+  return {area:grid.name+'第 '+row+' 行',label:grid.name+' R'+row+'C'+col};
+}
+
 const prompts={
+  map_arrows:'把相邻箭头的求和组合放在一起，检查数字是否重复、温度计能否递增。',
+  map_reward:'已揭开的首领格默认已通关，查看奖励数字后即可继续探索。',
+  map_eye:'顺着箭头看相邻分区。前面的高数字会遮住哪些格？',
+  map_book:'先看书本在本区的列号，再把格内数字当作列号，在同一行找对应格。',
+  map_coins:'数一数已经找到的同号硬币，哪些数字已经达到数量上限？',
+  missile:'把箭尖算作第 1 格，沿箭头向前走。斜撞一面墙就反弹，正撞或撞角就停下。圆圈的数能走这么远吗？',
+  hot_arrow:'墙格和两个箭杆格都要加 1。把两边共有的 1 抵消后，看看墙格比两个箭杆数字的和大多少。',
+  hot_sandwich:'先找 1 和 9 可以落在哪里。中间每多一格，除了格内数字，还要多算 1。',
+  recipe_sum:'暂时不指定配料数字，先找出两端都留有空位、总和又符合线索的连续区间。',
   snake:'从头尾和必经格出发，检查哪些走法会造成分叉、自接触或同组可用数字不足。',
   shared_ten:'先数清每个交叉格经过几条线，再沿线寻找恰好凑成 10 的分段。',
   numbered_room:'从线索侧开始计数，检查首格的每个候选能否指向包含线索数字的位置。',
@@ -24,12 +41,13 @@ export function guideView(data,method,cols,stage){
   const row=Math.floor(data.target/cols)+1;
   const col=data.target%cols+1;
   const lo=Math.floor((col-1)/3)*3+1;
-  const area='第 '+row+' 行，第 '+lo+(lo===cols?'':' 至 '+Math.min(cols,lo+2))+' 列';
+  const area=data.location?.area||'第 '+row+' 行，第 '+lo+(lo===cols?'':' 至 '+Math.min(cols,lo+2))+' 列';
   const sources=stage===3?data.sources:[];
   const title=stage===1?'先看哪里':TECHNIQUES[method]||data.title.split(' · ')[0];
   const description=stage===1?'先观察'+area+'附近的空格和线索。':
     stage===2?area+'。'+(prompts[method]||'试着用这项技巧缩小这一带的候选范围。'):
-    '重点看 '+cellName(data.target,cols)+'。'+(sources.length?
+    method==='map_reward'?'首领格位于 '+(data.location?.label||cellName(data.target,cols))+'。查看奖励后，用提示+填入。':
+    '重点看 '+(data.location?.label||cellName(data.target,cols))+'。'+(sources.length?
       '结合绿色依据格 '+sources.slice(0,6).map(i=>cellName(i,cols)).join('、')+
       (sources.length>6?' 等':'')+'，判断哪些候选仍然可行。':'结合题面限制，检查这个格子的候选数。');
   return {title,description,candidates:'',sources,target:stage===3?data.target:-1,

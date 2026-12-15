@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import LZString from 'lz-string';
+import {addDespairRules} from './despair-constraints.mjs';
 
 const root=new URL('../',import.meta.url);
 const source=name=>new URL('public/puzzles/'+name+'.scl',root);
@@ -234,6 +235,7 @@ function extract(name){
     consider('crystal',cells,'cages',index,
       {sum:Number(cage.value),groups});
   }
+  if(name==='digits-of-despair')addDespairRules(puzzle,accepted,lineCells);
   if(accepted.length===0)throw Error(name+': no verified structural variants');
   const unique=new Set();
   for(const rule of accepted){

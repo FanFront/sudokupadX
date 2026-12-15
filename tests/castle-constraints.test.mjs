@@ -94,7 +94,7 @@ test('unknown jigsaw partitions never supply box or hidden area deductions',()=>
 test('partial rules give safe local hints without opening full-board contradiction search',()=>{
   for(const id of ['boss-boss-saving-grace','boss-boss-a-nights-tale','boss-mtrhhm8g95',
     'boss-boss-bone-constrictor','super-linked-gidcd5jrz7','super-linked-bpij5pdi3x',
-    'super-linked-64c4lkb5ss','super-linked-dxr2zdfldv']){
+    'super-linked-64c4lkb5ss']){
     const {data}=readScl(read(id+'.scl'));
     const solution=Array.from(data.metadata.solution,Number);
     const p={rows:9,cols:9,rules:data.metadata.rules,regions:data.re??data.regions,

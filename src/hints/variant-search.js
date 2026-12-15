@@ -1,3 +1,4 @@
+import {adventureLine} from './adventure-lines.js';
 import {blinkFilter,blinkReason} from './blink.js';
 import {creatorLine,derive,explain,cheaper,groupPeers} from './walkthrough.js';
 import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
@@ -20,11 +21,11 @@ const max=m=>32-Math.clz32(m);
 // A skyline prefix needs only the set of used digits and the number
 // of visible records. Reuse successful suffixes across prefix permutations.
 function skyline(cells,count,board){
-  const support=new Uint16Array(9),memo=new Int8Array(5120);
+  const n=cells.length,support=new Uint16Array(n),memo=new Int8Array(5120);
   function walk(used,seen){
     const k=digits[used].length,tallest=max(used);
-    if(seen>count||seen+9-tallest<count)return false;
-    if(k===9)return seen===count;
+    if(seen>count||seen+n-tallest<count)return false;
+    if(k===n)return seen===count;
     const key=used*10+seen;
     if(memo[key])return memo[key]===1;
     let ok=false;
@@ -277,6 +278,8 @@ export function compileVariant(puzzle,houses,rules,start){
     const c=r.cells;
     if(['renban','between','region_sum','entropic','modular'].includes(r.type))
       lines.push({type:r.type,cells:c,allowed:creatorLine(r,puzzle.cols)});
+    const extra=adventureLine(r);
+    if(extra&&rules.some(x=>x.type==='classic_sudoku'))lines.push(extra);
     if(r.type==='blink'&&rules.some(x=>x.type==='classic_sudoku'))
       lines.push({type:r.type,cells:c,allowed:blinkFilter(r),reason:blinkReason(r)});
     if(r.type==='shared_ten')lines.push({type:r.type,cells:c,allowed:b=>tenSupport(c,r.divisors,b)});
