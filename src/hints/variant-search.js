@@ -1,4 +1,4 @@
-import {creatorLine,derive,explain,cheaper} from './walkthrough.js';
+import {creatorLine,derive,explain,cheaper,groupPeers} from './walkthrough.js';
 import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
 import {pairRules} from './constraint-propagation.js';
 import {adventureHintCoverage} from './coverage.js';
@@ -71,6 +71,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
   const model=compileVariant(puzzle,houses,rules,start);
   if(!model||model.status)return model;
   const {initial,groups,pairs,sums,lines}=model;
+  const compact=walk=>walk&&({...walk,steps:groupPeers(walk.steps,puzzle.cols)});
   // Compile each binary predicate. A table maps a domain on one
   // side to the union of all compatible digits on the other side.
   const arcs=[],tables=new Map();
@@ -202,8 +203,8 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
         if(other===LIMIT)continue;
         t.done=true;
         if(other)continue;
-        const walk=limit===1?{steps:derive(model,t.cell,t.d),digit:t.d,partial:false}:
-          explain(model,t.cell,t.d,end);
+        const walk=compact(limit===1?{steps:derive(model,t.cell,t.d),digit:t.d,partial:false}:
+          explain(model,t.cell,t.d,end));
         if(!walk?.steps.length)continue;
         compared++;
         if(!best||Number(walk.partial)<Number(best.walk.partial)||
@@ -244,7 +245,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
       continue;
     }
     if(other)continue;
-    const walks=removed.map(x=>explain(model,cell,x,started+1750)).filter(Boolean);
+    const walks=removed.map(x=>compact(explain(model,cell,x,started+1750))).filter(Boolean);
     const path=walks.flatMap(w=>w.steps);
     const partial=walks.length!==removed.length||walks.some(w=>w.partial);
     const linear=!path.some(e=>e.kind==='split');

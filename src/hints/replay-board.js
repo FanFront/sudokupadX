@@ -17,6 +17,10 @@ export function replayBoard(path,index){
         marks.set(cell,{digit:event.digit,trial:true});
       }
     }
+    if(i===index&&event.batch){
+      for(const item of event.batch)
+        marks.set(item.cells[0],{mask:0,removed:item.before&~item.after});
+    }
     if(event.kind==='deduction'&&event.after){
       const mask=event.after;
       if(!(mask&(mask-1)))marks.set(cell,{digit:Math.log2(mask)+1,trial:false});
@@ -24,6 +28,22 @@ export function replayBoard(path,index){
     }
   }
   return marks;
+}
+
+// Map either display mode to the same deduction, including the final page.
+export function replayDetail(paths,branch,index,expand){
+  const steps=paths[branch].steps;
+  let detailIndex=0,groupIndex=0;
+  for(const event of steps){
+    const width=event.batch?.length||1;
+    if(expand?groupIndex===index:index<detailIndex+width)break;
+    detailIndex+=width;
+    groupIndex++;
+  }
+  return {
+    index:expand?detailIndex:groupIndex,
+    paths:expand?paths.map(p=>({...p,steps:p.steps.flatMap(e=>e.batch||[e])})):paths
+  };
 }
 
 // Each alternative has one final page after its last event.
@@ -93,6 +113,21 @@ export function drawReplayMark(ctx,mark,x,y,size,n){
     ctx.font='bold '+size*.48+'px sans-serif';
     ctx.fillStyle='#fff';
     ctx.fillText(String(mark.digit),0,1);
+  }else if(mark.mask===0&&mark.removed){
+    // A grouped elimination shows just one crossed digit per cell.
+    ctx.beginPath();
+    ctx.arc(0,0,size*.29,0,Math.PI*2);
+    ctx.fillStyle='#fff';
+    ctx.fill();
+    ctx.fillStyle='#8e1d30';
+    ctx.font='bold '+size*.43+'px sans-serif';
+    ctx.fillText(String(Math.log2(mark.removed)+1),0,1);
+    ctx.beginPath();
+    ctx.moveTo(-size*.21,size*.21);
+    ctx.lineTo(size*.21,-size*.21);
+    ctx.strokeStyle='#cb1931';
+    ctx.lineWidth=size*.052;
+    ctx.stroke();
   }else{
     const cols=n===4?2:3,rows=Math.ceil(n/cols);
     const unit=size*.87/cols;

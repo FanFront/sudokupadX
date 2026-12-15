@@ -1,8 +1,8 @@
-import {hintOffset,replayBoard,replayIntro,replayCaption,replayPosition,replayJump,replayConclusion} from '../src/hints/replay-board.js';
+import {hintOffset,replayBoard,replayDetail,replayIntro,replayCaption,replayPosition,replayJump,replayConclusion} from '../src/hints/replay-board.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classicProof} from '../src/hints/classic-proof.js';
-import {cost,cheaper,derive,explain} from '../src/hints/walkthrough.js';
+import {cost,cheaper,derive,explain,groupPeers} from '../src/hints/walkthrough.js';
 import {nextAdventureHint} from '../src/hints/adventure.js';
 import {verifiedUpdates} from '../src/hints/verified.js';
 import LZString from 'lz-string';
@@ -34,6 +34,7 @@ test('a 6x6 board uses two-row by three-column boxes and accepts no handwritten 
 });
 test('a three-step proof identifies the assumption, forced position, and duplicate',()=>{
   const [p,g]=classic('1....7.9..3..2...8..96..5....53..9...1..8...26....4...3......1..4......7..7...3..');
+  g.cells[65].center=[1]; // The other R8C3 candidates are already crossed out.
   const result=classicProof(p,g);
   const path=result.step.walks[0].steps;
   assert.deepEqual(path.map(e=>e.kind),['assume','deduction','conflict']);
@@ -70,6 +71,7 @@ test('Worm Food automatically chooses the same short rule conflict regardless of
 
 test('board replay follows forced digits, rewinds and clears at the conclusion',()=>{
   const [p,g]=classic('1....7.9..3..2...8..96..5....53..9...1..8...26....4...3......1..4......7..7...3..');
+  g.cells[65].center=[1]; // The other R8C3 candidates are already crossed out.
   const {step}=classicProof(p,g);
   const path=step.walks[0],copy=structuredClone(path);
   assert.ok(step.compared>1);
@@ -176,4 +178,48 @@ test('corner hints keep all nine cells visible and zoomed views stop at the edge
   assert.equal(hintOffset(-60,300,9,60,0),0);
   assert.equal(hintOffset(-60,300,9,60,8),-240);
   assert.equal(hintOffset(-60,300,9,60,3),-60);
+});
+
+test('hidden single keeps the relevant exclusion and skips later unrelated edits',()=>{
+  const model={n:4,initial:[15,15,15,15,2,15,15,15,14,14],
+    groups:[[0,1,2,3],[4,1,5,6],[1,7,8,9],[7,0]],houses:[],pairs:[],sums:[],lines:[]};
+  const steps=derive(model,0,1);
+  assert.deepEqual(steps.map(e=>e.kind),['assume','deduction','deduction','conflict']);
+  assert.deepEqual(steps[1].cells,[1,0]);
+  assert.equal(steps[1].after,14);
+  assert.equal(steps[2].cells[0],7);
+  assert.equal(steps[2].after,1);
+  assert.ok(!steps.some(e=>e.cells.includes(4)));
+});
+
+test('batch simultaneous peer eliminations but never hide a forced digit or cross a case',()=>{
+  const remove=(i,source=0,before=15)=>({kind:'deduction',cells:[i,source],
+    before,after:before&~1,peer:i<4?'第 1 行':'第 1 列'});
+  const steps=[{kind:'assume',cells:[0]},remove(1),remove(2),remove(4),remove(5,0,3),
+    remove(6),remove(7,3),{kind:'split',cells:[9],digit:3,depth:0},remove(8,3)];
+  const grouped=groupPeers(steps,4);
+  assert.equal(grouped.length,7);
+  assert.deepEqual(grouped[1].cells,[0,1,2,4]);
+  assert.match(grouped[1].text,/第 1 行、第 1 列.*3 格/);
+  assert.equal(grouped[2].after,2);
+  const paths=[{digit:1,steps:grouped}];
+  const marks=replayBoard(paths[0],1);
+  for(const i of [1,2,4])assert.deepEqual(marks.get(i),{mask:0,removed:1});
+  assert.equal(replayBoard(paths[0],2).has(1),false);
+  assert.equal(replayBoard(paths[0],2).get(5).digit,2);
+  assert.deepEqual(replayDetail(paths,0,1,true).paths[0].steps,steps);
+  assert.equal(replayDetail(paths,0,3,false).index,1);
+  assert.equal(replayDetail(paths,0,2,true).index,4);
+  assert.equal(replayDetail(paths,0,steps.length,false).index,grouped.length);
+  assert.equal(replayDetail(paths,0,grouped.length,true).index,steps.length);
+});
+
+test('the unmarked board prefers the direct loss of the only place for 1',()=>{
+  const [p,g]=classic('1....7.9..3..2...8..96..5....53..9...1..8...26....4...3......1..4......7..7...3..');
+  const {step}=classicProof(p,g);
+  assert.equal(step.cell,65);
+  const {steps}=step.walks[0];
+  assert.deepEqual(steps.map(e=>e.kind),['assume','conflict']);
+  assert.match(steps[1].text,/第 3 列中 1 原本只能填在 R8C3/);
+  assert.equal(steps[1].cells[0],65);
 });

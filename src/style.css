@@ -938,6 +938,8 @@ button{color:#e7f3fd;background:#1d3149;border:1px solid #344b63;border-radius:1
 #hintTitle{min-width:0;flex:1;font-size:13px;line-height:1.4}
 #hintPanel .hint-heading button{width:auto;min-width:46px;padding:0 8px;height:32px;white-space:nowrap}
 #hintClose{color:#c9f4e4}
+#hintPanel:not(.walking) #walkDetail,#hintPanel.configuring #walkDetail{display:none}
+#hintPanel #walkDetail{color:#a4f4d4}
 #hintBody,#hintSettings,#walkText{overflow:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin}
 #hintBody,#hintSettings{display:flex;flex-direction:column;gap:6px}
 #hintBody>*,#hintSettings>*{flex:none}

@@ -29,6 +29,14 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
   const {initial,groups,pairs,sums,lines,houses,n}=model;
   const board=initial.slice(),name=i=>cellName(i,n);
   const events=[],last=Array(n*n).fill(-1);
+  // A hidden single only needs the removal of that specific digit from
+  // other cells. Later edits to unrelated digits are not prerequisites.
+  const removedAt=new Int32Array(n*n*10).fill(-1);
+  const restrict=(i,next,event)=>{
+    for(const d of ds[board[i]&~next])removedAt[i*10+d]=event;
+    board[i]=next;
+    last[i]=event;
+  };
   const add=(kind,text,cells,extra={})=>{
     const deps=unique(cells.map(i=>last[i]).filter(x=>x>=0));
     events.push({kind,text,cells:unique(cells),deps,...extra});
@@ -65,7 +73,7 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
     return path;
   }
   function fail(text,cells){add('conflict',text,cells);return finish();}
-  function narrow(i,m,why,from){
+  function narrow(i,m,why,from,extra={}){
     const old=board[i],next=old&m;
     if(next===old)return true;
     const cells=[i,...from];
@@ -74,13 +82,13 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
       return false;
     }
     const change=one(next)?'只能填 '+show(next):'排除 '+show(old&~next)+'，剩 '+show(next);
-    last[i]=add('deduction',why+'，'+name(i)+change+'。',cells,{before:old,after:next});
-    board[i]=next;
+    const event=add('deduction',why+'，'+name(i)+change+'。',cells,{before:old,after:next,...extra});
+    restrict(i,next,event);
     return true;
   }
   last[root]=add('assume','假设 '+name(root)+' 填 '+digit+'。检查它对周围格子的影响。',[root]);
   if(!(board[root]&bit(digit)))return fail('题面或已验证的候选范围已排除 '+digit+'。',[root]);
-  board[root]=bit(digit);
+  restrict(root,bit(digit),last[root]);
   let depth=0;
   for(let round=0;round<maxRounds;round++){
     const count=events.length;
@@ -96,13 +104,23 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
         const affected=[...fixed].filter(([m])=>m&board[i]);
         if(!affected.length)continue;
         const from=affected.map(([,j])=>j);
-        if(!narrow(i,~affected.reduce((a,[m])=>a|m,0),title+'中 '+from.map(j=>name(j)+'＝'+show(board[j])).join('、'),from))return finish();
+        if(!narrow(i,~affected.reduce((a,[m])=>a|m,0),title+'中 '+from.map(j=>name(j)+'＝'+show(board[j])).join('、'),from,from.length===1?{peer:title}:{}))return finish();
       }
       if(cells.length===n)for(let d=1;d<=n;d++){
         const places=cells.filter(i=>board[i]&bit(d));
-        if(!places.length)return fail(title+'没有任何位置能填 '+d+'，但这一组必须出现 '+d+'。',cells);
-        if(places.length===1&&!one(board[places[0]]))
-          narrow(places[0],bit(d),title+'中 '+d+' 只剩一个位置',cells);
+        if(places.length>1||places.length===1&&one(board[places[0]]))continue;
+        const deps=unique(cells.map(i=>removedAt[i*10+d]).filter(k=>k>=0));
+        if(!places.length){
+          const original=cells.filter(i=>initial[i]&bit(d));
+          const text=original.length===1
+            ?title+'中 '+d+' 原本只能填在 '+name(original[0])+'，现在无处可填。'
+            :title+'没有任何位置能填 '+d+'，但这一组必须出现 '+d+'。';
+          add('conflict',text,unique([...original,...cells]),{deps});
+          return finish();
+        }
+        const i=places[0];
+        if(last[i]>=0)deps.push(last[i]);
+        narrow(i,bit(d),title+'中 '+d+' 只剩一个位置',cells,{deps});
       }
     }
     for(const {a,b,test,type} of pairs){
@@ -153,9 +171,33 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
     if(!open.length)break;
     const i=open[0],options=ds[board[i]],d=options.includes(choices[depth])?choices[depth]:options[0];
     last[i]=add('split',name(i)+' 还有 '+show(board[i])+'。需要分情况验证，这条分支先试 '+d+'。',[i],{options,digit:d,depth});
-    depth++;board[i]=bit(d);
+    depth++;restrict(i,bit(d),last[i]);
   }
   return [];
+}
+
+// Keep the original events for step-by-step inspection. A forced value
+// always gets its own page, even if its elimination has the same source.
+export function groupPeers(steps,n){
+  const result=[];
+  for(let i=0;i<steps.length;){
+    const first=steps[i++];
+    if(!first.peer||one(first.after)){result.push(first);continue;}
+    const source=first.cells[1],removed=first.before&~first.after;
+    const start=i-1;
+    while(i<steps.length){
+      const e=steps[i];
+      if(!e.peer||one(e.after)||e.cells[1]!==source||(e.before&~e.after)!==removed)break;
+      i++;
+    }
+    if(i-start===1){result.push(first);continue;}
+    const batch=steps.slice(start,i);
+    const areas=unique(batch.map(e=>e.peer.replace(/^标准数独/,''))).join('、');
+    const digit=show(removed);
+    result.push({kind:'deduction',batch,cells:[source,...batch.map(e=>e.cells[0])],
+      text:'若 '+cellName(source,n)+' 填 '+digit+'，'+areas+'内不能再填 '+digit+'。标出的 '+batch.length+' 格都可排除它。'});
+  }
+  return result;
 }
 
 export function cost(path){

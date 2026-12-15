@@ -25,7 +25,7 @@ import {selectHint} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
 import {withPeerCleanup} from './hints/peer-cleanup.js';
 import {canSearchVariant} from './hints/variant-search.js';
-import {hintOffset,replayBoard,replayIntro,replayCaption,replayPosition,replayJump,replayConclusion,drawReplayMark} from './hints/replay-board.js';
+import {hintOffset,replayBoard,replayDetail,replayIntro,replayCaption,replayPosition,replayJump,replayConclusion,drawReplayMark} from './hints/replay-board.js';
 import {guideView} from './hints/guide.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
@@ -158,7 +158,7 @@ function showHintProof(proof,size){
 }
 function setWalk(step){
   if(!step?.walks?.length)return;
-  walk={paths:step.walks,index:0,step};
+  walk={paths:step.walks,index:0,step,expanded:false};
   const select=$('walkBranch');
   select.replaceChildren(...walk.paths.map((path,i)=>new Option('假设 '+path.digit,String(i))));
   select.hidden=walk.paths.length<2;
@@ -173,6 +173,8 @@ function showWalk(index=0){
   walk.index=position.index;
   const path=walk.paths[branch],last=path.steps.length;
   const event=path.steps[walk.index];
+  $('walkDetail').hidden=!walk.step.walks[branch].steps.some(e=>e.batch);
+  $('walkDetail').textContent=walk.expanded?'合并':'逐格';
   const target=walk.step.cell;
   const location=i=>'R'+(Math.floor(i/puzzle.cols)+1)+'C'+(i%puzzle.cols+1);
   const tags={assume:'假设',deduction:'推导',conflict:'矛盾',split:'分情况',closed:'合并分支'};
@@ -199,7 +201,8 @@ function showWalk(index=0){
     $('walkJump').dataset.index=String(jump.index);
   }
   const [cell,...sources]=event?.cells||[target];
-  currentHint={preview:replayBoard(path,walk.index),target:cell,sources,concealed:true,affectedCells:[],removed:[],
+  currentHint={preview:replayBoard(path,walk.index),target:cell,sources:event?.batch?[]:sources,
+    concealed:true,affectedCells:event?.batch?sources:[],removed:[],
     conflict:['conflict','closed'].includes(event?.kind),assumptionBased:['assume','split'].includes(event?.kind)};
   focusHintTarget(cell);
   requestDraw();
@@ -1934,6 +1937,13 @@ $('hintGuide').addEventListener('click',event=>{
 });
 $('hintAutoProof').addEventListener('click',()=>requestHint(false,false,false,false,true));
 $('walkOpen').addEventListener('click',()=>showWalk());
+$('walkDetail').addEventListener('click',()=>{
+  if(!walk)return;
+  walk.expanded=!walk.expanded;
+  const view=replayDetail(walk.step.walks,Number($('walkBranch').value),walk.index,walk.expanded);
+  walk.paths=view.paths;
+  showWalk(view.index);
+});
 $('walkBranch').addEventListener('change',()=>showWalk());
 $('walkRange').addEventListener('input',e=>showWalk(Number(e.target.value)));
 $('walkJump').addEventListener('click',e=>showWalk(Number(e.currentTarget.dataset.index)));
