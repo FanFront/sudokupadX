@@ -35,12 +35,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Install dependencies
         run: npm install
+      # Keep authored puzzles and hint manifests from this checkout.
       - uses: actions/cache@v4
         with:
           path: |
-            public/puzzles
+            public/puzzles/.generator-fingerprint
+            public/puzzles/generated
+            public/puzzles/variants
+            public/puzzles/batch9
+            public/puzzles/single-rule
+            public/puzzles/advanced
             src/lesson-fixtures.js
-          key: offline-puzzles-${{ runner.os }}-${{ hashFiles('scripts/*.py', 'docs/*.zh-CN.md') }}
+          key: generated-puzzles-v2-${{ runner.os }}-${{ hashFiles('scripts/*.py', 'docs/*.zh-CN.md') }}
       - name: Check JavaScript rendering regressions
         run: npm test
       - name: Check Rust core
