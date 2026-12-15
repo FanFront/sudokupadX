@@ -25,7 +25,7 @@ import {selectHint} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
 import {withPeerCleanup} from './hints/peer-cleanup.js';
 import {canSearchVariant} from './hints/variant-search.js';
-import {replayBoard,replayIntro,drawReplayMark} from './hints/replay-board.js';
+import {replayBoard,replayIntro,replayCaption,replayPosition,replayConclusion,drawReplayMark} from './hints/replay-board.js';
 import {guideView} from './hints/guide.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
@@ -167,9 +167,12 @@ function setWalk(step){
 }
 function showWalk(index=0){
   if(!walk)return;
-  const path=walk.paths[Number($('walkBranch').value)||0];
-  const last=path.steps.length;
-  walk.index=Math.min(last,Math.max(0,index));
+  const select=$('walkBranch');
+  const position=replayPosition(walk.paths,Number(select.value),index);
+  const branch=position.branch;
+  select.value=String(branch);
+  walk.index=position.index;
+  const path=walk.paths[branch],last=path.steps.length;
   const event=path.steps[walk.index];
   const target=walk.step.cell;
   const location=i=>'R'+(Math.floor(i/puzzle.cols)+1)+'C'+(i%puzzle.cols+1);
@@ -178,19 +181,16 @@ function showWalk(index=0){
   $('hintWalk').hidden=false;
   $('hintTitle').textContent=location(target)+' · '+(event?tags[event.kind]:'排除')+
     (path.partial?' · 分支示例':'');
-  $('walkText').textContent=walk.index===0?replayIntro(path,walk.step.compared,location(target)):event?event.text:
-    (path.partial?'这里只展开一条分支。其余分支已由求解器验证。':'')+
-    '因此 '+location(target)+' 不能填 '+path.digit+'。'+
-    (walk.paths.length>1?'其他假设可在下方切换。':
-    '剩余候选为 '+walk.step.remaining.join('、')+'。');
+  $('walkText').textContent=walk.index===0?replayIntro(path,walk.step.compared,location(target)):
+    event?replayCaption(path,walk.index,location):replayConclusion(walk.step,branch,location(target));
   $('walkText').scrollTop=0;
-  $('walkPrev').disabled=walk.index===0;
-  $('walkNext').disabled=walk.index===last;
+  $('walkPrev').disabled=walk.index===0&&branch===0;
+  $('walkNext').disabled=walk.index===last&&branch===walk.paths.length-1;
   $('walkCount').textContent=event?(walk.index+1)+' / '+last:'结论';
   $('walkEnd').textContent=event?'看结论':'返回提示';
   const [cell,...sources]=event?.cells||[target];
   currentHint={preview:replayBoard(path,walk.index),target:cell,sources,concealed:true,affectedCells:[],removed:[],
-    conflict:event?.kind==='conflict',assumptionBased:['assume','split'].includes(event?.kind)};
+    conflict:['conflict','closed'].includes(event?.kind),assumptionBased:['assume','split'].includes(event?.kind)};
   focusHintTarget(cell);
   requestDraw();
 }

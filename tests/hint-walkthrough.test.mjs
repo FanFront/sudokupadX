@@ -1,4 +1,4 @@
-import {replayBoard,replayIntro} from '../src/hints/replay-board.js';
+import {replayBoard,replayIntro,replayCaption,replayPosition,replayConclusion} from '../src/hints/replay-board.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classicProof} from '../src/hints/classic-proof.js';
@@ -97,4 +97,45 @@ test('expanded leaves never inherit the previous failed branch or crossed notes'
   assert.equal(replayBoard(path,5).get(1).digit,2);
   assert.equal(replayBoard(path,5).has(2),false);
   assert.deepEqual([...replayBoard(path,7).keys()],[0]);
+});
+
+test('nested proofs share prerequisites and unwind only the rejected assumption',()=>{
+  // A shared restriction makes cells 3,4,5 a two-colour odd cycle.
+  const model={n:4,initial:[3,3,3,3,3,7],groups:[],houses:[],sums:[],lines:[],
+    pairs:[{a:0,b:1,test:(a,b)=>a===b},{a:1,b:5,test:(a,b)=>a!==1||b!==3},
+      ...[[3,4],[4,5],[3,5]].map(([a,b])=>({a,b,test:(x,y)=>x!==y}))]};
+  const path=explain(model,0,1);
+  assert.equal(path.partial,false);
+  const steps=path.steps;
+  assert.equal(steps.filter(e=>e.kind==='deduction'&&e.cells[0]===1).length,1);
+  assert.deepEqual(steps.filter(e=>e.kind==='split').map(e=>[e.depth,e.digit]),
+    [[0,1],[1,1],[1,2],[0,2],[1,1],[1,2]]);
+  const inner=steps.findIndex(e=>e.depth===1&&e.digit===2);
+  const loc=i=>'cell'+i;
+  assert.match(replayCaption(path,inner-1,loc),/回到 cell3，试 2/);
+  assert.match(replayCaption(path,inner,loc),/第 2 层 · 情况 2\/2/);
+  assert.deepEqual([...replayBoard(path,inner).keys()],[0,1,2,3]);
+  const closed=steps.findIndex(e=>e.kind==='closed');
+  assert.deepEqual(steps[closed].cells,[2,3]);
+  assert.match(steps[closed].text,/R1C3＝1 不成立/);
+  assert.deepEqual([...replayBoard(path,closed).keys()],[0,1,2]);
+  assert.equal(replayBoard(path,closed+1).get(2).digit,2);
+  assert.equal(replayBoard(path,inner).get(2).digit,1);
+  assert.match(steps.at(-1).text,/最初的假设 R1C1＝1 不成立/);
+  assert.deepEqual([...replayBoard(path,steps.length-1).keys()],[0,1]);
+  const sample=explain(model,0,1,0);
+  assert.equal(sample.partial,true);
+  assert.ok(!sample.steps.some(e=>e.kind==='closed'));
+});
+
+test('one-tap navigation between alternatives preserves a separate conclusion for each',()=>{
+  const walks=[{digit:2,steps:[{},{}]},{digit:4,steps:[{},{},{}],partial:true}];
+  const step={walks,removed:[2,4],remaining:[3],placement:true};
+  assert.deepEqual(replayPosition(walks,0,-1),{branch:0,index:0});
+  assert.deepEqual(replayPosition(walks,0,2),{branch:0,index:2});
+  assert.deepEqual(replayPosition(walks,0,3),{branch:1,index:0});
+  assert.deepEqual(replayPosition(walks,1,-1),{branch:0,index:2});
+  assert.deepEqual(replayPosition(walks,1,4),{branch:1,index:3});
+  assert.match(replayConclusion(step,0,'R1C1'),/不能填 2。下一步检查 4/);
+  assert.match(replayConclusion(step,1,'R1C1'),/只展示一条分支.*排除 2、4 后，R1C1 只能填 3/);
 });

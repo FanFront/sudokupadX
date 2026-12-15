@@ -1,18 +1,22 @@
 // The proof is a preview, independent of player ink and the undo stack.
-// Each expanded leaf replays its own premises from the root assumption.
+// Snapshot only permanent deductions in the preview. A sibling inherits
+// its parent's marks, never the deductions made under the rejected digit.
 export function replayBoard(path,index){
-  const marks=new Map();
+  let marks=new Map();
   if(index<0||index>=path.steps.length)return marks;
-  const root=path.steps[0].cells[0];
-  const restart=()=>{
-    marks.clear();
-    marks.set(root,{digit:path.digit,trial:true});
-  };
-  restart();
+  const parents=[];
+  marks.set(path.steps[0].cells[0],{digit:path.digit,trial:true});
   for(let i=1;i<=index;i++){
     const event=path.steps[i],cell=event.cells[0];
-    if(path.steps[i-1].kind==='conflict'||event.kind==='closed')restart();
-    if(event.kind==='split')marks.set(cell,{digit:event.digit,trial:true});
+    if(event.kind==='split'||event.kind==='closed'){
+      const depth=event.depth??0;
+      if(parents[depth])marks=new Map(parents[depth]);
+      parents.length=depth;
+      if(event.kind==='split'){
+        parents.push(new Map(marks));
+        marks.set(cell,{digit:event.digit,trial:true});
+      }
+    }
     if(event.kind==='deduction'&&event.after){
       const mask=event.after;
       if(!(mask&(mask-1)))marks.set(cell,{digit:Math.log2(mask)+1,trial:false});
@@ -20,6 +24,35 @@ export function replayBoard(path,index){
     }
   }
   return marks;
+}
+
+// Each alternative has one final page after its last event.
+export function replayPosition(paths,branch,index){
+  if(index<0&&branch>0)return {branch:branch-1,index:paths[branch-1].steps.length};
+  const last=paths[branch].steps.length;
+  if(index>last&&branch+1<paths.length)return {branch:branch+1,index:0};
+  return {branch,index:Math.max(0,Math.min(index,last))};
+}
+
+export function replayConclusion(step,branch,location){
+  const path=step.walks[branch],next=step.walks[branch+1];
+  const note=path.partial?'这里只展示一条分支，其余分支已由解题器验证。':'';
+  const result=note+'因此 '+location+' 不能填 '+path.digit+'。';
+  if(next)return result+'下一步检查 '+next.digit+'。';
+  if(step.placement&&step.remaining.length===1)
+    return result+'排除 '+step.removed.join('、')+' 后，'+location+' 只能填 '+step.remaining[0]+'。';
+  return result+'剩余候选为 '+step.remaining.join('、')+'。';
+}
+
+export function replayCaption(path,index,location){
+  const event=path.steps[index];
+  if(!event)return '';
+  const next=path.steps[index+1];
+  if(['conflict','closed'].includes(event.kind)&&next?.kind==='split')
+    return event.text+'\n下一步回到 '+location(next.cells[0])+'，试 '+next.digit+'。';
+  if(event.kind!=='split'||!event.options)return event.text;
+  const part=event.options.indexOf(event.digit)+1;
+  return '第 '+(event.depth+1)+' 层 · 情况 '+part+'/'+event.options.length+'\n'+event.text;
 }
 
 export function replayIntro(path,compared,location){

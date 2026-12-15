@@ -25,7 +25,7 @@ function relation(type,test){
   }
 }
 
-export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900}={}){
+export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,order}={}){
   const {initial,groups,pairs,sums,lines,houses,n}=model;
   const board=initial.slice(),name=i=>cellName(i,n);
   const events=[],last=Array(n*n).fill(-1);
@@ -39,7 +39,13 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900}=
     for(let k=events.length-1;k>=0;k--)if(needed.has(k)||events[k].kind==='split'){
       needed.add(k);for(const dep of events[k].deps)needed.add(dep);
     }
-    return events.filter((_,k)=>needed.has(k)).map(({deps,...e})=>e);
+    const path=[];
+    for(let k=0;k<events.length;k++)if(needed.has(k)){
+      const {deps,...event}=events[k];
+      order?.set(event,k);
+      path.push(event);
+    }
+    return path;
   }
   function fail(text,cells){add('conflict',text,cells);return finish();}
   function narrow(i,m,why,from){
@@ -146,27 +152,43 @@ export function cheaper(a,b){
 // Expand short case splits completely, including the siblings of every
 // failed assumption. For a large proof keep a labelled example branch.
 export function explain(model,cell,digit,deadline=Infinity){
-  const sample=derive(model,cell,digit,{branch:true});
+  // Before a fork, propagation is deterministic but pruning may retain
+  // different premises in different leaves. Merge by the unpruned order.
+  const order=new WeakMap();
+  const trace=choices=>derive(model,cell,digit,{branch:true,choices,order});
+  const sample=trace([]);
   if(!sample.length)return null;
   let leaves=0;
   function expand(path,choices){
-    const split=path.findIndex(e=>e.kind==='split'&&e.depth===choices.length);
-    if(split<0){leaves++;return path;}
-    if(leaves>=10||choices.length>=4||Date.now()>deadline)return null;
-    const e=path[split],combined=[path[0]];
-    for(const d of e.options){
+    const depth=choices.length;
+    const atFork=e=>e.kind==='split'&&e.depth===depth;
+    const fork=path.find(atFork);
+    if(!fork)return ++leaves>10?null:path;
+    if(depth>=4||Date.now()>deadline)return null;
+    const prefix=new Map(),branches=[];
+    const name=cellName(fork.cells[0],model.n);
+    for(const [index,d] of fork.options.entries()){
+      if(leaves>=10||Date.now()>deadline)return null;
       const child=[...choices,d];
-      const next=d===e.digit?path:derive(model,cell,digit,{branch:true,choices:child});
+      const next=d===fork.digit?path:trace(child);
       if(!next.length)return null;
       const full=expand(next,child);
       if(!full)return null;
-      // Different leaves can depend on different deductions before a split.
-      // Preserve each branch's own premises instead of dropping a prefix.
-      combined.push(...full.slice(1));
-      if(combined.length>110)return null;
+      const split=full.findIndex(atFork);
+      if(split<0)return null;
+      for(const event of full.slice(0,split))prefix.set(order.get(event),event);
+      const reason=index===0?name+' 只剩 '+fork.options.join('、')+'，先试 '+d:
+        '回到 '+name+'，已排除 '+fork.options.slice(0,index).join('、')+'，再试 '+d;
+      full[split].text=reason+'。';
+      branches.push(...full.slice(split));
+      if(prefix.size+branches.length>=110)return null;
     }
-    combined.push({kind:'closed',cells:e.cells,text:cellName(e.cells[0],model.n)+' 的 '+e.options.join('、')+' 均导致矛盾，回到上一层假设。'});
-    return combined;
+    const parent=depth?path.find(e=>e.kind==='split'&&e.depth===depth-1):path[0];
+    const premise=cellName(parent.cells[0],model.n)+'＝'+(parent.digit??digit);
+    const text=name+' 的候选 '+fork.options.join('、')+' 都导致矛盾，所以'+
+      (depth?'当前分支的假设 ':'最初的假设 ')+premise+' 不成立。';
+    const shared=[...prefix.values()].sort((a,b)=>order.get(a)-order.get(b));
+    return [...shared,...branches,{kind:'closed',depth,cells:[parent.cells[0],fork.cells[0]],text}];
   }
   const complete=expand(sample,[]);
   return {digit,steps:complete||sample,partial:!complete};
