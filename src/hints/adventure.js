@@ -1,3 +1,5 @@
+import {originalMap} from './map-crossings.js';
+import {overworldHint} from './overworld.js';
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
@@ -1231,6 +1233,11 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       return {status:'conflict',level:0,step:null};
   }
   if(state.notesConflict)return {status:'notes_conflict',level:0,step:null};
+  if(tier>=4&&!trustNotes&&!progress.onlyFocus&&!progress.pathPreview&&!progress.autoProof&&
+    progress.entryId==='digits-of-despair'&&originalMap(puzzle)&&progress.cells[1126].value==='8'){
+    const step=overworldHint(puzzle,progress,activeRules);
+    if(step)return {status:'step',level:step.level,step};
+  }
   if(progress.pathPreview){
     const rule=activeRules.find(r=>r.type==='snake');
     if(trustNotes||!rule||!standardBoxes(houses)||

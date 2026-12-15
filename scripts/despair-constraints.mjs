@@ -51,7 +51,7 @@ export function addDespairRules(puzzle,out,lineCells){
     }
     add('map_grid','metadata.grids',k,cells,{name,groups,...fogEntries.length?{fogEntries}:{}});
   });
-  for(const k of [...range(10),27,29,30,31,32]){
+  for(const k of [...range(10),27,28,29,30,31,32]){
     const points=puzzle.arrows[k].wayPoints.map(p=>p.map(x=>Math.floor(x)+.5));
     const cells=lineCells(points,40,50);
     assert.equal(digit(cells[0]),cells.slice(1).reduce((a,i)=>a+digit(i),0));
@@ -65,7 +65,7 @@ export function addDespairRules(puzzle,out,lineCells){
   }
   // Only eyes looking into a full, authored Sudoku row or column.
   // Food clues use the same arrow glyph but a different rule.
-  for(const k of [...range(6,36),...range(5,45),...range(4,52),65]){
+  for(const k of [...range(6,36),...range(7,45),...range(4,52),65]){
     const [a,b]=puzzle.arrows[k].wayPoints;
     const clue=index(a),stride=Math.sign(b[0]-a[0])*50+Math.sign(b[1]-a[1]);
     const zone=zones.find(z=>z.cells.includes(clue+stride)&&!z.cells.includes(clue));
@@ -73,11 +73,30 @@ export function addDespairRules(puzzle,out,lineCells){
     assert(ray.every(i=>zone.cells.includes(i)));
     let high=0,seen=0;
     for(const i of ray)if(digit(i)>high){high=digit(i);seen++;}
-    assert.equal(seen,digit(clue));
+    if(!ray.some(i=>solution[i]==='?'))assert.equal(seen,digit(clue));
     out.push({type:'map_eye',sourceKind:'arrows',sourceIndex:k,
       cells:[clue,...ray],unlockCells:[[5,1]]});
   }
   const hall={alsoUnlock:[[9,6]]};
+  // The author deliberately leaves some Hall digits unspecified.
+  // Only check known endpoints. Never encode a particular completion.
+  for(const k of range(6,347)){
+    const cells=lineCells(puzzle.lines[k].wayPoints,40,50);
+    if(index(puzzle.underlays[381+k-347].center)!==cells[0])cells.reverse();
+    assert.equal(cells[0],index(puzzle.underlays[381+k-347].center));
+    if(cells.every(i=>solution[i]!=='?'))assert(digit(cells[0])>digit(cells[1]));
+    add('reverse_thermo','lines',k,cells,{unlockCells:[[3,1]],...hall});
+  }
+  for(const k of [143,144,145]){
+    const [r,c]=puzzle.overlays[k].center,j=index([r,c]);
+    const cells=[j-(Number.isInteger(r)?50:1),j];
+    add('hall_dot','overlays',k,cells,{unlockCells:[[4,6]],...hall});
+  }
+  for(const k of range(8,19)){
+    const cells=puzzle.arrows[k].wayPoints.map(index);
+    assert.equal(cells.length,2);
+    add('hall_arrow','arrows',k,cells,{unlockCells:[[3,6]],...hall});
+  }
   // The Hall whisper closes on itself. Record its closing edge separately
   // from the path so the cell list stays unique.
   const loop=puzzle.lines[63].wayPoints;

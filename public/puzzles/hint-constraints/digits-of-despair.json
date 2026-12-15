@@ -8,7 +8,7 @@
   ],
   "audit": {
     "basis": "Author rule legend + original drawing identity; each accepted constraint checked against the solution OFFLINE",
-    "accepted": 179,
+    "accepted": 199,
     "rejectedCandidates": 34,
     "byType": {
       "kropki": 21,
@@ -16,8 +16,11 @@
       "thermo": 12,
       "anti_knight": 1,
       "map_grid": 14,
-      "arrow": 15,
-      "map_eye": 16,
+      "arrow": 16,
+      "map_eye": 18,
+      "reverse_thermo": 6,
+      "hall_dot": 3,
+      "hall_arrow": 8,
       "reverse_whisper": 1,
       "greater_neighbors": 8,
       "shadow_lower": 36,
@@ -3264,6 +3267,22 @@
     {
       "type": "arrow",
       "sourceKind": "arrows",
+      "sourceIndex": 28,
+      "cells": [
+        1335,
+        1286,
+        1236
+      ],
+      "unlockCells": [
+        [
+          3,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "arrow",
+      "sourceKind": "arrows",
       "sourceIndex": 29,
       "cells": [
         1883,
@@ -3623,6 +3642,52 @@
     {
       "type": "map_eye",
       "sourceKind": "arrows",
+      "sourceIndex": 50,
+      "cells": [
+        1068,
+        1018,
+        968,
+        918,
+        868,
+        818,
+        768,
+        718,
+        668,
+        618
+      ],
+      "unlockCells": [
+        [
+          5,
+          1
+        ]
+      ]
+    },
+    {
+      "type": "map_eye",
+      "sourceKind": "arrows",
+      "sourceIndex": 51,
+      "cells": [
+        564,
+        614,
+        664,
+        714,
+        764,
+        814,
+        864,
+        914,
+        964,
+        1014
+      ],
+      "unlockCells": [
+        [
+          5,
+          1
+        ]
+      ]
+    },
+    {
+      "type": "map_eye",
+      "sourceKind": "arrows",
       "sourceIndex": 52,
       "cells": [
         880,
@@ -3732,6 +3797,363 @@
         [
           5,
           1
+        ]
+      ]
+    },
+    {
+      "type": "reverse_thermo",
+      "sourceKind": "lines",
+      "sourceIndex": 347,
+      "cells": [
+        712,
+        663
+      ],
+      "unlockCells": [
+        [
+          3,
+          1
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "reverse_thermo",
+      "sourceKind": "lines",
+      "sourceIndex": 348,
+      "cells": [
+        813,
+        863
+      ],
+      "unlockCells": [
+        [
+          3,
+          1
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "reverse_thermo",
+      "sourceKind": "lines",
+      "sourceIndex": 349,
+      "cells": [
+        864,
+        914
+      ],
+      "unlockCells": [
+        [
+          3,
+          1
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "reverse_thermo",
+      "sourceKind": "lines",
+      "sourceIndex": 350,
+      "cells": [
+        915,
+        965
+      ],
+      "unlockCells": [
+        [
+          3,
+          1
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "reverse_thermo",
+      "sourceKind": "lines",
+      "sourceIndex": 351,
+      "cells": [
+        918,
+        968
+      ],
+      "unlockCells": [
+        [
+          3,
+          1
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "reverse_thermo",
+      "sourceKind": "lines",
+      "sourceIndex": 352,
+      "cells": [
+        919,
+        969
+      ],
+      "unlockCells": [
+        [
+          3,
+          1
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_dot",
+      "sourceKind": "overlays",
+      "sourceIndex": 143,
+      "cells": [
+        917,
+        918
+      ],
+      "unlockCells": [
+        [
+          4,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_dot",
+      "sourceKind": "overlays",
+      "sourceIndex": 144,
+      "cells": [
+        970,
+        1020
+      ],
+      "unlockCells": [
+        [
+          4,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_dot",
+      "sourceKind": "overlays",
+      "sourceIndex": 145,
+      "cells": [
+        718,
+        719
+      ],
+      "unlockCells": [
+        [
+          4,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_arrow",
+      "sourceKind": "arrows",
+      "sourceIndex": 19,
+      "cells": [
+        767,
+        716
+      ],
+      "unlockCells": [
+        [
+          3,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_arrow",
+      "sourceKind": "arrows",
+      "sourceIndex": 20,
+      "cells": [
+        767,
+        818
+      ],
+      "unlockCells": [
+        [
+          3,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_arrow",
+      "sourceKind": "arrows",
+      "sourceIndex": 21,
+      "cells": [
+        767,
+        718
+      ],
+      "unlockCells": [
+        [
+          3,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_arrow",
+      "sourceKind": "arrows",
+      "sourceIndex": 22,
+      "cells": [
+        765,
+        814
+      ],
+      "unlockCells": [
+        [
+          3,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_arrow",
+      "sourceKind": "arrows",
+      "sourceIndex": 23,
+      "cells": [
+        765,
+        714
+      ],
+      "unlockCells": [
+        [
+          3,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_arrow",
+      "sourceKind": "arrows",
+      "sourceIndex": 24,
+      "cells": [
+        865,
+        914
+      ],
+      "unlockCells": [
+        [
+          3,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_arrow",
+      "sourceKind": "arrows",
+      "sourceIndex": 25,
+      "cells": [
+        867,
+        918
+      ],
+      "unlockCells": [
+        [
+          3,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
+        ]
+      ]
+    },
+    {
+      "type": "hall_arrow",
+      "sourceKind": "arrows",
+      "sourceIndex": 26,
+      "cells": [
+        867,
+        916
+      ],
+      "unlockCells": [
+        [
+          3,
+          6
+        ]
+      ],
+      "alsoUnlock": [
+        [
+          9,
+          6
         ]
       ]
     },

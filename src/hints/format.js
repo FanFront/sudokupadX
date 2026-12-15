@@ -2,6 +2,8 @@
 import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
+  map_search:'分区联合推理',map_portal:'通道分区',map_mini:'隐藏小盘',map_recipe:'食物配方',
+  map_secret:'城堡外的线索',map_title:'标题谜题',map_throne:'王座厅分宫指引',
   factory_chain:'工厂禁马推理',map_whispers:'耳语线联合推理',
   map_arrows:'箭头联合推理',map_reward:'领取首领奖励',map_eye:'眼睛视线',map_book:'书本索引',map_coins:'硬币计数',
   missile:'导弹反弹连续线',hot_arrow:'高温攀墙',hot_sandwich:'高温三明治',recipe_sum:'食谱区间和',
@@ -135,6 +137,7 @@ export function describeHint(response,size,cells=[]){
         ?'（仅表示手记只剩一个，尚未证明唯一）':'')+
       (notedAfter.length===0 && !placement
         ?'（请检查是否漏标了可能数字）':'')
+    :step.adventure&&placement&&!removed?'填入 '+remaining
     :step.adventure
       ?'本步可排除：'+(step.removed||[]).join('、')+
         (placement?' ｜ 可确定：'+remaining:'')

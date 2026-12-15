@@ -266,6 +266,8 @@ fn marks(v: &Value, field: &str, alias: &str, warnings: &mut Vec<String>) -> Vec
     }).collect()
 }
 
+const DESPAIR_KEY: &str = "fnv1a-5c6daa6106a9c478";
+
 /// Curated constraint sidecars are pinned to the *exact* original SCL
 /// package bytes. An arbitrary imported puzzle, even with the same id, must
 /// never silently inherit mathematical rules from an unrelated game.
@@ -315,7 +317,7 @@ fn bundled_legacy_hint_constraints(input: &str, root: &Value,
             include_str!("../../../public/puzzles/hint-constraints/super-linked-u6cj0y3fzy.json"),
         "fnv1a-801b8045a51bb360" =>
             include_str!("../../../public/puzzles/hint-constraints/boss-ofvhfxebg3.json"),
-        "fnv1a-5c6daa6106a9c478" =>
+        DESPAIR_KEY =>
             include_str!("../../../public/puzzles/hint-constraints/digits-of-despair.json"),
         "fnv1a-67182433ced04d65" =>
             include_str!("../../../public/puzzles/hint-constraints/lineage-of-logic.json"),
@@ -418,6 +420,9 @@ pub fn load(input: &str) -> Result<Puzzle, String> {
     {
         return Err(format!("Unsupported board dimensions: {rows} × {cols}."));
     }
+    // Only the original map uses literal zero for off-grid clues and
+    // scripted doors. In ordinary Sudoku a zero continues to mean empty.
+    let literal_zero = rows == 40 && cols == 50 && stable_key(input) == DESPAIR_KEY;
     let mut cells = Vec::with_capacity(rows * cols);
     for row in matrix {
         let entries = row.as_array()
@@ -426,7 +431,7 @@ pub fn load(input: &str) -> Result<Puzzle, String> {
             let value = entries.get(col).and_then(|cell| {
                 if cell.is_object() { cell.get("value").or_else(|| cell.get("v")).and_then(as_text) }
                 else { as_text(cell) }
-            }).filter(|v| v != "0" && v != ".");
+            }).filter(|v| (literal_zero || v != "0") && v != ".");
             cells.push(Cell { given: value });
         }
     }
@@ -440,8 +445,15 @@ pub fn load(input: &str) -> Result<Puzzle, String> {
     let foglight = read_foglight(&root, rows, cols);
     let triggers = read_triggers(&root, rows, cols);
     let sectors = read_sectors(meta, rows, cols);
-    let solution = read_solution(meta, rows, cols)
+    let mut solution = read_solution(meta, rows, cols)
         .or_else(|| read_solution(&root, rows, cols));
+    if literal_zero {
+        if let (Some(values), Some(raw)) = (&mut solution, meta["solution"].as_str()) {
+            for (slot, ch) in values.iter_mut().zip(raw.chars()) {
+                if ch == '0' { *slot = Some("0".to_owned()); }
+            }
+        }
+    }
     let script = root.get("triggereffect").or_else(|| root.get("te"));
     if script.is_some_and(|items| items.as_array()
         .map_or(true, |items| items.len() != triggers.len())) {
@@ -1629,9 +1641,24 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
     }
 
     #[test]
+    fn despair_zero_is_a_digit_and_reveals_the_hidden_grid() {
+        let puzzle = load(include_str!("../../../public/puzzles/digits-of-despair.scl")).unwrap();
+        assert_eq!(puzzle.cells[838].given.as_deref(), Some("0"));
+        let mut game = Session::new(puzzle);
+        assert!(!game.snapshot().visible[1706]);
+        game.apply(1658, "value", "0").unwrap();
+        assert!(game.snapshot().visible[1706]);
+        game.undo().unwrap();
+        assert!(!game.snapshot().visible[1706]);
+        let plain = load(r#"{"cells":[[{"value":0},{}]],"metadata":{"solution":"01"}}"#).unwrap();
+        assert!(plain.cells[0].given.is_none());
+        assert!(plain.solution.unwrap()[0].is_none());
+    }
+
+    #[test]
     fn four_bundled_original_scls_receive_only_fingerprint_pinned_constraints() {
         let originals = [
-            (include_str!("../../../public/puzzles/digits-of-despair.scl"),179usize),
+            (include_str!("../../../public/puzzles/digits-of-despair.scl"),199usize),
             (include_str!("../../../public/puzzles/lineage-of-logic.scl"),10usize),
             (include_str!("../../../public/puzzles/super-sudokoid-1.scl"),125usize),
             (include_str!("../../../public/puzzles/super-sudokoid-2.scl"),172usize),
