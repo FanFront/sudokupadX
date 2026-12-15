@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "sourcePuzzleId": "sxsm_TheM_02999e6eb45aea57047789160ddf6464",
+  "sourceFingerprint": "fnv1a-f44ba986b202c0c7",
+  "sourceDimensions": [
+    6,
+    6
+  ],
+  "constraints": [
+    {
+      "type": "mini_regions",
+      "groups": [
+        [
+          7,
+          8,
+          13,
+          14
+        ],
+        [
+          9,
+          10,
+          15,
+          16
+        ],
+        [
+          19,
+          20,
+          25,
+          26
+        ],
+        [
+          21,
+          22,
+          27,
+          28
+        ]
+      ],
+      "cells": [
+        7,
+        8,
+        13,
+        14,
+        9,
+        10,
+        15,
+        16,
+        19,
+        20,
+        25,
+        26,
+        21,
+        22,
+        27,
+        28
+      ]
+    },
+    {
+      "type": "arrow",
+      "cells": [
+        26,
+        27,
+        22
+      ]
+    },
+    {
+      "type": "renban",
+      "cells": [
+        22,
+        15,
+        8,
+        13
+      ]
+    }
+  ]
+}

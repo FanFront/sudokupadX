@@ -17,6 +17,7 @@ const cases=[
   ['mfhh567b60','9 × 9'],
   ['k7qc98e00u','9 × 9'],
   ['boss-6cn54q09sv','9 × 9'],
+  ['super-linked-u6cj0y3fzy','9 × 9'],
   ['generated-adventure-1','27 × 27'],
   ['generated-adventure-1-boss-1','9 × 9'],
   ['generated-9x9-001','9 × 9'],
@@ -148,6 +149,23 @@ try{
     await page.screenshot({path:`artifacts/web/${id}.png`});
     assert.equal(await page.locator('#gameScreen').isVisible(),true);
     assert.equal(await page.locator('#homeScreen').isHidden(),true);
+    if(id==='super-linked-u6cj0y3fzy'){
+      // No cell selection: let the solver choose the short whisper conflict.
+      const canvas=page.locator('#boardCanvas');
+      const before=await canvas.boundingBox();
+      await page.locator('#hintButton').click();
+      await page.locator('#hintAutoProof').click();
+      await page.locator('#walkText').waitFor({state:'visible'});
+      assert.match(await page.locator('#walkText').innerText(),/假设.*无需再猜/);
+      assert.deepEqual(await canvas.boundingBox(),before);
+      const first=await page.locator('#walkCount').innerText();
+      await page.locator('#walkNext').click();
+      assert.match(await page.locator('#hintTitle').innerText(),/矛盾/);
+      await page.locator('#walkPrev').click();
+      assert.equal(await page.locator('#walkCount').innerText(),first);
+      await page.locator('#walkEnd').click();
+      await page.locator('#hintClose').click();
+    }
     if(id==='generated-9x9-001'){
       // The live Canvas must route focused chain hints into native Rust/WASM.
       await page.locator('#hintButton').click();

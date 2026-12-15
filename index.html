@@ -172,6 +172,7 @@
         <section id="hintPanel" class="hint-panel" aria-label="数独解题提示" aria-live="polite" hidden>
           <div class="hint-heading">
             <strong id="hintTitle">逻辑提示</strong>
+            <button id="walkDetail" type="button" hidden>逐格</button>
             <button id="hintOptions" type="button" aria-expanded="false" aria-controls="hintSettings">设置</button>
             <button id="hintClose" type="button" aria-label="关闭提示并清除高亮">返回</button>
           </div>
@@ -236,7 +237,11 @@
           </div>
           </div>
           <div id="hintWalk" hidden>
-            <div id="walkText"></div>
+            <div id="walkText" role="status" aria-atomic="true"></div>
+            <div id="walkSeek" hidden>
+              <input id="walkRange" type="range" min="0" step="1" aria-label="推导进度">
+              <button type="button" id="walkJump">跳到矛盾</button>
+            </div>
             <div class="walk-controls">
               <select id="walkBranch" aria-label="查看其他假设"></select>
               <button id="walkPrev" aria-label="上一步">‹</button>

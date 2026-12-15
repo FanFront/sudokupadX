@@ -25,6 +25,7 @@ import {selectHint} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
 import {withPeerCleanup} from './hints/peer-cleanup.js';
 import {canSearchVariant} from './hints/variant-search.js';
+import {hintOffset,replayBoard,replayDetail,replayIntro,replayCaption,replayPosition,replayJump,replayConclusion,drawReplayMark} from './hints/replay-board.js';
 import {guideView} from './hints/guide.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
@@ -131,13 +132,12 @@ function clearHint(){
 }
 function focusHintTarget(index){
   if(index<0||!puzzle||!frame.clientWidth||!frame.clientHeight)return;
-  const x=(index%puzzle.cols+.5)*CELL*camera.scale+camera.x;
-  const y=(Math.floor(index/puzzle.cols)+.5)*CELL*camera.scale+camera.y;
-  const margin=Math.min(75,frame.clientWidth*.2,frame.clientHeight*.2);
-  if(x>=margin&&x<=frame.clientWidth-margin&&
-     y>=margin&&y<=frame.clientHeight-margin)return;
-  camera.x=frame.clientWidth/2-(index%puzzle.cols+.5)*CELL*camera.scale;
-  camera.y=frame.clientHeight/2-(Math.floor(index/puzzle.cols)+.5)*CELL*camera.scale;
+  const size=CELL*camera.scale;
+  const x=hintOffset(camera.x,frame.clientWidth,puzzle.cols,size,index%puzzle.cols);
+  const y=hintOffset(camera.y,frame.clientHeight,puzzle.rows,size,Math.floor(index/puzzle.cols));
+  if(x===camera.x&&y===camera.y)return;
+  camera.x=x;
+  camera.y=y;
   scheduleViewSave();
 }
 function showHintProof(proof,size){
@@ -158,7 +158,7 @@ function showHintProof(proof,size){
 }
 function setWalk(step){
   if(!step?.walks?.length)return;
-  walk={paths:step.walks,index:0,step};
+  walk={paths:step.walks,index:0,step,expanded:false};
   const select=$('walkBranch');
   select.replaceChildren(...walk.paths.map((path,i)=>new Option('假设 '+path.digit,String(i))));
   select.hidden=walk.paths.length<2;
@@ -166,10 +166,15 @@ function setWalk(step){
 }
 function showWalk(index=0){
   if(!walk)return;
-  const path=walk.paths[Number($('walkBranch').value)||0];
-  const last=path.steps.length;
-  walk.index=Math.min(last,Math.max(0,index));
+  const select=$('walkBranch');
+  const position=replayPosition(walk.paths,Number(select.value),index);
+  const branch=position.branch;
+  select.value=String(branch);
+  walk.index=position.index;
+  const path=walk.paths[branch],last=path.steps.length;
   const event=path.steps[walk.index];
+  $('walkDetail').hidden=!walk.step.walks[branch].steps.some(e=>e.batch);
+  $('walkDetail').textContent=walk.expanded?'合并':'逐格';
   const target=walk.step.cell;
   const location=i=>'R'+(Math.floor(i/puzzle.cols)+1)+'C'+(i%puzzle.cols+1);
   const tags={assume:'假设',deduction:'推导',conflict:'矛盾',split:'分情况',closed:'合并分支'};
@@ -177,18 +182,28 @@ function showWalk(index=0){
   $('hintWalk').hidden=false;
   $('hintTitle').textContent=location(target)+' · '+(event?tags[event.kind]:'排除')+
     (path.partial?' · 分支示例':'');
-  $('walkText').textContent=event?event.text:
-    (path.partial?'这里只展开一条分支。其余分支已由求解器验证。':'')+
-    '因此 '+location(target)+' 不能填 '+path.digit+'。'+
-    (walk.paths.length>1?'其他假设可在下方切换。':
-    '剩余候选为 '+walk.step.remaining.join('、')+'。');
+  $('walkText').textContent=walk.index===0?replayIntro(path,walk.step.compared,location(target)):
+    event?replayCaption(path,walk.index,location):replayConclusion(walk.step,branch,location(target));
   $('walkText').scrollTop=0;
-  $('walkPrev').disabled=walk.index===0;
-  $('walkNext').disabled=walk.index===last;
-  $('walkCount').textContent=(walk.index+1)+' / '+(last+1);
+  $('walkPrev').disabled=walk.index===0&&branch===0;
+  $('walkNext').disabled=walk.index===last&&branch===walk.paths.length-1;
+  $('walkCount').textContent=event?(walk.index+1)+' / '+last:'结论';
+  $('walkEnd').textContent=event?'看结论':'返回提示';
+  $('walkSeek').hidden=last<7;
+  if(last>=7){
+    const range=$('walkRange');
+    range.max=String(last);
+    range.value=String(walk.index);
+    range.setAttribute('aria-valuetext',event?'第 '+(walk.index+1)+' 步，共 '+last+' 步，'+tags[event.kind]:'结论');
+    const jump=replayJump(path,walk.index);
+    $('walkJump').textContent=jump.label;
+    $('walkJump').disabled=!event;
+    $('walkJump').dataset.index=String(jump.index);
+  }
   const [cell,...sources]=event?.cells||[target];
-  currentHint={target:cell,sources,concealed:true,affectedCells:[],removed:[],
-    conflict:event?.kind==='conflict',assumptionBased:['assume','split'].includes(event?.kind)};
+  currentHint={preview:replayBoard(path,walk.index),target:cell,sources:event?.batch?[]:sources,
+    concealed:true,affectedCells:event?.batch?sources:[],removed:[],
+    conflict:['conflict','closed'].includes(event?.kind),assumptionBased:['assume','split'].includes(event?.kind)};
   focusHintTarget(cell);
   requestDraw();
 }
@@ -486,6 +501,11 @@ function drawNoteRow(entry,kind,x,y,redMarks,fogged=false) {
 function drawCellInk(index,x,y,fogLayer=false) {
   const ink=cellInk(puzzle,progress,index);
   if(!ink || ink.fogged!==fogLayer)return;
+  const mark=currentHint?.preview?.get(index);
+  if(mark&&!ink.fogged&&!ink.given){
+    drawReplayMark(ctx,mark,x,y,CELL,puzzle.cols);
+    return;
+  }
   if(ink.value){
     ctx.font=(ink.given?'700 ':'600 ')+CELL*.61+'px sans-serif';
     ctx.textAlign='center';ctx.textBaseline='middle';
@@ -1917,7 +1937,16 @@ $('hintGuide').addEventListener('click',event=>{
 });
 $('hintAutoProof').addEventListener('click',()=>requestHint(false,false,false,false,true));
 $('walkOpen').addEventListener('click',()=>showWalk());
+$('walkDetail').addEventListener('click',()=>{
+  if(!walk)return;
+  walk.expanded=!walk.expanded;
+  const view=replayDetail(walk.step.walks,Number($('walkBranch').value),walk.index,walk.expanded);
+  walk.paths=view.paths;
+  showWalk(view.index);
+});
 $('walkBranch').addEventListener('change',()=>showWalk());
+$('walkRange').addEventListener('input',e=>showWalk(Number(e.target.value)));
+$('walkJump').addEventListener('click',e=>showWalk(Number(e.currentTarget.dataset.index)));
 $('walkNext').addEventListener('click',()=>showWalk(walk.index+1));
 $('walkPrev').addEventListener('click',()=>showWalk(walk.index-1));
 $('walkEnd').addEventListener('click',()=>{

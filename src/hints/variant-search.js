@@ -1,4 +1,5 @@
-import {creatorLine,derive,explain,cheaper} from './walkthrough.js';
+import {blinkFilter,blinkReason} from './blink.js';
+import {creatorLine,derive,explain,cheaper,groupPeers} from './walkthrough.js';
 import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
 import {pairRules} from './constraint-propagation.js';
 import {adventureHintCoverage} from './coverage.js';
@@ -71,6 +72,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
   const model=compileVariant(puzzle,houses,rules,start);
   if(!model||model.status)return model;
   const {initial,groups,pairs,sums,lines}=model;
+  const compact=walk=>walk&&({...walk,steps:groupPeers(walk.steps,puzzle.cols)});
   // Compile each binary predicate. A table maps a domain on one
   // side to the union of all compatible digits on the other side.
   const arcs=[],tables=new Map();
@@ -189,7 +191,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
       if(notes?.length&&!notes.includes(d)&&digits[initial[cell]].length>2)continue;
       trials.push({cell,d});
     }
-    let best=null,limited=false;
+    let best=null,limited=false,compared=0;
     const end=started+1750;
     // Iterative deepening prevents a difficult early cell using the whole budget.
     for(const limit of [1,5,32,256]){
@@ -202,9 +204,10 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
         if(other===LIMIT)continue;
         t.done=true;
         if(other)continue;
-        const walk=limit===1?{steps:derive(model,t.cell,t.d),digit:t.d,partial:false}:
-          explain(model,t.cell,t.d,end);
+        const walk=compact(limit===1?{steps:derive(model,t.cell,t.d),digit:t.d,partial:false}:
+          explain(model,t.cell,t.d,end));
         if(!walk?.steps.length)continue;
+        compared++;
         if(!best||Number(walk.partial)<Number(best.walk.partial)||
             walk.partial===best.walk.partial&&cheaper(walk.steps,best.walk.steps))
           best={...t,walk};
@@ -218,7 +221,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
       const sources=[...new Set(walk.steps.flatMap(e=>e.cells))].filter(i=>i!==cell);
       return {status:'step',level:5,step:{cell,method:'variant_contradiction',level:5,
         adventure:true,placement:remaining.length===1,removed:[d],remaining,before,
-        proofDomains:{[cell]:before},sources,walks:[walk],
+        proofDomains:{[cell]:before},sources,walks:[walk],compared,
         reason:'假设填 '+d+'。'+(walk.partial?'需要分支反证。':walk.steps.at(-1).text)}};
     }
     if(limited)return {status:'search_limit',level:5,step:null};
@@ -243,7 +246,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
       continue;
     }
     if(other)continue;
-    const walks=removed.map(x=>explain(model,cell,x,started+1750)).filter(Boolean);
+    const walks=removed.map(x=>compact(explain(model,cell,x,started+1750))).filter(Boolean);
     const path=walks.flatMap(w=>w.steps);
     const partial=walks.length!==removed.length||walks.some(w=>w.partial);
     const linear=!path.some(e=>e.kind==='split');
@@ -274,6 +277,8 @@ export function compileVariant(puzzle,houses,rules,start){
     const c=r.cells;
     if(['renban','between','region_sum','entropic','modular'].includes(r.type))
       lines.push({type:r.type,cells:c,allowed:creatorLine(r,puzzle.cols)});
+    if(r.type==='blink'&&rules.some(x=>x.type==='classic_sudoku'))
+      lines.push({type:r.type,cells:c,allowed:blinkFilter(r),reason:blinkReason(r)});
     if(r.type==='shared_ten')lines.push({type:r.type,cells:c,allowed:b=>tenSupport(c,r.divisors,b)});
     if(r.type==='snake'){
       for(const i of r.books){

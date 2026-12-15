@@ -1,0 +1,338 @@
+{
+  "schemaVersion": 1,
+  "sourcePuzzleId": "sxsm_SkepticalMario_80beadf0a95086d8674b4734dd049660",
+  "sourceFingerprint": "fnv1a-86e2b9c3db8efd6a",
+  "sourceDimensions": [
+    9,
+    9
+  ],
+  "constraints": [
+    {
+      "type": "classic_sudoku",
+      "cells": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80
+      ]
+    },
+    {
+      "type": "clone",
+      "cells": [
+        2,
+        3,
+        11,
+        12,
+        23,
+        24,
+        32,
+        33,
+        52,
+        53,
+        61,
+        62,
+        63,
+        64,
+        72,
+        73
+      ],
+      "groups": [
+        [
+          2,
+          3,
+          11,
+          12
+        ],
+        [
+          23,
+          24,
+          32,
+          33
+        ],
+        [
+          52,
+          53,
+          61,
+          62
+        ],
+        [
+          63,
+          64,
+          72,
+          73
+        ]
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        7,
+        8
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        1,
+        2
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        8,
+        17
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        13,
+        12
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        23,
+        14
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        22,
+        23
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        52,
+        43
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        51,
+        52
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        62,
+        71
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        70,
+        69
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        65,
+        74
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        74,
+        73
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        63,
+        54
+      ]
+    },
+    {
+      "type": "inequality",
+      "cells": [
+        48,
+        57
+      ]
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        28,
+        29
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        9,
+        18
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        12,
+        21
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        21,
+        30
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        30,
+        31
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        31,
+        32
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        33,
+        34
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        34,
+        35
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        35,
+        44
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        44,
+        53
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        67,
+        68
+      ],
+      "dot": "white"
+    },
+    {
+      "type": "kropki",
+      "cells": [
+        46,
+        47
+      ],
+      "dot": "white"
+    }
+  ]
+}
