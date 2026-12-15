@@ -4,7 +4,7 @@
 import {missilePath} from './adventure-lines.js';
 import {blinkCells} from './blink.js';
 const TYPES=new Set([
-  'map_grid','map_book','map_coins','map_eye',
+  'hall_dot','hall_arrow','map_grid','map_book','map_coins','map_eye',
   'hot_arrow','hot_sandwich','recipe_sum','missile',
   'blink','latin_square','mini_regions','star_count',
   'killer','kropki','xv','whisper','thermo','renban','between',
@@ -72,6 +72,7 @@ export function typedConstraints(puzzle,progress){
       if(!extra||!extra.some(i=>progress.visible[i]===true))continue;
     }
     const rule={type,cells};
+    if((type==='hall_dot'||type==='hall_arrow')&&cells.length!==2)continue;
     if(type==='map_grid'){
       const n=Math.sqrt(cells.length);
       if(![4,6,9].includes(n)||cells[0]%cols+n>cols||
@@ -89,7 +90,8 @@ export function typedConstraints(puzzle,progress){
     if(type==='map_eye'){
       const stride=cells[1]-cells[0];
       if(![5,7,10].includes(cells.length)||![1,cols].includes(Math.abs(stride))||
-        cells.some((i,k)=>i!==cells[0]+stride*k||!progress.visible[i]||
+        !progress.visible[cells[0]]||
+        cells.some((i,k)=>i!==cells[0]+stride*k||
           Math.abs(stride)===1&&Math.floor(i/cols)!==Math.floor(cells[0]/cols)))continue;
     }
     if(type==='map_book'){

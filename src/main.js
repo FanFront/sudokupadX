@@ -1999,6 +1999,9 @@ $('checkButton').addEventListener('click',async()=>{
       message='还没有可以核对的已填大数字。请先填写数字再检查。';
     else if(result.mistakes>0)
       message='检查结果：当前已填写的大数字存在错误。请重新检查盘面。';
+    else if(progress.solved&&currentEntry?.id==='digits-of-despair')
+      message='大地图已通关。已核对 '+result.checked+' 格，全部正确。'+
+        (result.unverifiable?'另有 '+result.unverifiable+' 格原题未提供答案，未计入核对。':'');
     else if(result.unverifiable>0)
       message='检查结果：能够核对的已填数字均正确，但部分数字没有对应答案，尚不能完全确认。';
     else

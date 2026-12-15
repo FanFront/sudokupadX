@@ -9,7 +9,7 @@ import {typedConstraints} from '../src/hints/constraint-data.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const names=[
-  ['digits-of-despair',179],
+  ['digits-of-despair',199],
   ['lineage-of-logic',10],
   ['super-sudokoid-1',125],
   ['super-sudokoid-2',172]

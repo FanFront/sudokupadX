@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import LZString from 'lz-string';
 import {typedConstraints} from '../src/hints/constraint-data.js';
 import {gridsAndHouses,nextAdventureHint} from '../src/hints/adventure.js';
+import {mapWhispers} from '../src/hints/map-whispers.js';
+import {mapDotHint} from '../src/hints/map-dots.js';
 import {mapReward} from '../src/hints/map-rewards.js';
 import {verifiedUpdates,currentDomains,proofRecord} from '../src/hints/verified.js';
 import {mapLocation,guideView} from '../src/hints/guide.js';
@@ -39,16 +41,17 @@ test('map partitions are exact, local, and absent behind intact fog',()=>{
   assert.match(guideView({location,target:1201,sources:[]},'hidden_single',50,1).description,/城堡正门第 4 行/);
 });
 
-test('map replay crosses the courtyard gate into the quarters without playing the boss',()=>{
+test('overworld reaches the factory reward using only unlocked clues and visible digits',()=>{
   const g=fresh();
   for(const p of raw.foglight)g.visible[index(p)]=true;
-  const exits=[],history=[];
-  for(let k=0;k<130&&!g.visible[1518];k++){
+  const exits=[],history=[],rewards=[],methods=new Set();
+  for(let k=0;k<360&&!g.cells[1126].value;k++){
     g.proven=currentDomains(history,g.visible);
     const hint=nextAdventureHint(puzzle,g);
     assert.equal(hint.status,'step');
     const {cell,sources,fogEntry,method}=hint.step;
-    if(method==='map_reward')assert.equal(cell,1309);
+    methods.add(method);
+    if(method==='map_reward')rewards.push(cell);
     assert.ok(sources.every(i=>g.visible[i]));
     const masked={...puzzle,cells:puzzle.cells.map((c,i)=>g.visible[i]?c:{given:'8'})};
     if(k<10||fogEntry)assert.deepEqual(nextAdventureHint(masked,g),hint);
@@ -79,6 +82,9 @@ test('map replay crosses the courtyard gate into the quarters without playing th
   assert.equal(g.cells[1309].value,'3');
   assert.ok(exits.some(([i])=>i===1463)&&exits.some(([i])=>i===1613));
   assert.ok(g.visible[1518]);
+  assert.ok(methods.has('map_whispers')&&methods.has('factory_chain'));
+  assert.deepEqual(rewards,[1309,1126]);
+  assert.ok(g.visible[index([4,6])],'factory reward must unlock black dots');
 });
 
 test('only nine revealed rewards on the bundled first map can produce a reward placement',()=>{
@@ -142,4 +148,70 @@ test('books index a local row and coin quotas ignore covered digits',()=>{
   assert.equal(hint.method,'map_coins');
   assert.equal(hint.cell,b);
   assert.deepEqual(hint.removed,[1]);
+});
+
+test('paired whispers discard incomplete searches and never use a fully hidden edge',()=>{
+  const g=fresh(),state={values:[],candidates:[]};
+  const edges=[[1616,1665],[1615,1666]].map(cells=>({type:'whisper',cells}));
+  const houses=[[1615,1616],[1665,1666],[1615,1665],[1616,1666]].map(cells=>({cells}));
+  for(const [i,ds] of [[1615,[1,3,6]],[1616,[1,7]],[1665,[1,6]],[1666,[1,2,3,5,7,8]]]){
+    state.candidates[i]=ds;
+    g.visible[i]=i!==1666;
+  }
+  const hint=budget=>mapWhispers(edges,houses,g,state,50,budget);
+  assert.equal(hint(1),null);
+  assert.equal(hint().cell,1615);
+  assert.deepEqual(hint().remaining,[3]);
+  assert.ok(!hint().sources.includes(1666));
+  g.visible[1615]=false;
+  assert.equal(hint(),null);
+});
+
+test('black dot excludes a pair only when its shared witness is visible',()=>{
+  const g=fresh(),state={values:[],candidates:[]};
+  const dot=rules.find(r=>r.type==='kropki'&&r.cells[0]===1104);
+  const group={cells:[1101,1104,1105]};
+  for(const [i,ds] of [[1101,[2,4]],[1104,[4,6]],[1105,[2,3]]]){
+    state.candidates[i]=ds;
+    g.visible[i]=true;
+  }
+  const hint=()=>mapDotHint([dot],[group],g,state,50);
+  assert.deepEqual(hint().remaining,[6]);
+  assert.match(hint().reason,/R23C2/);
+  g.visible[1101]=false;
+  assert.equal(hint(),null);
+});
+
+test('only an unlocked dot with a visible endpoint can open the battlements',()=>{
+  const g=fresh(),state={values:[],candidates:[],peers:[]};
+  g.visible[1005]=true;
+  state.candidates[1005]=[2,5,7,8,9];
+  state.candidates[955]=[4,5,6,7,8,9];
+  state.peers[955]=[{source:1055,digit:1}];
+  g.visible[1055]=true;
+  const hint=()=>mapDotHint(typedConstraints(puzzle,g),[],g,state,50);
+  assert.equal(hint(),null);
+  g.visible[index([4,6])]=true;
+  assert.equal(hint().cell,955);
+  assert.equal(hint().fogEntry,true);
+  assert.deepEqual(hint().remaining,[4]);
+  g.visible[1005]=false;
+  assert.equal(hint(),null);
+});
+
+test('a visible eye bounds its first square without revealing or reading the rest of the row',()=>{
+  const g=fresh();
+  const eye=rules.find(r=>r.type==='map_eye'&&r.cells[0]===953);
+  const [clue,first,...covered]=eye.cells;
+  g.visible[clue]=g.visible[first]=g.visible[index([5,1])]=true;
+  g.proven[first]=[3,5,8,9];
+  const hint=nextAdventureHint(puzzle,g);
+  assert.equal(hint.step.method,'map_eye');
+  assert.equal(hint.step.cell,first);
+  assert.deepEqual(hint.step.remaining,[3]);
+  assert.deepEqual(hint.step.sources,[clue]);
+  for(const i of covered)g.cells[i].value='9';
+  assert.deepEqual(nextAdventureHint(puzzle,g),hint);
+  g.visible[clue]=false;
+  assert.ok(!typedConstraints(puzzle,g).some(r=>r.type==='map_eye'));
 });
