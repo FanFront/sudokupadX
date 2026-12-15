@@ -189,7 +189,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
       if(notes?.length&&!notes.includes(d)&&digits[initial[cell]].length>2)continue;
       trials.push({cell,d});
     }
-    let best=null,limited=false;
+    let best=null,limited=false,compared=0;
     const end=started+1750;
     // Iterative deepening prevents a difficult early cell using the whole budget.
     for(const limit of [1,5,32,256]){
@@ -205,6 +205,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
         const walk=limit===1?{steps:derive(model,t.cell,t.d),digit:t.d,partial:false}:
           explain(model,t.cell,t.d,end);
         if(!walk?.steps.length)continue;
+        compared++;
         if(!best||Number(walk.partial)<Number(best.walk.partial)||
             walk.partial===best.walk.partial&&cheaper(walk.steps,best.walk.steps))
           best={...t,walk};
@@ -218,7 +219,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
       const sources=[...new Set(walk.steps.flatMap(e=>e.cells))].filter(i=>i!==cell);
       return {status:'step',level:5,step:{cell,method:'variant_contradiction',level:5,
         adventure:true,placement:remaining.length===1,removed:[d],remaining,before,
-        proofDomains:{[cell]:before},sources,walks:[walk],
+        proofDomains:{[cell]:before},sources,walks:[walk],compared,
         reason:'假设填 '+d+'。'+(walk.partial?'需要分支反证。':walk.steps.at(-1).text)}};
     }
     if(limited)return {status:'search_limit',level:5,step:null};

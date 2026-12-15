@@ -1,3 +1,4 @@
+import {replayBoard,replayIntro} from '../src/hints/replay-board.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classicProof} from '../src/hints/classic-proof.js';
@@ -65,4 +66,35 @@ test('Worm Food automatically chooses the same short rule conflict regardless of
   assert.match(first.step.walks[0].steps.at(-1).text,/至少相差 5/);
   assert.ok(!first.step.removed.includes(Number(src.metadata.solution[first.step.cell])));
   assert.ok(verifiedUpdates(p,g,first).length);
+});
+
+test('board replay follows forced digits, rewinds and clears at the conclusion',()=>{
+  const [p,g]=classic('1....7.9..3..2...8..96..5....53..9...1..8...26....4...3......1..4......7..7...3..');
+  const {step}=classicProof(p,g);
+  const path=step.walks[0],copy=structuredClone(path);
+  assert.ok(step.compared>1);
+  assert.match(replayIntro(path,step.compared,'R8C4'),/已比较.*无需再猜，3 步/);
+  assert.deepEqual(replayBoard(path,2).get(66),{digit:1,trial:true});
+  assert.deepEqual(replayBoard(path,2).get(65),{digit:1,trial:false});
+  assert.equal(replayBoard(path,0).has(65),false);
+  assert.equal(replayBoard(path,3).size,0);
+  assert.deepEqual(path,copy);
+});
+
+test('expanded leaves never inherit the previous failed branch or crossed notes',()=>{
+  const path={digit:3,steps:[
+    {kind:'assume',cells:[0]},
+    {kind:'split',cells:[1],digit:1},
+    {kind:'deduction',cells:[2],before:7,after:6},
+    {kind:'deduction',cells:[2],before:6,after:4},
+    {kind:'conflict',cells:[2,0]},
+    {kind:'split',cells:[1],digit:2},
+    {kind:'conflict',cells:[1]},
+    {kind:'closed',cells:[1]}
+  ]};
+  assert.deepEqual(replayBoard(path,2).get(2),{mask:6,removed:1});
+  assert.equal(replayBoard(path,4).get(2).digit,3);
+  assert.equal(replayBoard(path,5).get(1).digit,2);
+  assert.equal(replayBoard(path,5).has(2),false);
+  assert.deepEqual([...replayBoard(path,7).keys()],[0]);
 });

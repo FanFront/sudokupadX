@@ -25,6 +25,7 @@ import {selectHint} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
 import {withPeerCleanup} from './hints/peer-cleanup.js';
 import {canSearchVariant} from './hints/variant-search.js';
+import {replayBoard,replayIntro,drawReplayMark} from './hints/replay-board.js';
 import {guideView} from './hints/guide.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
@@ -177,7 +178,7 @@ function showWalk(index=0){
   $('hintWalk').hidden=false;
   $('hintTitle').textContent=location(target)+' · '+(event?tags[event.kind]:'排除')+
     (path.partial?' · 分支示例':'');
-  $('walkText').textContent=event?event.text:
+  $('walkText').textContent=walk.index===0?replayIntro(path,walk.step.compared,location(target)):event?event.text:
     (path.partial?'这里只展开一条分支。其余分支已由求解器验证。':'')+
     '因此 '+location(target)+' 不能填 '+path.digit+'。'+
     (walk.paths.length>1?'其他假设可在下方切换。':
@@ -185,9 +186,10 @@ function showWalk(index=0){
   $('walkText').scrollTop=0;
   $('walkPrev').disabled=walk.index===0;
   $('walkNext').disabled=walk.index===last;
-  $('walkCount').textContent=(walk.index+1)+' / '+(last+1);
+  $('walkCount').textContent=event?(walk.index+1)+' / '+last:'结论';
+  $('walkEnd').textContent=event?'看结论':'返回提示';
   const [cell,...sources]=event?.cells||[target];
-  currentHint={target:cell,sources,concealed:true,affectedCells:[],removed:[],
+  currentHint={preview:replayBoard(path,walk.index),target:cell,sources,concealed:true,affectedCells:[],removed:[],
     conflict:event?.kind==='conflict',assumptionBased:['assume','split'].includes(event?.kind)};
   focusHintTarget(cell);
   requestDraw();
@@ -486,6 +488,11 @@ function drawNoteRow(entry,kind,x,y,redMarks,fogged=false) {
 function drawCellInk(index,x,y,fogLayer=false) {
   const ink=cellInk(puzzle,progress,index);
   if(!ink || ink.fogged!==fogLayer)return;
+  const mark=currentHint?.preview?.get(index);
+  if(mark&&!ink.fogged&&!ink.given){
+    drawReplayMark(ctx,mark,x,y,CELL,puzzle.cols);
+    return;
+  }
   if(ink.value){
     ctx.font=(ink.given?'700 ':'600 ')+CELL*.61+'px sans-serif';
     ctx.textAlign='center';ctx.textBaseline='middle';
