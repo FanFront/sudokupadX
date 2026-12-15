@@ -38,12 +38,15 @@ export function verifiedUpdates(puzzle,progress,result,canPlace=()=>true){
   const updates=[];
   for(const index of new Set([step.cell,...(step.affectedCells||[])])){
     const cell=progress.cells[index];
-    if(!cell||!puzzle.cells[index]||progress.visible?.[index]===false||
+    const exit=step.fogEntry===true&&direct&&index===step.cell&&
+      puzzle.hintConstraints?.some(r=>r.type==='map_grid'&&r.fogEntries?.includes(index));
+    if(!cell||!puzzle.cells[index]||(!exit&&progress.visible?.[index]===false)||
        cell.value!=null||puzzle.cells[index].given!=null)continue;
     if(index===step.cell&&direct&&canPlace(index)){
       updates.push({index,value:String(step.remaining[0]),center:[],corner:[]});
       continue;
     }
+    if(exit)continue;
     const center=(cell.center||[]).filter(d=>!removed.has(String(d)));
     const corner=(cell.corner||[]).filter(d=>!removed.has(String(d)));
     const count=(cell.center?.length||0)+(cell.corner?.length||0);

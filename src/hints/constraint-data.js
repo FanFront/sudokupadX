@@ -4,6 +4,7 @@
 import {missilePath} from './adventure-lines.js';
 import {blinkCells} from './blink.js';
 const TYPES=new Set([
+  'map_grid','map_book','map_coins','map_eye',
   'hot_arrow','hot_sandwich','recipe_sum','missile',
   'blink','latin_square','mini_regions','star_count',
   'killer','kropki','xv','whisper','thermo','renban','between',
@@ -55,7 +56,7 @@ export function typedConstraints(puzzle,progress){
     const items=type==='arrow'&&Array.isArray(raw.circle)&&Array.isArray(raw.shaft)
       ?[...raw.circle,...raw.shaft]:raw.cells;
     const cells=positions(items,rows,cols,
-      ['star_count','mini_regions','anti_king','anti_knight','anti_xv','lava',
+      ['map_grid','map_coins','star_count','mini_regions','anti_king','anti_knight','anti_xv','lava',
         'classic_sudoku','latin_square','anti_knight_anchors','anti_kropki_black',
         'anti_whisper_anchors','indexing_rows','odd','even'].includes(type)?121:20);
     // An unlocked constraint may span fog. Its already visible local parts
@@ -66,7 +67,38 @@ export function typedConstraints(puzzle,progress){
     const unlock=raw.unlockCells===undefined?null:positions(raw.unlockCells,rows,cols);
     if(raw.unlockCells!==undefined&&!unlock)continue;
     if(unlock&&!unlock.some(i=>progress.visible[i]===true))continue;
+    if(raw.alsoUnlock!==undefined){
+      const extra=positions(raw.alsoUnlock,rows,cols);
+      if(!extra||!extra.some(i=>progress.visible[i]===true))continue;
+    }
     const rule={type,cells};
+    if(type==='map_grid'){
+      const n=Math.sqrt(cells.length);
+      if(![4,6,9].includes(n)||cells[0]%cols+n>cols||
+        cells.some((i,k)=>i!==cells[0]+Math.floor(k/n)*cols+k%n)||
+        !Array.isArray(raw.groups)||raw.groups.length!==n||
+        typeof raw.name!=='string'||!raw.name.trim())continue;
+      const groups=raw.groups.map(g=>positions(g,rows,cols,n));
+      if(groups.some(g=>g?.length!==n||g.some(i=>!cells.includes(i)))||
+        new Set(groups.flat()).size!==cells.length)continue;
+      const fogEntries=raw.fogEntries===undefined?[]:positions(raw.fogEntries,rows,cols);
+      if(!fogEntries||fogEntries.some(i=>!cells.includes(i)))continue;
+      Object.assign(rule,{groups,name:raw.name,fogEntries});
+    }
+    if(type==='reverse_whisper'&&raw.closed===true)rule.closed=true;
+    if(type==='map_eye'){
+      const stride=cells[1]-cells[0];
+      if(![5,7,10].includes(cells.length)||![1,cols].includes(Math.abs(stride))||
+        cells.some((i,k)=>i!==cells[0]+stride*k||!progress.visible[i]||
+          Math.abs(stride)===1&&Math.floor(i/cols)!==Math.floor(cells[0]/cols)))continue;
+    }
+    if(type==='map_book'){
+      if(cells.length!==9||cells[0]%cols+9>cols||cells.some((i,j)=>i!==cells[0]+j)||
+        !validDigit(raw.column)||typeof raw.inverted!=='boolean'||
+        !progress.visible[cells[raw.column-1]])continue;
+      Object.assign(rule,{column:raw.column,inverted:raw.inverted});
+    }
+    if(type==='map_coins'&&cells.length!==45)continue;
     if(['hot_arrow','hot_sandwich','recipe_sum','missile'].includes(type)){
       if(rows!==9||cols!==9||!cells.every(i=>progress.visible[i]===true))continue;
       if(type==='hot_arrow'){

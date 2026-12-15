@@ -21,11 +21,11 @@ const max=m=>32-Math.clz32(m);
 // A skyline prefix needs only the set of used digits and the number
 // of visible records. Reuse successful suffixes across prefix permutations.
 function skyline(cells,count,board){
-  const support=new Uint16Array(9),memo=new Int8Array(5120);
+  const n=cells.length,support=new Uint16Array(n),memo=new Int8Array(5120);
   function walk(used,seen){
     const k=digits[used].length,tallest=max(used);
-    if(seen>count||seen+9-tallest<count)return false;
-    if(k===9)return seen===count;
+    if(seen>count||seen+n-tallest<count)return false;
+    if(k===n)return seen===count;
     const key=used*10+seen;
     if(memo[key])return memo[key]===1;
     let ok=false;

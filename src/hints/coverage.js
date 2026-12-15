@@ -23,7 +23,7 @@ const CERTIFIED=[
   'super-linked-jo12qmyc5v','super-linked-80kqa7jo0h'
 ];
 const GAPS={
-  'digits-of-despair':['全地图交互与剧情相关的动态解谜状态'],
+  'digits-of-despair':['跨维通道数填方、王座厅特殊区域','部分颠倒线索、巡游线与红线','地图外含 0 的算术及剧情机关'],
   'lineage-of-logic':['全地图交互与剧情相关的动态解谜状态'],
   'prologue-empty-house':['序章多阶段教学地图与动态迷雾相关的完整提示推理约束'],
   'super-sudokoid-1':['全地图关联线索、动态状态和特殊区域的完整一致性'],

@@ -1631,7 +1631,7 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
     #[test]
     fn four_bundled_original_scls_receive_only_fingerprint_pinned_constraints() {
         let originals = [
-            (include_str!("../../../public/puzzles/digits-of-despair.scl"),57usize),
+            (include_str!("../../../public/puzzles/digits-of-despair.scl"),179usize),
             (include_str!("../../../public/puzzles/lineage-of-logic.scl"),10usize),
             (include_str!("../../../public/puzzles/super-sudokoid-1.scl"),125usize),
             (include_str!("../../../public/puzzles/super-sudokoid-2.scl"),172usize),
@@ -1643,7 +1643,11 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
             assert!(puzzle.hint_constraints.iter().all(|rule|
                 rule.get("type").and_then(Value::as_str).is_some() &&
                 rule.get("cells").and_then(Value::as_array).is_some() &&
-                rule.get("unlockCells").and_then(Value::as_array).is_some()));
+                (if rule["type"] == "map_grid" {
+                    rule["groups"].as_array().is_some_and(|g| matches!(g.len(), 4 | 6 | 9))
+                } else {
+                    rule.get("unlockCells").and_then(Value::as_array).is_some()
+                })));
         }
     }
 
