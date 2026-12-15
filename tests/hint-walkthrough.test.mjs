@@ -1,4 +1,4 @@
-import {replayBoard,replayIntro,replayCaption,replayPosition,replayConclusion} from '../src/hints/replay-board.js';
+import {hintOffset,replayBoard,replayIntro,replayCaption,replayPosition,replayJump,replayConclusion} from '../src/hints/replay-board.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classicProof} from '../src/hints/classic-proof.js';
@@ -99,20 +99,39 @@ test('expanded leaves never inherit the previous failed branch or crossed notes'
   assert.deepEqual([...replayBoard(path,7).keys()],[0]);
 });
 
-test('nested proofs share prerequisites and unwind only the rejected assumption',()=>{
+test('reordering removes a redundant fork without omitting any remaining case',()=>{
   // A shared restriction makes cells 3,4,5 a two-colour odd cycle.
   const model={n:4,initial:[3,3,3,3,3,7],groups:[],houses:[],sums:[],lines:[],
     pairs:[{a:0,b:1,test:(a,b)=>a===b},{a:1,b:5,test:(a,b)=>a!==1||b!==3},
       ...[[3,4],[4,5],[3,5]].map(([a,b])=>({a,b,test:(x,y)=>x!==y}))]};
+  const first=derive(model,0,1,{branch:true});
+  assert.deepEqual(first.filter(e=>e.kind==='split').map(e=>e.cells[0]),[2,3]);
+  const path=explain(model,0,1);
+  assert.equal(path.partial,false);
+  assert.deepEqual(cost(path.steps),[2,12,5]);
+  assert.ok(path.steps.every(e=>!e.cells.includes(2)));
+  assert.deepEqual(path.steps.filter(e=>e.kind==='split').map(e=>e.digit),[1,2]);
+  assert.equal(path.steps.at(-1).kind,'closed');
+  const sample=explain(model,0,1,0);
+  assert.equal(sample.partial,true);
+  assert.deepEqual(sample.steps.filter(e=>e.kind==='split').map(e=>[e.cells[0],e.depth]),[[3,0]]);
+  assert.equal(sample.steps.at(-1).kind,'conflict');
+});
+
+test('nested proofs share prerequisites and unwind only the rejected assumption',()=>{
+  // Four mutually unequal cells have only three digits after assuming R1C1=1.
+  const model={n:4,initial:[3,3,7,7,7,15],groups:[],houses:[],sums:[],lines:[],
+    pairs:[{a:0,b:1,test:(a,b)=>a===b},{a:1,b:5,test:(a,b)=>a!==1||b!==4},
+      ...[[2,3],[2,4],[2,5],[3,4],[4,5],[3,5]].map(([a,b])=>({a,b,test:(x,y)=>x!==y}))]};
   const path=explain(model,0,1);
   assert.equal(path.partial,false);
   const steps=path.steps;
   assert.equal(steps.filter(e=>e.kind==='deduction'&&e.cells[0]===1).length,1);
   assert.deepEqual(steps.filter(e=>e.kind==='split').map(e=>[e.depth,e.digit]),
-    [[0,1],[1,1],[1,2],[0,2],[1,1],[1,2]]);
-  const inner=steps.findIndex(e=>e.depth===1&&e.digit===2);
+    [[0,1],[1,2],[1,3],[0,2],[1,1],[1,3],[0,3],[1,1],[1,2]]);
+  const inner=steps.findIndex(e=>e.depth===1&&e.digit===3);
   const loc=i=>'cell'+i;
-  assert.match(replayCaption(path,inner-1,loc),/回到 cell3，试 2/);
+  assert.match(replayCaption(path,inner-1,loc),/回到 cell3，试 3/);
   assert.match(replayCaption(path,inner,loc),/第 2 层 · 情况 2\/2/);
   assert.deepEqual([...replayBoard(path,inner).keys()],[0,1,2,3]);
   const closed=steps.findIndex(e=>e.kind==='closed');
@@ -138,4 +157,23 @@ test('one-tap navigation between alternatives preserves a separate conclusion fo
   assert.deepEqual(replayPosition(walks,1,4),{branch:1,index:3});
   assert.match(replayConclusion(step,0,'R1C1'),/不能填 2。下一步检查 4/);
   assert.match(replayConclusion(step,1,'R1C1'),/只展示一条分支.*排除 2、4 后，R1C1 只能填 3/);
+});
+
+test('jump to the next contradiction or merge, then to the conclusion without crossing paths',()=>{
+  const path={steps:['assume','split','deduction','conflict','split','conflict','closed']
+    .map(kind=>({kind}))};
+  assert.deepEqual(replayJump(path,0),{index:3,label:'跳到矛盾'});
+  assert.equal(replayJump(path,3).index,5);
+  assert.deepEqual(replayJump(path,5),{index:6,label:'看合并'});
+  assert.deepEqual(replayJump(path,6),{index:7,label:'看排除'});
+  assert.equal(replayJump(path,7).index,7);
+});
+
+test('corner hints keep all nine cells visible and zoomed views stop at the edge',()=>{
+  for(let i=0;i<9;i++)assert.equal(hintOffset(24,309,9,29,i),24);
+  assert.equal(hintOffset(140,309,9,29,0),48);
+  assert.equal(hintOffset(-80,309,9,29,8),0);
+  assert.equal(hintOffset(-60,300,9,60,0),0);
+  assert.equal(hintOffset(-60,300,9,60,8),-240);
+  assert.equal(hintOffset(-60,300,9,60,3),-60);
 });

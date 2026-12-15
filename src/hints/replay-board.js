@@ -34,6 +34,17 @@ export function replayPosition(paths,branch,index){
   return {branch,index:Math.max(0,Math.min(index,last))};
 }
 
+// A conflict closes a single case. Stop at the following merge before
+// advancing to any contradiction belonging to a different parent.
+export function replayJump(path,index){
+  for(let i=index+1;i<path.steps.length;i++){
+    const kind=path.steps[i].kind;
+    if(kind==='conflict'||kind==='closed')
+      return {index:i,label:kind==='closed'?'看合并':'跳到矛盾'};
+  }
+  return {index:path.steps.length,label:'看排除'};
+}
+
 export function replayConclusion(step,branch,location){
   const path=step.walks[branch],next=step.walks[branch+1];
   const note=path.partial?'这里只展示一条分支，其余分支已由解题器验证。':'';
@@ -106,4 +117,16 @@ export function drawReplayMark(ctx,mark,x,y,size,n){
     }
   }
   ctx.restore();
+}
+
+// Keep a fitted board in view. For zoomed boards, pan only the axis that
+// needs it and stop at the board boundary instead of centring an edge cell.
+export function hintOffset(offset,viewport,count,cellSize,position){
+  const span=count*cellSize;
+  if(span<=viewport)return Math.max(0,Math.min(viewport-span,offset));
+  const margin=Math.min(75,viewport*.2);
+  const center=(position+.5)*cellSize;
+  const visible=center+offset;
+  if(visible>=margin&&visible<=viewport-margin)return offset;
+  return Math.min(0,Math.max(viewport-span,viewport/2-center));
 }

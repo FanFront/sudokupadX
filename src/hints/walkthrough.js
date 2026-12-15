@@ -25,7 +25,7 @@ function relation(type,test){
   }
 }
 
-export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,order}={}){
+export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,order,defer,unused,example}={}){
   const {initial,groups,pairs,sums,lines,houses,n}=model;
   const board=initial.slice(),name=i=>cellName(i,n);
   const events=[],last=Array(n*n).fill(-1);
@@ -36,6 +36,23 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
   };
   function finish(){
     const needed=new Set([0,events.length-1]);
+    // A single failed leaf may not need all decisions taken on the way.
+    // This is a scheduling hint only: its siblings still need verification.
+    if(unused){
+      const causes=new Set([0,events.length-1]);
+      for(let k=events.length-1;k>=0;k--){
+        if(causes.has(k))for(const dep of events[k].deps)causes.add(dep);
+        else if(events[k].kind==='split')unused.add(events[k].cells[0]);
+      }
+      if(unused.size&&example){
+        let depth=0;
+        for(let k=0;k<events.length;k++)if(causes.has(k)){
+          const {deps,...e}=events[k];
+          if(e.kind==='split')e.depth=depth++;
+          example.push(e);
+        }
+      }
+    }
     for(let k=events.length-1;k>=0;k--)if(needed.has(k)||events[k].kind==='split'){
       needed.add(k);for(const dep of events[k].deps)needed.add(dep);
     }
@@ -131,7 +148,8 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
     if(events.length!==count)continue;
     if(!branch)break;
     const open=Array.from(board.keys()).filter(i=>!one(board[i]));
-    open.sort((a,b)=>ds[board[a]].length-ds[board[b]].length);
+    open.sort((a,b)=>(defer?Number(defer.has(a))-Number(defer.has(b)):0)||
+      ds[board[a]].length-ds[board[b]].length);
     if(!open.length)break;
     const i=open[0],options=ds[board[i]],d=options.includes(choices[depth])?choices[depth]:options[0];
     last[i]=add('split',name(i)+' 还有 '+show(board[i])+'。需要分情况验证，这条分支先试 '+d+'。',[i],{options,digit:d,depth});
@@ -155,24 +173,24 @@ export function explain(model,cell,digit,deadline=Infinity){
   // Before a fork, propagation is deterministic but pruning may retain
   // different premises in different leaves. Merge by the unpruned order.
   const order=new WeakMap();
-  const trace=choices=>derive(model,cell,digit,{branch:true,choices,order});
-  const sample=trace([]);
+  const unused=new Set(),example=[];
+  const sample=derive(model,cell,digit,{branch:true,order,unused,example});
   if(!sample.length)return null;
-  let leaves=0;
-  function expand(path,choices){
+  function expand(path,choices,plan){
     const depth=choices.length;
     const atFork=e=>e.kind==='split'&&e.depth===depth;
     const fork=path.find(atFork);
-    if(!fork)return ++leaves>10?null:path;
+    if(!fork)return ++plan.leaves>10?null:path;
     if(depth>=4||Date.now()>deadline)return null;
     const prefix=new Map(),branches=[];
     const name=cellName(fork.cells[0],model.n);
     for(const [index,d] of fork.options.entries()){
-      if(leaves>=10||Date.now()>deadline)return null;
+      if(plan.leaves>=10||Date.now()>deadline)return null;
       const child=[...choices,d];
-      const next=d===fork.digit?path:trace(child);
+      const next=d===fork.digit?path:derive(model,cell,digit,
+        {branch:true,choices:child,order,defer:plan.defer});
       if(!next.length)return null;
-      const full=expand(next,child);
+      const full=expand(next,child,plan);
       if(!full)return null;
       const split=full.findIndex(atFork);
       if(split<0)return null;
@@ -190,8 +208,19 @@ export function explain(model,cell,digit,deadline=Infinity){
     const shared=[...prefix.values()].sort((a,b)=>order.get(a)-order.get(b));
     return [...shared,...branches,{kind:'closed',depth,cells:[parent.cells[0],fork.cells[0]],text}];
   }
-  const complete=expand(sample,[]);
-  return {digit,steps:complete||sample,partial:!complete};
+  // Keep a complete certificate if the alternate ordering exceeds the
+  // budget. Never drop an assumption just because one leaf didn't use it.
+  const complete=expand(sample,[],{leaves:0});
+  if(unused.size&&Date.now()<deadline){
+    const alternate=derive(model,cell,digit,{branch:true,order,defer:unused});
+    if(alternate.length){
+      const short=expand(alternate,[],{leaves:0,defer:unused});
+      if(short&&cheaper(short,complete))return {digit,steps:short,partial:false};
+    }
+  }
+  // A sample is explicitly one failed leaf, not a proof of its siblings.
+  // Show only the assumptions and deductions supporting that leaf.
+  return {digit,steps:complete||(example.length?example:sample),partial:!complete};
 }
 
 // Short creator-only lines. Unfinished enumeration leaves domains unchanged.

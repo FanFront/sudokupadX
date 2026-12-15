@@ -953,6 +953,9 @@ button{color:#e7f3fd;background:#1d3149;border:1px solid #344b63;border-radius:1
 #hintWalk{min-height:0;flex:1;display:flex;flex-direction:column;gap:6px}
 #walkText{font-size:14px;line-height:1.55;flex:1;color:#ecf6ff;white-space:pre-wrap}
 #walkBranch{max-width:40%;background:#102638;color:#fff;border:1px solid #477990;border-radius:8px;height:35px;font-size:13px}
+#walkSeek{display:flex;align-items:center;gap:10px;flex:none}
+#walkRange{min-width:0;flex:1;height:30px;margin:0;accent-color:#6ad5af;touch-action:pan-y}
+#hintPanel #walkJump{height:30px;min-height:30px;padding:0 9px;font-size:12px;border-radius:8px;color:#d4eef7}
 #walkCount{font-size:12px;font-variant-numeric:tabular-nums}
 #hintPanel .walk-controls button{font-size:20px}
 #hintPanel #walkEnd{font-size:13px}

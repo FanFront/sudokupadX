@@ -25,7 +25,7 @@ import {selectHint} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
 import {withPeerCleanup} from './hints/peer-cleanup.js';
 import {canSearchVariant} from './hints/variant-search.js';
-import {replayBoard,replayIntro,replayCaption,replayPosition,replayConclusion,drawReplayMark} from './hints/replay-board.js';
+import {hintOffset,replayBoard,replayIntro,replayCaption,replayPosition,replayJump,replayConclusion,drawReplayMark} from './hints/replay-board.js';
 import {guideView} from './hints/guide.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
@@ -132,13 +132,12 @@ function clearHint(){
 }
 function focusHintTarget(index){
   if(index<0||!puzzle||!frame.clientWidth||!frame.clientHeight)return;
-  const x=(index%puzzle.cols+.5)*CELL*camera.scale+camera.x;
-  const y=(Math.floor(index/puzzle.cols)+.5)*CELL*camera.scale+camera.y;
-  const margin=Math.min(75,frame.clientWidth*.2,frame.clientHeight*.2);
-  if(x>=margin&&x<=frame.clientWidth-margin&&
-     y>=margin&&y<=frame.clientHeight-margin)return;
-  camera.x=frame.clientWidth/2-(index%puzzle.cols+.5)*CELL*camera.scale;
-  camera.y=frame.clientHeight/2-(Math.floor(index/puzzle.cols)+.5)*CELL*camera.scale;
+  const size=CELL*camera.scale;
+  const x=hintOffset(camera.x,frame.clientWidth,puzzle.cols,size,index%puzzle.cols);
+  const y=hintOffset(camera.y,frame.clientHeight,puzzle.rows,size,Math.floor(index/puzzle.cols));
+  if(x===camera.x&&y===camera.y)return;
+  camera.x=x;
+  camera.y=y;
   scheduleViewSave();
 }
 function showHintProof(proof,size){
@@ -188,6 +187,17 @@ function showWalk(index=0){
   $('walkNext').disabled=walk.index===last&&branch===walk.paths.length-1;
   $('walkCount').textContent=event?(walk.index+1)+' / '+last:'结论';
   $('walkEnd').textContent=event?'看结论':'返回提示';
+  $('walkSeek').hidden=last<7;
+  if(last>=7){
+    const range=$('walkRange');
+    range.max=String(last);
+    range.value=String(walk.index);
+    range.setAttribute('aria-valuetext',event?'第 '+(walk.index+1)+' 步，共 '+last+' 步，'+tags[event.kind]:'结论');
+    const jump=replayJump(path,walk.index);
+    $('walkJump').textContent=jump.label;
+    $('walkJump').disabled=!event;
+    $('walkJump').dataset.index=String(jump.index);
+  }
   const [cell,...sources]=event?.cells||[target];
   currentHint={preview:replayBoard(path,walk.index),target:cell,sources,concealed:true,affectedCells:[],removed:[],
     conflict:['conflict','closed'].includes(event?.kind),assumptionBased:['assume','split'].includes(event?.kind)};
@@ -1925,6 +1935,8 @@ $('hintGuide').addEventListener('click',event=>{
 $('hintAutoProof').addEventListener('click',()=>requestHint(false,false,false,false,true));
 $('walkOpen').addEventListener('click',()=>showWalk());
 $('walkBranch').addEventListener('change',()=>showWalk());
+$('walkRange').addEventListener('input',e=>showWalk(Number(e.target.value)));
+$('walkJump').addEventListener('click',e=>showWalk(Number(e.currentTarget.dataset.index)));
 $('walkNext').addEventListener('click',()=>showWalk(walk.index+1));
 $('walkPrev').addEventListener('click',()=>showWalk(walk.index-1));
 $('walkEnd').addEventListener('click',()=>{

@@ -237,6 +237,10 @@
           </div>
           <div id="hintWalk" hidden>
             <div id="walkText" role="status" aria-atomic="true"></div>
+            <div id="walkSeek" hidden>
+              <input id="walkRange" type="range" min="0" step="1" aria-label="推导进度">
+              <button type="button" id="walkJump">跳到矛盾</button>
+            </div>
             <div class="walk-controls">
               <select id="walkBranch" aria-label="查看其他假设"></select>
               <button id="walkPrev" aria-label="上一步">‹</button>
