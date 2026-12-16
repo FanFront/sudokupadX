@@ -1,3 +1,4 @@
+import {inspectChaos} from './chaos-marks.js';
 import {caveCounts,validChaos} from './boss-layout.js';
 // A puzzle's solver rules must be *typed data*, never inferred from strokes,
 // colors, line thickness, overlay backgrounds, or human-language rule prose.
@@ -272,14 +273,13 @@ export function typedConstraints(puzzle,progress){
   }
   return constraints.filter(rule=>{
     if(rule.type!=='chaos')return true;
-    // The bundled layout is a regression oracle, never a source of houses.
-    const expected=rule.groups;
-    if(!validChaos(expected,constraints))return false;
+    // The certificate only checks user ink. Only marked connections or
+    // a closed nine-cell boundary can contribute a Sudoku house.
+    if(!validChaos(rule.groups,constraints))return false;
+    rule.marks=inspectChaos(progress,rule.groups);
     delete rule.groups;
-    const groups=progress.chaosGroups;
-    if(Array.isArray(groups)&&groups.length===9&&groups.every(g=>Array.isArray(g)&&g.length===9&&
-      expected.some(b=>b.every(i=>g.includes(i))))&&new Set(groups.flat()).size===81)
-      rule.groups=groups;
+    if(!rule.marks.issues.length)
+      rule.groups=[...rule.marks.closed,...rule.marks.blocks];
     return true;
   });
 }

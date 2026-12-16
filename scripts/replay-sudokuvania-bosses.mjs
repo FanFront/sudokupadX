@@ -1,3 +1,4 @@
+import {typedConstraints} from '../src/hints/constraint-data.js';
 // Run from the repository root after npm run wasm:build.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -24,17 +25,29 @@ for(const entry of bosses){
   const answer=readScl(input.trim()).data.metadata.solution;
   g.entryId=entry.id;
   g.proven={};
-  if(entry.id==='boss-mtrhhm8g95'){
-    const start=nextAdventureHint(puzzle,g,5);
-    assert.equal(start.status,'chaos_proof');
-    assert.deepEqual(verifiedUpdates(puzzle,g,start),[]);
-    g.chaosGroups=start.proof.groups;
-    console.log('分宫推理',start.proof.frames.length);
-  }
+  g.penLines=[];
+  let colors=0,borders=0;
   let steps=0,proofs=0;
   while(!g.solved){
     assert.ok(++steps<=800,entry.id+' stalled');
-    const hint=selectHint(nextAdventureHint(puzzle,g,5),puzzle,g,5,-1);
+    const base=nextAdventureHint(puzzle,g,5);
+    if(base.status==='region'){
+      assert.deepEqual(verifiedUpdates(puzzle,g,base),[]);
+      const {mark}=base;
+      if(mark.type==='color'){
+        const change=JSON.parse(engine.update_cells(JSON.stringify(mark.indices),'color',mark.fill));
+        assert.equal(change.changes.length,mark.indices.length);
+        for(const item of change.changes)g.cells[item.index]=item.cell;
+        colors++;
+      }else{
+        g.penLines.push(...mark.lines);
+        borders++;
+      }
+      g.regionTurn=false;
+      continue;
+    }
+    const hint=selectHint(base,puzzle,g,5,-1);
+    g.regionTurn=true;
     assert.equal(hint.status,'step',entry.id+' step '+steps+' '+hint.status);
     const {step}=hint;
     assert.equal(describeHint(hint,9,g.cells).target,step.cell);
@@ -52,6 +65,13 @@ for(const entry of bosses){
     g.proven=proofRecord(g.proven,g.visible,step,edits).domains;
     g.visible=change.visible;
     g.solved=change.solved;
+  }
+  if(entry.id==='boss-mtrhhm8g95'){
+    const {marks}=typedConstraints(puzzle,g).find(r=>r.type==='chaos');
+    assert.equal(marks.closed.length,9);
+    assert.deepEqual(marks.issues,[]);
+    assert.ok(colors>0&&borders>0);
+    console.log({colors,borders});
   }
   const report=JSON.parse(engine.check_progress());
   assert.equal(report.mistakes,0);

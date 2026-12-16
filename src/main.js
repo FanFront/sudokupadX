@@ -1,3 +1,4 @@
+import {regionView,drawRegionPreview} from './hints/chaos-marks.js';
 import {drawBossLayout} from './hints/boss-layout.js';
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -111,7 +112,6 @@ function hintSettings(open){
   if(open)$('hintSettings').scrollTop=0;
 }
 function resetHintView(){
-  leaveChaos();
   walk=null;
   confirmedPreview=null;
   $('hintApply').textContent='提示+';
@@ -123,36 +123,37 @@ function resetHintView(){
   $('hintPanel').classList.remove('walking');
 }
 let bossLayout=null;
-let chaosProof=null;
-function showChaosFrame(index,detail=false){
-  const {frames}=chaosProof;
-  const last=frames.length-1;
-  const frame=frames[index];
-  chaosProof.index=index;
-  hintSettings(false);
-  currentHint=null;
-  hintGuide=null;
-  $('hintGuide').hidden=true;
-  $('hintWalk').hidden=true;
-  $('hintPanel').classList.remove('walking');
-  showHintProof(null);
-  $('chaosActions').hidden=false;
-  $('hintActions').hidden=true;
-  $('chaosPrev').disabled=index===0;
-  $('chaosEnd').disabled=index===last;
-  $('chaosNext').textContent=index===last?'数字提示':'下一步';
-  $('chaosDetail').disabled=!frame.detail;
-  $('chaosDetail').textContent=detail?'回到本步':'看依据';
-  $('hintTitle').textContent='分宫 '+(index+1)+'/'+frames.length+' · '+frame.title;
-  $('hintDescription').textContent=detail?frame.detail:frame.text;
-  $('hintCandidates').textContent='已确定 '+frame.groups.length+' / 9 宫'+
-    (frame.accent.length?'　蓝色为当前组，橙色为对照格':'');
-  $('hintBody').scrollTop=0;
-  requestDraw();
+function currentChaos(){
+  if(currentEntry?.id!=='boss-mtrhhm8g95'||!progress||!puzzle)return null;
+  return typedConstraints(puzzle,{...progress,penLines}).find(r=>r.type==='chaos');
 }
-function leaveChaos(){
-  $('chaosActions').hidden=true;
-  $('hintActions').hidden=false;
+
+async function applyRegion(result,proven){
+  const {mark}=result;
+  pending=true;
+  try{
+    if(mark.type==='color'){
+      if(mark.indices.some(i=>progress.cells[i].color))return;
+      const change=await call('update_cells',{indices:mark.indices,mode:'color',symbol:mark.fill});
+      applyChange(change);
+      if(!change.changes?.length)return;
+      undoStack.push({kind:'cell',region:true,domains:proven,visibility:progress.visible.join(',')});
+    }else{
+      const before=penLines;
+      const after=normalizePenLines([...before,...mark.lines],9,9);
+      if(after.length!==before.length+mark.lines.length)return;
+      penLines=after;
+      undoStack.push({kind:'pen',region:true,before,after:penLines,beforeMarks:penMarks,afterMarks:penMarks});
+      refreshConflicts();
+    }
+    redoStack=[];
+    currentHint=null;
+    updateControls();scheduleSave();requestDraw();
+    $('hintPanel').hidden=false;
+    $('hintTitle').textContent='提示+ 已执行 · '+regionView(result,4).title;
+    $('hintDescription').textContent=result.explanation;
+    $('hintCandidates').textContent='数字和手记未改动。点「撤销」可移除本步标注。';
+  }finally{pending=false;}
 }
 
 function clearHint(){
@@ -251,7 +252,7 @@ function revealHint(stage){
   $('hintPanel').classList.remove('walking');
   $('hintWalk').hidden=true;
   $('walkOpen').hidden=!walk||stage<3;
-  currentHint=guideView(data,method,puzzle.cols,stage);
+  currentHint=method==='region'?regionView(hintGuide.result,stage):guideView(data,method,puzzle.cols,stage);
   $('hintGuide').hidden=false;
   for(const button of $('hintGuide').querySelectorAll('button'))
     button.setAttribute('aria-pressed',String(Number(button.dataset.stage)===stage));
@@ -264,7 +265,7 @@ function revealHint(stage){
   $('hintPanel').scrollTop=0;
   requestDraw();
 }
-async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=false,pathPreview=false,autoProof=false){
+async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=false,pathPreview=false,autoProof=false,regionOnly=false){
   if(!puzzle||!progress||pending||lessonPractice)return;
   const cached=applyAutomatically&&!useNotes?confirmedPreview:null;
   const serial=++hintSerial;
@@ -282,16 +283,9 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
   if(applyAutomatically)$('hintDescription').textContent='正在基于当前题面和玩家手记计算可执行步骤…';
   $('hintCandidates').textContent='';
   requestDraw();
-  if(chaosProof&&!progress.chaosGroups){
-    showChaosFrame(chaosProof.index);
-    return;
-  }
-  if(currentEntry?.id==='boss-mtrhhm8g95'&&!progress.chaosGroups){
-    $('hintTitle').textContent='正在推导宫界…';
-    $('hintDescription').textContent='比较三种跨宫假设，再检查连通性和数字限制。分宫推理不会填写数字。';
-  }
   const technique=autoProof?'':$('hintTechnique').value;
-  const tier=onlyFocus||autoProof?5:technique?4:Number($('hintTier').value);
+  const limit=Number($('hintTier').value);
+  const tier=onlyFocus||autoProof?5:regionOnly?Math.max(3,limit):technique?4:limit;
   const focus=selected;
   if(autoProof){
     $('hintTitle').textContent='正在比较反证…';
@@ -334,8 +328,13 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     // Legacy standalone 9×9 linked/Boss SCLs lack local-generator solverRules.
     // Route them to independently verified typed constraints on both platforms.
     const targetTechnique=typed?'':technique;
+    const last=undoStack.at(-1);
+    const regionTurn=last?.kind==='cell'&&!last.region;
+    const adventureProgress={cells,visible,proven,autoProof,entryId:currentEntry?.id,onlyFocus,
+      pathPreview,solved:progress.solved,regionTurn,regionOnly,
+      penLines:currentEntry?.id==='boss-mtrhhm8g95'?penLines:[]};
     const task=cached?{promise:Promise.resolve(cached)}:typed||autoProof
-      ?computeAdventureHint(puzzle,{cells,visible,chaosGroups:progress.chaosGroups,proven,autoProof,entryId:currentEntry?.id,onlyFocus,pathPreview,solved:progress.solved},tier,focus,trustNotes)
+      ?computeAdventureHint(puzzle,adventureProgress,tier,focus,trustNotes)
       :native?{promise:call(targetTechnique?'hint_step_focus':'hint_step',
           targetTechnique?{tier,focus:targetTechnique,trustNotes}:{tier,trustNotes})}
         :computeBrowserHint(activeRawInput,cells,tier,targetTechnique,trustNotes);
@@ -352,10 +351,25 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     if(serial!==hintSerial)return;
     hintTask=null;
     if(pending){clearHint();return;}
-    if(originalResult.status==='chaos_proof'){
-      chaosProof=originalResult.proof;
-      $('chaosReplay').hidden=false;
-      showChaosFrame(0);
+    if(originalResult.status==='mark_conflict'){
+      const {cells,text}=originalResult.issue;
+      currentHint={target:cells[0],sources:[cells[1]],conflict:true,concealed:true};
+      $('hintTitle').textContent='请检查分宫标记';
+      $('hintDescription').textContent=text;
+      $('hintCandidates').textContent='已暂停执行。原有标记不会被覆盖。';
+      focusHintTarget(cells[0]);requestDraw();return;
+    }
+    if(originalResult.status==='region'){
+      if(applyAutomatically){await applyRegion(originalResult,proven);return;}
+      confirmedPreview=originalResult;
+      $('hintApply').textContent='执行';
+      hintGuide={method:'region',result:originalResult,data:regionView(originalResult,4)};
+      revealHint(4);
+      return;
+    }
+    if(regionOnly&&originalResult.status!=='variant_conflict'){
+      $('hintTitle').textContent='暂无新宫界';
+      $('hintDescription').textContent='可以先推进数字。相邻同色表示同宫，沿网格画横竖边线表示宫界。';
       return;
     }
     if(pathPreview){
@@ -438,7 +452,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     const primary=plan(puzzle,progress,result,
       index=>!lockedBossGate(puzzle,index,localStorage));
     const updates=trustNotes||!$('hintCleanup').checked?primary:
-      withPeerCleanup(puzzle,{...progress,entryId:currentEntry?.id},result,primary);
+      withPeerCleanup(puzzle,{...progress,penLines,entryId:currentEntry?.id},result,primary);
     if(!updates.length){
       toast('这一步没有可清除的已标候选数或可填入的大数字');
       return;
@@ -529,6 +543,8 @@ async function analyzeCurrentClassicBoard(){
 }
 
 function refreshConflicts() {
+  const chaos=currentChaos();
+  if(chaos)conflictHouses=[...buildConflictHouses(puzzle),...(chaos.groups||[])];
   // Tutorial candidates deliberately include the one to eliminate.
   // Treat them as a staged logical state rather than flashing red hints.
   conflicts=lessonPractice
@@ -989,7 +1005,6 @@ function updateInfo() {
 }
 async function openResult(result) {
   clearHint();
-  chaosProof=null;
   puzzle=result.puzzle;
   progress=result.progress;
   undoStack=[];redoStack=[];penLines=[];penMarks=[];
@@ -1156,11 +1171,11 @@ function updateSelection() {
   $('hintCleanupRow').hidden=verify.hidden;
   $('hintAutoProof').hidden=!!lessonPractice||!puzzle||
     (usesTypedHintEngine(puzzle)?verify.hidden:!progress.visible.every(Boolean));
-  $('chaosReplay').hidden=!chaosProof;
+  $('regionHelp').hidden=currentEntry?.id!=='boss-mtrhhm8g95';
   const layoutButton=$('bossLayout');
   const layoutType=verify.hidden?null:puzzle.hintConstraints.find(r=>['chaos','cave'].includes(r.type))?.type;
-  layoutButton.hidden=!layoutType||layoutType==='chaos'&&!progress.chaosGroups;
-  layoutButton.textContent=layoutType==='cave'?'灯墙':'分宫';
+  layoutButton.hidden=!layoutType;
+  layoutButton.textContent=layoutType==='cave'?'灯墙':'推宫';
   $('snakePreviewButton').hidden=verify.hidden||!puzzle.hintConstraints.some(r=>r.type==='snake');
   if(!verify.hidden){
     verify.disabled=selectedCells.length!==1||selected<0||
@@ -1361,8 +1376,7 @@ function draw() {
   // Solver-drawn lines, circles and crosses belong beneath *all* cell ink.
   // Keep these marks visible through fog, without allowing them to obscure
   // original givens, player values or corner/center pencil marks.
-  if(chaosProof&&!$('chaosActions').hidden)
-    drawBossLayout(ctx,chaosProof.frames[chaosProof.index],CELL);
+  if(currentHint?.region)drawRegionPreview(ctx,currentHint.region,CELL);
   else if(bossLayout)drawBossLayout(ctx,bossLayout,CELL);
   drawPenLines(ctx,penLines,CELL,clip);
   drawPenMarks(ctx,penMarks,CELL,clip);
@@ -1533,6 +1547,7 @@ async function history(direction) {
     if(record.kind==='pen'){
       penLines=direction==='undo'?record.before:record.after;
       penMarks=direction==='undo'?record.beforeMarks:record.afterMarks;
+      refreshConflicts();
     }else{
       const change=await call(direction);
       applyChange(change);
@@ -1628,6 +1643,7 @@ function finishPenGesture(g,p,cancelled) {
   }
   if(JSON.stringify(penLines)!==JSON.stringify(g.stroke.before) ||
      penMarks!==g.beforeMarks){
+    if(currentChaos()){clearHint();refreshConflicts();}
     undoStack.push({kind:'pen',before:g.stroke.before,after:penLines,
       beforeMarks:g.beforeMarks,afterMarks:penMarks});
     redoStack=[];
@@ -2031,23 +2047,11 @@ $('walkEnd').addEventListener('click',()=>{
     currentHint=null;requestDraw();
   }
 });
-$('chaosPrev').addEventListener('click',()=>showChaosFrame(chaosProof.index-1));
-$('chaosDetail').addEventListener('click',()=>showChaosFrame(chaosProof.index,$('chaosDetail').textContent==='看依据'));
-$('chaosEnd').addEventListener('click',()=>showChaosFrame(chaosProof.frames.length-1));
-$('chaosReplay').addEventListener('click',()=>showChaosFrame(0));
-$('chaosNext').addEventListener('click',()=>{
-  if(chaosProof.index+1<chaosProof.frames.length)return showChaosFrame(chaosProof.index+1);
-  progress.chaosGroups=chaosProof.groups;
-  bossLayout={type:'chaos',groups:chaosProof.groups};
-  $('bossLayout').setAttribute('aria-pressed','true');
-  updateSelection();
-  requestHint();
-});
 $('bossLayout').addEventListener('click',()=>{
-  bossLayout=bossLayout?null:typedConstraints(puzzle,progress).find(r=>r.type==='cave'||r.type==='chaos');
+  if(currentChaos())return requestHint(false,false,false,false,false,true);
+  bossLayout=bossLayout?null:typedConstraints(puzzle,progress).find(r=>r.type==='cave');
   $('bossLayout').setAttribute('aria-pressed',String(Boolean(bossLayout)));
-  if(bossLayout)toast(bossLayout.type==='cave'?'蓝灰格是墙，金圈是灯。墙数四邻灯，灯数照亮格（含自身）。':
-    '蓝线分出九个连通宫。低语每步跨宫，黑点和拉链各在同宫。');
+  if(bossLayout)toast('蓝灰格是墙，金圈是灯。墙数四邻灯，灯数照亮格（含自身）。');
   requestDraw();
 });
 $('snakePreviewButton').addEventListener('click',()=>requestHint(false,false,false,true));
@@ -2090,6 +2094,19 @@ $('checkButton').addEventListener('click',async()=>{
       message='检查结果：能够核对的已填数字均正确，但部分数字没有对应答案，尚不能完全确认。';
     else
       message='检查结果：当前已填写的大数字均正确。注意这不代表整道谜题已经完成。';
+    const marks=currentChaos()?.marks;
+    if(marks){
+      if(result.checked===0)message='尚未填写数字，已单独核对分宫标记。';
+      message+='\n\n分宫标记 · '+marks.closed.length+' 个封闭九格区，'+marks.walls.length+' 段内边线。';
+      if(marks.issues.length){
+        const [target,other]=marks.issues[0].cells;
+        clearHint();
+        currentHint={target,sources:[other],conflict:true,concealed:true};
+        focusHintTarget(target);requestDraw();
+      }
+      message+=marks.issues.length?'\n'+marks.issues.slice(0,3).map(x=>x.text).join('\n'):
+        marks.joins.length||marks.walls.length?'已标关系均符合分宫。':'相邻同色表示同宫，网格横竖边线表示宫界。';
+    }
     $('checkResult').textContent=message;
     if(!$('checkDialog').open)$('checkDialog').showModal();
   }catch(error){notify('检查失败: '+String(error));}

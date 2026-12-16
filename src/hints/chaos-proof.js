@@ -1,3 +1,4 @@
+import {planMark} from './chaos-marks.js';
 // Build from the three printed clue families. The certified partition and
 // answer grid are deliberately absent from the inputs to this search.
 const all=Array.from({length:81},(_,i)=>i);
@@ -104,7 +105,7 @@ function prune(boxes,board){
   // Every cell outside a proposed region still needs a disjoint home.
   for(;;){
     const byCell=indexShapes(boxes);
-    if(byCell.some(g=>!g.length))throw Error('分宫条件互相冲突');
+    if(byCell.some(g=>!g.length))return null;
     const before=boxes.length;
     for(const anchor of all.slice().sort((a,b)=>byCell[a].length-byCell[b].length)){
       const options=byCell[anchor];
@@ -140,10 +141,8 @@ function numeric({pairs,sums},groups){
   const houses=[...lines,...groups],degree=new Uint8Array(81);
   for(const [a,b] of pairs){degree[a]++;degree[b]++;}
   for(const triple of sums)for(const i of triple)degree[i]++;
-  let clash='',branches=0,failures=0,trail=[],example='';
-  function reset(){
-    clash='';branches=0;failures=0;trail=[];example='';
-  }
+  let clash='',branches=0,failures=0,example='';
+  const trail=[];
   function fail(text){
     failures++;
     if(!clash){clash=text;example=example||trail.join('，');}
@@ -221,7 +220,7 @@ function numeric({pairs,sums},groups){
     }
     return null;
   }
-  return {solve,reset,detail(){
+  return {solve,detail(){
     if(!branches)return example?example+'，所以'+clash+'。':'直接排除就会出现矛盾。';
     return example?'共检查 '+failures+' 条失败路径。举例，'+example+'，导致'+clash+'。':'直接排除就会出现矛盾。';
   },explanation(){
@@ -229,103 +228,63 @@ function numeric({pairs,sums},groups){
   }};
 }
 
-// One valid completion is only a witness. For each potentially forced
-// digit, forbid it and exhaust the alternatives before using it as evidence.
-function forcedDigits(rel,groups,board){
-  const model=numeric(rel,groups);
-  const first=model.solve(board.slice()),optional=new Set(),forced=[];
-  if(!first)throw Error('已知线索没有可行填法');
-  for(const i of all){
-    if(only(board[i])||optional.has(i))continue;
-    const trial=board.slice();trial[i]&=~first[i];
-    model.reset();
-    const other=model.solve(trial);
-    if(other){
-      for(const j of all)if(other[j]!==first[j])optional.add(j);
-    }else{
-      forced.push({i,why:model.explanation()});
-      board[i]=first[i];
-    }
-  }
-  return forced;
-}
-
-export function deriveChaos(clues){
+// Work only with this position. A new digit, color or border can change
+// the cheapest next inference. No partition or future digit is pre-solved.
+export function nextChaosMark(clues,progress,state,focus,tier,stalled){
   const rules=clues.filter(r=>['whisper','kropki','zipline'].includes(r.type));
-  if(rules.length!==16)throw Error('跨宫线索不完整');
-  const frames=[],complete=[];
-  function add(title,text,focus,accent=[],detail=''){
-    frames.push({title,text,focus,accent,detail,groups:complete.slice()});
-  }
-  if(shapes(connections(rules,'kropki'),63).length||shapes(connections(rules,'zipline'),70).length)
-    throw Error('仍有其他跨宫方式');
-  add('假设黑点跨宫','从 R8C1 出发。上、右都是黑点，只剩下方 R9C1。再向右会碰到 R9C2，它和 R8C2 在同一条低语线上。',[63,72],[54,64,73],
-    '若黑点跨宫，低语就必须同宫。走进 R9C2 会把已被黑点隔开的 R8C2 拉回来。最多只有两格，凑不够九格。');
-  add('假设拉链跨宫','R8C8 上下都是拉链邻格，不能走。左边 R8C7 和上方 R7C8 在同一条低语线上，也不能走。',[70,71,80],[61,79,69,62],
-    '向右只能到 R8C9、R9C9。再向上是同一低语线的 R7C9，向左又遇到被隔开的 R9C8。最多三格，也不够。');
+  const {marks}=clues.find(r=>r.type==='chaos');
+  if(rules.length!==16||marks.issues.length)return;
+  if(shapes(connections(rules,'kropki'),63).length||shapes(connections(rules,'zipline'),70).length)return;
   const links=connections(rules,'whisper');
-  add('只剩低语跨宫','只有一类线索跨宫。黑点和拉链都排除后，绿色低语每一步都要换宫。黑点或拉链相连的格子要整组保留。',
-    links.together[46],rules.filter(r=>r.type==='whisper').flatMap(r=>r.cells),
-    '以蓝色七格为例。拉链的五格不能拆，两端又各用黑点接出一格。一个宫还剩两个位置。');
+  for(const {i,j} of marks.walls){links.apart[i].push(j);links.apart[j].push(i);}
+  for(const {i,j} of marks.joins){
+    if(links.together[i]===links.together[j])continue;
+    const group=[...new Set([...links.together[i],...links.together[j]])];
+    for(const k of group)links.together[k]=group;
+  }
+  const board=Uint16Array.from(state.values,(v,i)=>v?bit(v):
+    (state.candidates[i]||[]).reduce((mask,d)=>mask|bit(d),0));
+  const rel=relations(rules);
   let boxes=shapes(links);
-  const board=new Uint16Array(81).fill(511),rel=relations(rules);
-  const seen=new Set();
-  for(let round=0;round<32;round++){
+  const invalid=()=>({status:'variant_conflict',step:null});
+  const excluded=[];
+  for(let round=0;round<12;round++){
     const result=prune(boxes,board);
+    if(!result)return invalid();
     boxes=result.boxes;
     const index=result.byCell;
     const groups=index.map(intersect).filter((g,i)=>g.length>1&&g[0]===i);
-    for(const group of groups.slice().sort((a,b)=>b.length-a.length)){
-      const id=group.join(',');
-      if(seen.has(id)||group.length<5)continue;
-      seen.add(id);
+    const priority=g=>100*Number(g.includes(focus))+g.length;
+    for(const group of groups.slice().sort((a,b)=>priority(b)-priority(a))){
       const i=group[0],options=index[i];
-      const extra=[...new Set(options.flat())].filter(j=>!group.includes(j));
-      const fixed=group.filter(j=>only(board[j]));
-      if(group.length===9)complete.push(group);
-      if(!round&&group.includes(73)){
-        add('锁定左下九格','低语两端异宫，R9C2 不能向上扩宫。向左绕行会经过与 R8C2 同宫的 R8C1。要连出九格，必须向右经 R9C3 接上蓝色七格。',group,[64,63],
-          'R9C2、R9C3 加上拉链和两个黑点共九格。沿蓝色外缘封宫，后面的宫都不能再占用这些格子。');
-        continue;
-      }
-      const text=group.length===9?
-        name(i)+' 只剩这一种连通九格。锁定蓝色边界，其他宫不能再占用这些位置。':
-        '从 '+name(i)+' 出发，还有 '+options.length+' 种九格形状。蓝色 '+group.length+' 格每种都出现，余下 '+(9-group.length)+' 格只能从橙色范围选。';
-      const hint=(!round&&group.includes(72))?'R9C1 被刚确定的宫堵住右侧，往上要带走黑点串。沿第一列延伸才有足够空间。':
-        (!round&&group.includes(16))?'右上角的黑点向左被低语隔开，往上只剩最右角一格。要连出九格，只能向下接上整条拉链。':
-        '同一条黑点串或拉链不能拆，低语相邻格不能同宫。剩余孤岛的格数必须是 9 的倍数。';
+      const mark=planMark(group,marks,progress);
+      if(!mark)continue;
+
       const rejected=result.examples[i];
-      const contrast=rejected?' 例如，试选九格 '+list(rejected.box)+'，'+rejected.reason+'。':'';
-      const numbers=fixed.length?' 目前可确认 '+fixed.map(j=>name(j)+'='+digits[board[j]][0]).join('、')+'。':'';
-      add(group.length===9?'第 '+complete.length+' 宫成形':'找必同宫的格子',text,group,extra,
-        hint+contrast+numbers+(extra.length&&options.length<=6?' 可补的组合为 '+options.map(b=>list(b.filter(x=>!group.includes(x)))).join(' 或 ')+'。':''));
+      const filled=group.filter(j=>state.values[j]).map(j=>name(j)+'='+state.values[j]);
+      const used=marks.joins.some(e=>group.includes(e.i))?'保留相邻同色格，':'';
+      const boundary=marks.walls.some(e=>group.includes(e.i)||group.includes(e.j))?'不跨已画边线，':'';
+      const premise=used+boundary+(filled.length?'同宫不能再用 '+filled.join('、')+' 中的数字。':'按行列与线索筛选。');
+      const explanation=group.includes(73)&&group.length===9?
+        'R9C2 向上被低语隔开，向左绕行又会撞上与 R8C2 同宫的黑点。只能经过 R9C3 接上拉链和两端的黑点，合计九格。':
+        options.length===1?'从 '+name(i)+' 出发，按当前数字和标记向上下左右扩展，只剩这一种连通九格。':
+        '从 '+name(i)+' 出发，保留的 '+options.length+' 种九格形状都包含这 '+group.length+' 格。还差 '+(9-group.length)+' 格，先不封宫。';
+      const evidence=excluded.at(-1)||(rejected?premise+'例如试选 '+list(rejected.box)+'，'+rejected.reason+'。':
+        '若黑点跨宫，R8C1 最多连出两格。若拉链跨宫，R8C8 最多连出三格。只有低语跨宫，黑点和拉链不能拆开。');
+      return {status:'region',step:null,group,mark,explanation,evidence,
+        level:excluded.length?5:3};
     }
-    if(boxes.length===9){
-      if(complete.length!==9||new Set(complete.flat()).size!==81)break;
-      add('九宫全部确定','九个宫各有九格，连通且不重叠。沿绿色线检查，每走一步都换宫。接下来按蓝色宫界推数字。',[]);
-      return {groups:complete,frames};
-    }
-    const forced=forcedDigits(rel,groups,board);
-    if(forced.length){
-      const sample=forced.find(x=>!x.why.includes('所有分支'))||forced[0];
-      add('用数字筛选宫形','只用行、列、线索和已证实的同宫关系，又有 '+forced.length+' 格的数字确定。含重复数或缺少某个数字落点的宫形可以排除。',
-        forced.map(x=>x.i),[],'举例，若 '+name(sample.i)+' 不填 '+digits[board[sample.i]][0]+'，'+sample.why+
-          '。这里只用反证所得的数字检查宫形，不会写入棋盘。');
-      continue;
-    }
-    // Test the smallest family first. Discard a shape only if even the
-    // relaxed numeric problem with that one additional house has no solution.
+    if(!stalled||tier<5)return;
+    // Test a few small shape families only once ordinary digit hints dry up.
     let removed=false;
     for(const g of groups.sort((a,b)=>index[a[0]].length-index[b[0]].length)){
       const options=index[g[0]];
-      if(options.length<2||options.length>40)continue;
+      if(options.length<2||options.length>12)continue;
       const bad=[];
       for(const b of options){
         const test=numeric(rel,[...groups,b]);
         if(test.solve(board.slice()))continue;
-        const extra=b.filter(i=>!g.includes(i));
-        add('排除一种拼法','试把橙色 '+list(extra)+' 与蓝色部分拼成一宫。'+test.explanation()+'。排除这个组合。',
-          g,extra,test.detail()+' 排除的是整个组合，橙色格仍可能单独加入。');
+        excluded.push('若把 '+list(b.filter(i=>!g.includes(i)))+' 加入 '+name(g[0])+' 所在宫，'+test.explanation()+'。'+test.detail());
         bad.push(b);
       }
       if(bad.length){
@@ -334,5 +293,4 @@ export function deriveChaos(clues){
     }
     if(!removed)break;
   }
-  throw Error('尚未推出完整分宫');
 }

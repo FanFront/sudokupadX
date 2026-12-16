@@ -1,4 +1,4 @@
-import {deriveChaos} from './chaos-proof.js';
+import {nextChaosMark} from './chaos-proof.js';
 import {caveHint} from './boss-layout.js';
 import {originalMap} from './map-crossings.js';
 import {overworldHint} from './overworld.js';
@@ -146,8 +146,8 @@ function gridsAndHouses(puzzle,typedRules=[]){
         '标准数独第 '+(r+1)+' 列');
     }
     const chaos=typedRules.find(r=>r.type==='chaos');
-    if(latin&&chaos?.groups)chaos.groups.forEach((cells,index)=>add(cells,'box',9,
-      '混沌构建第 '+(index+1)+' 宫（低语跨宫，黑点与拉链同宫）'));
+    if(latin&&chaos?.groups)chaos.groups.forEach(cells=>add(cells,cells.length===9?'box':'unique',
+      cells.length===9?9:0,cells.length===9?'已核验的九格宫':'已核验的同色同宫格'));
     const regions=authoredRegions.filter(group=>
       Array.isArray(group)&&group.length===9);
     const listed=regions.map(group=>group.map(pair=>point(pair,rows,cols)));
@@ -308,9 +308,13 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       // These exclusions all follow independently from visible fixed digits.
       // Offer one actionable batch instead of repeating a one-digit hint.
       const witnesses=unique.map(d=>known.find(p=>p.digit===d));
+      const marked=progress.entryId==='boss-mtrhhm8g95'&&witnesses.find(p=>
+        p.house.kind==='box'||p.house.kind==='unique');
       add(witnesses.every(p=>p.house.kind==='magic')?'magic_square':'peer_elimination',
         i,unique,initial.filter(v=>!unique.includes(v)),
         witnesses.map(p=>p.source),
+        (marked?marked.house.description+'中，R'+(Math.floor(marked.source/9)+1)+'C'+
+          (marked.source%9+1)+' 已填 '+marked.digit+'，目标格不能重复。':'')+
         '目标格所在已验证不重复组中已填入 '+unique.join('、')+
         '，因此这些数字都不能再填入目标格。',1,
         witnesses.some(p=>p.house.kind==='magic'),initial);
@@ -1217,12 +1221,9 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
     if(reward)return reward;
   }
   const activeRules=typedConstraints(puzzle,progress);
-  if(activeRules.some(r=>r.type==='chaos'&&!r.groups)){
-    const proof=deriveChaos(activeRules);
-    const checked=typedConstraints(puzzle,{visible:progress.visible,chaosGroups:proof.groups});
-    if(!checked.some(r=>r.type==='chaos'&&r.groups))return {status:'variant_conflict',step:null};
-    return {status:'chaos_proof',step:null,proof};
-  }
+  const chaos=activeRules.find(r=>r.type==='chaos');
+  if(chaos?.marks.issues.length)
+    return {status:'mark_conflict',step:null,issue:chaos.marks.issues[0]};
   const {domains,houses,sectors}=gridsAndHouses(puzzle,activeRules);
   // The 3×3 magic square in Super Sudokoid is a *separate* digit system,
   // not a Sudoku sector: its author explicitly requires digits 1..9 once.
@@ -1409,6 +1410,20 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
             removed.join('、')+'，只剩 '+remaining[0]+'。在雾中填入即可探索前方。'}};
       }
     }
+  }
+  if(chaos&&!trustNotes&&tier>=3&&chaos.marks.closed.length<9&&
+    (progress.regionOnly||!step||progress.regionTurn)){
+    const region=nextChaosMark(activeRules,progress,state,focus,tier,!step);
+    // Wrong player digits can make a valid shape appear impossible.
+    // Only check the proposed deduction, never pick a group from the key.
+    if(region?.group&&!puzzle.hintConstraints.find(r=>r.type==='chaos').groups
+        .some(group=>region.group.every(i=>group.includes(i))))
+      return {status:'variant_conflict',step:null};
+    // A known digit outranks a partial fill, but allow a completed
+    // nine-cell boundary to be recorded between consecutive placements.
+    if(region&&(progress.regionOnly||step?.remaining?.length!==1||region.group?.length===9||
+       region.status==='variant_conflict'))return region;
+    if(progress.regionOnly)return {status:'region_wait',step:null};
   }
   if(step&&progress.proven&&!trustNotes){
     const proofDomains={};
