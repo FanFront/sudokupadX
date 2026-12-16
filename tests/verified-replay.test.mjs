@@ -17,7 +17,7 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
     const solution=Array.from(source.metadata.solution,Number);
     const size=rows.length;
     assert.equal(solution.length,size*size);
-    const puzzle={rows:size,cols:size,rules:source.metadata.rules,sectors:[],
+    const puzzle={key:source.id,rows:size,cols:size,rules:source.metadata.rules,sectors:[],
       cells:rows.flatMap(row=>Array.from({length:size},(_,i)=>({given:row[i]?.value??row[i]?.v??null}))),
       regions:source.regions||source.re||[],cages:source.cages||[],
       hintConstraints:JSON.parse(read('hint-constraints/'+id+'.json')).constraints};

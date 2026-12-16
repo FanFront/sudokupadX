@@ -289,6 +289,8 @@ fn bundled_legacy_hint_constraints(input: &str, root: &Value,
             include_str!("../../../public/puzzles/hint-constraints/boss-boss-a-nights-tale.json"),
         "fnv1a-5265170c0994eaed" =>
             include_str!("../../../public/puzzles/hint-constraints/boss-boss-bone-constrictor.json"),
+        "fnv1a-56aae5532040c272" =>
+            include_str!("../../../public/puzzles/hint-constraints/boss-84lyno986x.json"),
         "fnv1a-13cc46ae37dc7a83" =>
             include_str!("../../../public/puzzles/hint-constraints/boss-mtrhhm8g95.json"),
         "fnv1a-3978ba5bc5991dfe" =>
@@ -1611,7 +1613,8 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
             (include_str!("../../../public/puzzles/boss-boss-saving-grace.scl"), 22),
             (include_str!("../../../public/puzzles/boss-boss-a-nights-tale.scl"), 8),
             (include_str!("../../../public/puzzles/boss-boss-bone-constrictor.scl"), 13),
-            (include_str!("../../../public/puzzles/boss-mtrhhm8g95.scl"), 17),
+            (include_str!("../../../public/puzzles/boss-84lyno986x.scl"), 2),
+            (include_str!("../../../public/puzzles/boss-mtrhhm8g95.scl"), 18),
             (include_str!("../../../public/puzzles/super-linked-bpij5pdi3x.scl"), 11),
             (include_str!("../../../public/puzzles/super-linked-gidcd5jrz7.scl"), 11),
             (include_str!("../../../public/puzzles/super-linked-dxr2zdfldv.scl"), 13),

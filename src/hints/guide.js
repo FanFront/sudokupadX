@@ -9,6 +9,7 @@ export function mapLocation(rules,index){
 }
 
 const prompts={
+  cave:'墙上的数字只数四邻提灯。灯上的数字则数横竖照亮的格子，记得包含灯本身。',
   map_search:'从目标所在的行、列、宫开始，再看看和其他区域共用的格子能留下哪些候选。',
   map_portal:'从已知数向四周扩展。区域大小等于数字，同数区域不能共边。',
   map_recipe:'找出每一行或列中夹和正确的端点，看看哪些数字对共同出现。',

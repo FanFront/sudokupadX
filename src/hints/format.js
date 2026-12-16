@@ -2,7 +2,7 @@
 import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
-  map_search:'分区联合推理',map_portal:'通道分区',map_mini:'隐藏小盘',map_recipe:'食物配方',
+  cave:'洞穴照明',map_search:'分区联合推理',map_portal:'通道分区',map_mini:'隐藏小盘',map_recipe:'食物配方',
   map_secret:'城堡外的线索',map_title:'标题谜题',map_throne:'王座厅分宫指引',
   factory_chain:'工厂禁马推理',map_whispers:'耳语线联合推理',
   map_arrows:'箭头联合推理',map_reward:'领取首领奖励',map_eye:'眼睛视线',map_book:'书本索引',map_coins:'硬币计数',

@@ -1,3 +1,4 @@
+import {drawBossLayout} from './hints/boss-layout.js';
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { installExternalLinkHandler } from './external-links.js';
@@ -120,7 +121,10 @@ function resetHintView(){
   $('walkOpen').hidden=true;
   $('hintPanel').classList.remove('walking');
 }
+let bossLayout=null;
 function clearHint(){
+  bossLayout=null;
+  $('bossLayout').setAttribute('aria-pressed','false');
   hintSerial++;
   if(hintTask){hintTask.cancel?.();hintTask=null;}
   resetHintView();
@@ -350,7 +354,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     if(autoProof&&result.status==='stalled')
       data.description='未找到可证明的反证，试试常规提示。';
     if(result.status==='stalled'&&typed&&tier===4&&!trustNotes&&canSearchVariant(puzzle,visible,currentEntry?.id))
-      data.description='常规推理暂时停住。可将最高技巧等级调到 5，尝试变体反证。';
+      data.description='常规推理暂时停住。点「找反证」自动比较候选，或在设置中选等级 5，让提示+在需要时自动反证。';
     else if(result.status==='stalled'&&typed&&tier>=4)
       data.description='已检查当前可见区域的已知规则。可检查已填数字、切换区域或查看本题尚未支持的规则。';
     if(technique&&!typed){
@@ -399,7 +403,12 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
       const change=result.step.fogEntry
         ?await call('update_cell',{index:updates[0].index,mode:'value',symbol:updates[0].value})
         :await call('update_notes',{updates});
+      const layout=bossLayout;
       applyChange(change);
+      if(layout&&progress.visible.every(Boolean)){
+        bossLayout=layout;
+        $('bossLayout').setAttribute('aria-pressed','true');
+      }
       if(change.changes?.length){
         undoStack.push(typed&&!trustNotes?proofRecord(proven,visible,result.step,updates,
           currentEntry?.id==='digits-of-despair'?progress.visible:null):{kind:'cell'});redoStack=[];
@@ -1099,6 +1108,10 @@ function updateSelection() {
   $('hintCleanupRow').hidden=verify.hidden;
   $('hintAutoProof').hidden=!!lessonPractice||!puzzle||
     (usesTypedHintEngine(puzzle)?verify.hidden:!progress.visible.every(Boolean));
+  const layoutButton=$('bossLayout');
+  const layoutType=verify.hidden?null:puzzle.hintConstraints.find(r=>['chaos','cave'].includes(r.type))?.type;
+  layoutButton.hidden=!layoutType;
+  layoutButton.textContent=layoutType==='cave'?'灯墙':'分宫';
   $('snakePreviewButton').hidden=verify.hidden||!puzzle.hintConstraints.some(r=>r.type==='snake');
   if(!verify.hidden){
     verify.disabled=selectedCells.length!==1||selected<0||
@@ -1299,6 +1312,7 @@ function draw() {
   // Solver-drawn lines, circles and crosses belong beneath *all* cell ink.
   // Keep these marks visible through fog, without allowing them to obscure
   // original givens, player values or corner/center pencil marks.
+  if(bossLayout)drawBossLayout(ctx,bossLayout,CELL);
   drawPenLines(ctx,penLines,CELL,clip);
   drawPenMarks(ctx,penMarks,CELL,clip);
   const boardProof=currentHint?.proof||lessonPractice?.visualProof;
@@ -1965,6 +1979,13 @@ $('walkEnd').addEventListener('click',()=>{
     $('hintTitle').textContent='上一步 · 已执行';
     currentHint=null;requestDraw();
   }
+});
+$('bossLayout').addEventListener('click',()=>{
+  bossLayout=bossLayout?null:typedConstraints(puzzle,progress).find(r=>r.type==='cave'||r.type==='chaos');
+  $('bossLayout').setAttribute('aria-pressed',String(Boolean(bossLayout)));
+  if(bossLayout)toast(bossLayout.type==='cave'?'蓝灰格是墙，金圈是灯。墙数四邻灯，灯数照亮格（含自身）。':
+    '蓝线分出九个连通宫。低语每步跨宫，黑点和拉链各在同宫。');
+  requestDraw();
 });
 $('snakePreviewButton').addEventListener('click',()=>requestHint(false,false,false,true));
 $('hintFocusButton').addEventListener('click',()=>requestHint(false,false,true));

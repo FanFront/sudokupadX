@@ -1,3 +1,4 @@
+import {caveHint} from './boss-layout.js';
 import {originalMap} from './map-crossings.js';
 import {overworldHint} from './overworld.js';
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
@@ -143,6 +144,9 @@ function gridsAndHouses(puzzle,typedRules=[]){
       add(whole(9).map(c=>(c-1)*9+r),'column',9,
         '标准数独第 '+(r+1)+' 列');
     }
+    const chaos=typedRules.find(r=>r.type==='chaos');
+    if(latin&&chaos)chaos.groups.forEach((cells,index)=>add(cells,'box',9,
+      '混沌构建第 '+(index+1)+' 宫（低语跨宫，黑点与拉链同宫）'));
     const regions=authoredRegions.filter(group=>
       Array.isArray(group)&&group.length===9);
     const listed=regions.map(group=>group.map(pair=>point(pair,rows,cols)));
@@ -700,7 +704,7 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
       }
       continue;
     }
-    if(['classic_sudoku','latin_square','mini_regions'].includes(type))continue;
+    if(['classic_sudoku','latin_square','mini_regions','cave','chaos'].includes(type))continue;
     if(type==='anti_kropki_black'||type==='anti_whisper_anchors'){
       const anchors=type==='anti_kropki_black'?cells:cells;
       const group=new Set(cells);
@@ -1250,6 +1254,15 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
     const summary={};
     if(!filter(board,summary))return {status:'variant_conflict',step:null};
     return {status:'path_preview',step:null,summary};
+  }
+  const cave=activeRules.find(r=>r.type==='cave');
+  if(cave&&!trustNotes){
+    if(cave.counts.some(({cell,digit})=>state.values[cell]?state.values[cell]!==digit:
+      !state.candidates[cell]?.includes(digit)))return {status:'variant_conflict',level:0,step:null};
+    if(tier>=3&&!progress.autoProof&&!progress.onlyFocus){
+      const step=caveHint(cave,state,focus);
+      if(step)return {status:'step',level:step.level,step};
+    }
   }
   const searchable=tier===5&&!trustNotes&&canSearchVariant(puzzle,progress.visible,progress.entryId);
   if(searchable)state.marks=progress.cells.map(c=>noteDigits(c,9));
