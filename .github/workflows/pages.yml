@@ -21,6 +21,7 @@ jobs:
       GITHUB_PAGES: 'true'
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact_id }}
+      artifact_name: ${{ steps.artifact.outputs.name }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -109,9 +110,15 @@ jobs:
           name: sudokupadx-wasm-board-screenshots
           path: artifacts/web/*.png
           if-no-files-found: warn
+      # Rebuilding a run can leave an earlier upload under the same name.
+      # A deploy-only retry must reuse the successful build's original name.
+      - name: Name this Pages build
+        id: artifact
+        run: echo "name=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
         id: upload
         with:
+          name: ${{ steps.artifact.outputs.name }}
           path: dist
 
   deploy:
@@ -134,15 +141,17 @@ jobs:
         timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: ${{ needs.web.outputs.artifact_name }}
           ARTIFACT_ID: ${{ needs.web.outputs.artifact_id }}
         run: |
           set -euo pipefail
+          : "${ARTIFACT_NAME:?Missing Pages upload name}"
           : "${ARTIFACT_ID:?Missing Pages upload ID}"
           for delay in 1 2 4 8 16 30; do
             sleep "$delay"
             if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" |
-              jq -e --arg id "$ARTIFACT_ID" 'any(.artifacts[];
-                .name == "github-pages" and (.id | tostring) == $id and .expired == false)' >/dev/null; then
+              jq -e --arg id "$ARTIFACT_ID" --arg name "$ARTIFACT_NAME" 'any(.artifacts[];
+                .name == $name and (.id | tostring) == $id and .expired == false)' >/dev/null; then
               exit 0
             fi
           done
@@ -151,3 +160,5 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ needs.web.outputs.artifact_name }}
