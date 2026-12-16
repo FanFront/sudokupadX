@@ -69,7 +69,7 @@ export function regionView(result,stage){
   const descriptions=[
     '观察 '+name(target)+' 周围的线索和已有标记。',
     '沿黑点和拉链扩展同宫格，低语相邻格必须分开。每宫最终要有九个连通格。',
-    evidence,explanation
+    evidence,result.trials?.length?explanation+' 点「看推导」检查试拼如何产生矛盾。':explanation
   ];
   return {title:titles[stage-1],description:descriptions[stage-1],target,
     candidates:stage===4?'当前为预览。点「执行」'+action+'，可整步撤销。':'',
@@ -97,4 +97,19 @@ export function drawRegionPreview(ctx,preview,size){
     ctx.stroke();
   }
   ctx.restore();
+}
+
+// Use the existing proof player. A hypothetical region is a transient
+// overlay, never a palette edit or a pen stroke in the player's history.
+export function regionWalk(result){
+  if(!result.trials?.length)return;
+  return {cell:result.group[0],walks:result.trials.map((t,i)=>({
+    region:[t.anchor,...t.extra],label:'试拼 '+(i+1),
+    conclusion:'排除这种宫形。'+(i+1<result.trials.length?'继续检查下一种试拼。':result.explanation),
+    steps:[
+      {kind:'assume',cells:[t.anchor,...t.extra],text:t.assumption+'。紫色虚线为临时标记。'},
+      ...t.steps,
+      {kind:'conflict',cells:t.cells,text:t.text+'，这种宫形不成立。'}
+    ]
+  }))};
 }

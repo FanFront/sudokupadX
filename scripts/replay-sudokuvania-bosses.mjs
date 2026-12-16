@@ -26,13 +26,17 @@ for(const entry of bosses){
   g.entryId=entry.id;
   g.proven={};
   g.penLines=[];
-  let colors=0,borders=0;
+  let colors=0,borders=0,trials=0,grouped=0,joint=0,matching=0;
   let steps=0,proofs=0;
   while(!g.solved){
     assert.ok(++steps<=800,entry.id+' stalled');
     const base=nextAdventureHint(puzzle,g,5);
     if(base.status==='region'){
       assert.deepEqual(verifiedUpdates(puzzle,g,base),[]);
+      if(base.trials?.length){
+        trials++;
+        for(const t of base.trials)assert.ok(t.extra.length&&t.cells.length&&t.text);
+      }
       const {mark}=base;
       if(mark.type==='color'){
         const change=JSON.parse(engine.update_cells(JSON.stringify(mark.indices),'color',mark.fill));
@@ -52,6 +56,17 @@ for(const entry of bosses){
     const {step}=hint;
     assert.equal(describeHint(hint,9,g.cells).target,step.cell);
     if(step.method==='variant_contradiction')proofs++;
+    if(step.method==='chaos_joint')joint++;
+    if(step.method==='chaos_shape'){
+      matching++;
+      for(const path of step.walks){
+        assert.equal(path.region.length,9);
+        assert.ok(path.steps.length>=2);
+        assert.ok(path.steps.every(e=>e.text&&e.cells.length));
+        assert.ok(path.steps.every(e=>e.kind!=='split'));
+      }
+    }
+    if(step.method==='chaos_lock'&&step.affectedCells?.length>1)grouped++;
     const primary=verifiedUpdates(puzzle,g,hint);
     assert.ok(primary.length,'No edit at '+steps+' '+step.method+' '+step.cell);
     const edits=withPeerCleanup(puzzle,g,hint,primary);
@@ -71,7 +86,10 @@ for(const entry of bosses){
     assert.equal(marks.closed.length,9);
     assert.deepEqual(marks.issues,[]);
     assert.ok(colors>0&&borders>0);
-    console.log({colors,borders});
+    console.log({colors,borders,joint,grouped,matching,trials});
+    assert.equal(proofs,0);
+    assert.ok(joint&&grouped&&matching);
+    assert.equal(trials,0);
   }
   const report=JSON.parse(engine.check_progress());
   assert.equal(report.mistakes,0);

@@ -135,17 +135,170 @@ function relations(rules){
   return {pairs,sums};
 }
 
-// Search a relaxation: a partial group forbids repetition but does not
-// require all nine digits. No guessed complete partition enters this model.
-function numeric({pairs,sums},groups){
-  const houses=[...lines,...groups],degree=new Uint8Array(81);
-  for(const [a,b] of pairs){degree[a]++;degree[b]++;}
-  for(const triple of sums)for(const i of triple)degree[i]++;
-  let clash='',branches=0,failures=0,example='';
-  const trail=[];
-  function fail(text){
-    failures++;
-    if(!clash){clash=text;example=example||trail.join('，');}
+// A nine-cell region needs a bijection with 1..9. The used-digit mask
+// determines the depth, so at most 512 suffixes need to be checked.
+// Only successful transitions from reachable prefixes contribute support.
+function matching(board,box){
+  const memo=new Map(),support=board.slice();
+  for(const i of box)support[i]=0;
+  function walk(k,used){
+    if(k===9)return true;
+    if(memo.has(used))return memo.get(used);
+    const i=box[k];
+    let ok=false;
+    for(const d of digits[board[i]&~used]){
+      if(!walk(k+1,used|bit(d)))continue;
+      support[i]|=bit(d);
+      ok=true;
+    }
+    memo.set(used,ok);
+    return ok;
+  }
+  if(!walk(0,0))return null;
+  return support;
+}
+
+// The cells of the line outside the region use exactly the same digits
+// as the cells of the region outside that line. Transfer restrictions in
+// both directions, then recheck the remaining slots for distinct digits.
+function supported(board,box,trace){
+  let support=matching(board,box);
+  trace?.(board,support,box);
+  if(!support)return null;
+  const overlaps=lines.filter(line=>!disjoint(line,box)).map(line=>({
+    line,off:box.filter(i=>!line.includes(i)),outside:line.filter(i=>!box.includes(i))
+  }));
+  const mask=cells=>cells.reduce((m,i)=>m|support[i],0);
+  // Capping passes can leave extra candidates, never remove a supported one.
+  for(let pass=0;pass<3;pass++){
+    const before=support.slice();
+    for(const {line,off,outside} of overlaps){
+      const a=mask(off),b=mask(outside);
+      const prior=trace&&support.slice();
+      for(const i of outside)support[i]&=a;
+      for(const i of off)support[i]&=b;
+      trace?.(prior,support,outside,off);
+      trace?.(prior,support,off,outside);
+      const prev=support;
+      support=matching(support,line);
+      trace?.(prev,support,line);
+      if(!support)return null;
+    }
+    const prev=support;
+    support=matching(support,box);
+    trace?.(prev,support,box);
+    if(!support)return null;
+    if(all.every(i=>before[i]===support[i]))break;
+  }
+  return support;
+}
+
+// Recover a small, checkable explanation for a matching result. If a set
+// of k cells has only k digits, those digits are locked there. A smaller
+// union proves that this shape cannot accommodate the house at all.
+function witness(board,house,target,removed){
+  const other=house.filter(i=>i!==target);
+  let best;
+  for(let mask=1;mask<(1<<other.length);mask++){
+    const group=other.filter((_,k)=>mask&(1<<k));
+    if(best&&group.length>=best.group.length)continue;
+    const union=group.reduce((m,i)=>m|board[i],0);
+    if(target==null?digits[union].length<group.length:
+      digits[union].length===group.length&&(union&removed)===removed)best={group,union};
+  }
+  return best;
+}
+
+// Replay just the deductions that feed the selected cell or the failed
+// matching. Nothing here writes back to the engine or the player's ink.
+function shapeWalk(board,box,anchor,target,number,conclusion){
+  const history=[];
+  const result=supported(board,box,(before,after,house,other)=>{
+    if(!after){
+      const {group,union}=witness(before,house);
+      history.push({kind:'conflict',cells:group,
+        text:list(group)+' 共 '+group.length+' 格，却只有 '+digits[union].length+' 种可用数字，无法放齐。'});
+      return;
+    }
+    for(const i of house){
+      if(before[i]===after[i])continue;
+      const removed=before[i]&~after[i];
+      const w=other?null:witness(before,house,i,removed);
+      const sources=other||w.group;
+      const rule=other?'宫与行列去掉交集后，两边要用相同的数字。'+list(other)+' 都没有 '+digits[removed].join('、'):
+        list(sources)+' 这 '+sources.length+' 格占用 '+digits[w.union].join('、');
+      history.push({kind:'deduction',cells:[i,...sources],before:before[i],after:after[i],
+        text:rule+'，所以 '+name(i)+' 只剩 '+digits[after[i]].join('、')+'。'});
+    }
+  });
+  const needed=new Set([target]);
+  const steps=history.reverse().filter(e=>{
+    if(e.kind!=='conflict'&&!needed.has(e.cells[0]))return false;
+    for(const i of e.cells)needed.add(i);
+    return true;
+  }).reverse();
+  const label='宫形 '+number;
+  steps.unshift({kind:'assume',cells:[anchor],text:'查看 '+name(anchor)+' 的第 '+number+' 种宫形。虚线内九格要恰好放齐 1 至 9。'});
+  return {matching:true,region:box,label,steps,conclusion:(result?'这种形状下 '+name(target)+' 可取 '+digits[result[target]].join('、')+'。':
+    '这种形状不可行。')+conclusion};
+}
+
+function matchShapes(board,index,progress){
+  const memo=new Map(),bad=new Set();
+  for(const i of all.slice().sort((a,b)=>index[a].length-index[b].length)){
+    const options=index[i];
+    if(options.length>200)break;
+    const union=new Uint16Array(81);
+    for(const box of options){
+      if(!memo.has(box))memo.set(box,supported(board,box));
+      const support=memo.get(box);
+      if(!support){bad.add(box);continue;}
+      for(const j of all)union[j]|=support[j];
+    }
+    if(!union[i])return {conflict:true};
+    for(const j of all){
+      if(union[j]===board[j])continue;
+      const before=digits[board[j]],remaining=digits[union[j]];
+      const removed=before.filter(d=>!remaining.includes(d));
+      const {center=[],corner=[]}=progress.cells[j],notes=[...center,...corner];
+      if(remaining.length>1&&notes.length&&!notes.some(d=>removed.includes(+d)))continue;
+      const viable=options.filter(b=>!bad.has(b));
+      const common=intersect(viable);
+      const conclusion='合并所有可行宫形，'+name(j)+' 只剩 '+remaining.join('、')+'。';
+      const walks=options.map((box,k)=>shapeWalk(board,box,i,j,k+1,conclusion));
+      const reason=name(i)+' 所在宫有 '+options.length+' 种待查形状。宫和行列都要放齐 1 至 9，去掉交集后，两边用的数字必须相同。'+
+        conclusion+'点「看推导」可逐个核对。';
+      return {step:{method:'chaos_shape',level:4,adventure:true,cell:j,removed,before,remaining,
+        sources:common,reason,walks}};
+    }
+  }
+  return {bad};
+}
+
+// A single proposed shape, followed only by deterministic propagation.
+function trial({pairs,sums},groups,board){
+  const houses=[...lines,...groups];
+  let clash;
+  const last=new Map(),history=[];
+  function record(m,i,after,sources,rule){
+    if(m[i]===after)return;
+    const cells=[i,...sources.filter(j=>j!==i)];
+    const event={kind:'deduction',cells,before:m[i],after,
+      text:rule+'，'+name(i)+' 从 '+digits[m[i]].join('、')+' 缩到 '+digits[after].join('、')+'。'};
+    history.push({event,parents:cells.map(j=>last.get(j)).filter(Boolean)});
+    last.set(i,history.at(-1));
+    m[i]=after;
+  }
+  function fail(text,cells){
+    // Trace only the changes needed by this contradiction, in forward order.
+    const used=new Set();
+    function trace(change){
+      if(!change||used.has(change))return;
+      used.add(change);
+      change.parents.forEach(trace);
+    }
+    cells.forEach(i=>trace(last.get(i)));
+    clash={text,cells,steps:history.filter(change=>used.has(change)).map(change=>change.event)};
     return false;
   }
   function propagate(m){
@@ -156,11 +309,11 @@ function numeric({pairs,sums},groups){
         let fixed=0,seen=0,twice=0;
         for(const i of house){
           const v=m[i];
-          if(!v)return fail(name(i)+' 已无可填数字');
+          if(!v)return fail(name(i)+' 已无可填数字',[i]);
           if(only(v)){
             if(fixed&v){
               const other=house.find(j=>m[j]===v&&j!==i);
-              return fail(name(other)+' 与 '+name(i)+' 同组重复 '+digits[v][0]);
+              return fail(name(other)+' 与 '+name(i)+' 同组重复 '+digits[v][0],[other,i]);
             }
             fixed|=v;
           }
@@ -170,23 +323,32 @@ function numeric({pairs,sums},groups){
           const k=houses.indexOf(house);
           const label=k<18?'第 '+(1+Math.floor(k/2))+(k%2?' 列':' 行'):
             k===houses.length-1?'这个九格组':name(house[0])+' 所在宫';
-          if(!clash&&!trail.length)example='该组各格剩余候选为 '+house.map(i=>name(i)+'〔'+digits[m[i]].join('')+'〕').join('、');
-          return fail(label+'无处填 '+digits[511&~seen][0]);
+          return fail(label+'无处填 '+digits[511&~seen][0],house);
         }
         for(const i of house){
           const v=m[i];
           if(only(v))continue;
           const one=house.length===9?v&~twice:0;
           const next=one||v&~fixed;
-          if(!next)return fail(name(i)+' 已无可填数字');
-          if(one&&(one&(one-1)))return fail(digits[one].join('、')+' 都只能填在 '+name(i));
-          if(next!==v){m[i]=next;changed=true;}
+          if(!next)return fail(name(i)+' 已无可填数字',[i,...house.filter(j=>only(m[j])&&(v&m[j]))]);
+          if(one&&(one&(one-1)))return fail(digits[one].join('、')+' 都只能填在 '+name(i),[i,...house.filter(j=>j!==i)]);
+          if(next!==v){
+            const sources=one?house:house.filter(j=>only(m[j])&&(m[j]&v));
+            const k=houses.indexOf(house);
+            const label=k<18?'第 '+(1+Math.floor(k/2))+(k%2?' 列':' 行'):
+              k===houses.length-1?'试拼的宫':name(house[0])+' 所在同宫组';
+            record(m,i,next,sources,label+(one?'只有这里能放 '+digits[next][0]:'已有 '+digits[v&~next].join('、')));
+            changed=true;
+          }
         }
       }
       for(const [a,b,t] of pairs){
         const x=m[a]&t[m[b]],y=m[b]&t[m[a]];
-        if(!x||!y)return fail(name(a)+' 和 '+name(b)+' 没有可行配对');
-        if(x!==m[a]||y!==m[b]){m[a]=x;m[b]=y;changed=true;}
+        if(!x||!y)return fail(name(a)+' 和 '+name(b)+' 没有可行配对',[a,b]);
+        if(x!==m[a]||y!==m[b]){
+          const rule=t[1]===bit(2)?'黑点两端必须互为两倍':'低语两端必须相差至少 5';
+          record(m,a,x,[b],rule);record(m,b,y,[a],rule);changed=true;
+        }
       }
       for(const [a,b,c] of sums){
         let x=0,y=0,z=0;
@@ -194,38 +356,18 @@ function numeric({pairs,sums},groups){
           const other=(m[c]>>d)&m[b]&~bit(d);
           if(other){x|=bit(d);y|=other;z|=other<<d;}
         }
-        if(!x)return fail(name(a)+' 与 '+name(b)+' 的和无法填入 '+name(c));
-        if(x!==m[a]||y!==m[b]||z!==m[c]){m[a]=x;m[b]=y;m[c]=z;changed=true;}
+        if(!x)return fail(name(a)+' 与 '+name(b)+' 的和无法填入 '+name(c),[a,b,c]);
+        if(x!==m[a]||y!==m[b]||z!==m[c]){
+          const rule='拉链要求 '+name(a)+' 与 '+name(b)+' 的和等于 '+name(c);
+          record(m,a,x,[b,c],rule);record(m,b,y,[a,c],rule);record(m,c,z,[a,b],rule);
+          changed=true;
+        }
       }
     }while(changed);
     return true;
   }
-  let nodes=0;
-  function solve(m){
-    if(++nodes>250000)throw Error('分宫推理达到搜索上限');
-    if(!propagate(m))return null;
-    let best=-1,cost=100;
-    for(let i=0;i<81;i++)if(!only(m[i])){
-      const score=digits[m[i]].length/(degree[i]+1);
-      if(score<cost){best=i;cost=score;}
-    }
-    if(best<0)return m;
-    branches++;
-    for(const d of digits[m[best]]){
-      const next=m.slice();next[best]=bit(d);
-      if(!clash)trail.push(name(best)+' 取 '+d);
-      const solved=solve(next);
-      trail.pop();
-      if(solved)return solved;
-    }
-    return null;
-  }
-  return {solve,detail(){
-    if(!branches)return example?example+'，所以'+clash+'。':'直接排除就会出现矛盾。';
-    return example?'共检查 '+failures+' 条失败路径。举例，'+example+'，导致'+clash+'。':'直接排除就会出现矛盾。';
-  },explanation(){
-    return branches?'所有分支都矛盾。其中一条推到 '+clash:clash;
-  }};
+  propagate(board.slice());
+  return clash;
 }
 
 // Work only with this position. A new digit, color or border can change
@@ -248,6 +390,7 @@ export function nextChaosMark(clues,progress,state,focus,tier,stalled){
   let boxes=shapes(links);
   const invalid=()=>({status:'variant_conflict',step:null});
   const excluded=[];
+  let matched=false;
   for(let round=0;round<12;round++){
     const result=prune(boxes,board);
     if(!result)return invalid();
@@ -269,12 +412,24 @@ export function nextChaosMark(clues,progress,state,focus,tier,stalled){
         'R9C2 向上被低语隔开，向左绕行又会撞上与 R8C2 同宫的黑点。只能经过 R9C3 接上拉链和两端的黑点，合计九格。':
         options.length===1?'从 '+name(i)+' 出发，按当前数字和标记向上下左右扩展，只剩这一种连通九格。':
         '从 '+name(i)+' 出发，保留的 '+options.length+' 种九格形状都包含这 '+group.length+' 格。还差 '+(9-group.length)+' 格，先不封宫。';
-      const evidence=excluded.at(-1)||(rejected?premise+'例如试选 '+list(rejected.box)+'，'+rejected.reason+'。':
+      const evidence=excluded.length?excluded[0].assumption+'，'+excluded[0].text+'。'+
+        (excluded.length>1?'共排除 '+excluded.length+' 种试拼，可逐一查看推导。':''):
+        matched?'排除无法放齐 1 至 9 或与行列冲突的宫形后，检查剩下宫形共有的格子。':(rejected?premise+'例如试选 '+list(rejected.box)+'，'+rejected.reason+'。':
         '若黑点跨宫，R8C1 最多连出两格。若拉链跨宫，R8C8 最多连出三格。只有低语跨宫，黑点和拉链不能拆开。');
       return {status:'region',step:null,group,mark,explanation,evidence,
-        level:excluded.length?5:3};
+        trials:excluded,level:excluded.length?5:matched?4:3};
     }
-    if(!stalled||tier<5)return;
+    if(!stalled||tier<4)return;
+    const match=matchShapes(board,index,progress);
+    if(match.conflict)return invalid();
+    if(match.step&&!progress.regionOnly&&!excluded.length)
+      return {status:'step',level:4,step:match.step};
+    if(match.bad?.size){
+      boxes=boxes.filter(b=>!match.bad.has(b));
+      matched=true;
+      continue;
+    }
+    if(tier<5)return;
     // Test a few small shape families only once ordinary digit hints dry up.
     let removed=false;
     for(const g of groups.sort((a,b)=>index[a[0]].length-index[b[0]].length)){
@@ -282,9 +437,11 @@ export function nextChaosMark(clues,progress,state,focus,tier,stalled){
       if(options.length<2||options.length>12)continue;
       const bad=[];
       for(const b of options){
-        const test=numeric(rel,[...groups,b]);
-        if(test.solve(board.slice()))continue;
-        excluded.push('若把 '+list(b.filter(i=>!g.includes(i)))+' 加入 '+name(g[0])+' 所在宫，'+test.explanation()+'。'+test.detail());
+        const conflict=trial(rel,[...groups,b],board);
+        if(!conflict)continue;
+        const extra=b.filter(i=>!g.includes(i));
+        excluded.push({...conflict,extra,anchor:g[0],
+          assumption:'若把 '+list(extra)+' 加入 '+name(g[0])+' 所在宫'});
         bad.push(b);
       }
       if(bad.length){

@@ -2,6 +2,7 @@
 import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
+  chaos_joint:'线索联合推理',chaos_lock:'必含数字锁定',chaos_shape:'宫形与数字匹配',
   cave:'洞穴照明',map_search:'分区联合推理',map_portal:'通道分区',map_mini:'隐藏小盘',map_recipe:'食物配方',
   map_secret:'城堡外的线索',map_title:'标题谜题',map_throne:'王座厅分宫指引',
   factory_chain:'工厂禁马推理',map_whispers:'耳语线联合推理',
@@ -151,7 +152,7 @@ export function describeHint(response,size,cells=[]){
         :TECHNIQUES[step.method]||step.label||step.method)+' · 技巧等级 '+level+' · 建议 '+impact.label,
     description:(conditional?'【基于玩家手记的条件推理，不是已证明的排除】 ':'')+
       cellName(step.cell,size)+'：'+rationale+
-      ' 由此'+action+'。'+(sourceCells.length?
+      ' 由此'+action+'。'+(sourceCells.length&&!step.method.startsWith('chaos_')?
         ' 参考格：'+sourceCells.slice(0,12).map(i=>cellName(i,size)).join('、')+
         (sourceCells.length>12?' 等':'')+'。':'')+
       (also.length?' 同一证明还可以从 '+also.slice(0,18).map(i=>

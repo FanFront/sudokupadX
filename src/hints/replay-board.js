@@ -5,7 +5,7 @@ export function replayBoard(path,index){
   let marks=new Map();
   if(index<0||index>=path.steps.length)return marks;
   const parents=[];
-  marks.set(path.steps[0].cells[0],{digit:path.digit,trial:true});
+  if(!path.region)marks.set(path.steps[0].cells[0],{digit:path.digit,trial:true});
   for(let i=1;i<=index;i++){
     const event=path.steps[i],cell=event.cells[0];
     if(event.kind==='split'||event.kind==='closed'){

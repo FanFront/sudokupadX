@@ -1,3 +1,4 @@
+import {jointLineStep} from './chaos-lines.js';
 import {nextChaosMark} from './chaos-proof.js';
 import {caveHint} from './boss-layout.js';
 import {originalMap} from './map-crossings.js';
@@ -1411,6 +1412,10 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       }
     }
   }
+  if(chaos&&!step&&!trustNotes&&tier>=4&&!progress.regionOnly){
+    step=jointLineStep(state,houses,activeRules,progress);
+    if(step?.conflict)return {status:'variant_conflict',step:null};
+  }
   if(chaos&&!trustNotes&&tier>=3&&chaos.marks.closed.length<9&&
     (progress.regionOnly||!step||progress.regionTurn)){
     const region=nextChaosMark(activeRules,progress,state,focus,tier,!step);
@@ -1421,7 +1426,8 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       return {status:'variant_conflict',step:null};
     // A known digit outranks a partial fill, but allow a completed
     // nine-cell boundary to be recorded between consecutive placements.
-    if(region&&(progress.regionOnly||step?.remaining?.length!==1||region.group?.length===9||
+    if(region?.step)step=region.step;
+    else if(region&&(progress.regionOnly||step?.remaining?.length!==1||region.group?.length===9||
        region.status==='variant_conflict'))return region;
     if(progress.regionOnly)return {status:'region_wait',step:null};
   }
@@ -1433,7 +1439,7 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       if(before)proofDomains[i]=before.filter(d=>!progress.proven[i]||progress.proven[i].includes(d));
     }
     step.proofDomains=proofDomains;
-    if(Object.keys(progress.proven).length)
+    if(!step.method.startsWith('chaos_')&&Object.keys(progress.proven).length)
       step.reason='结合此前已验证的候选排除，'+step.reason;
   }
   if(step)return {status:'step',level:step.level,step};
