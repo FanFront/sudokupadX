@@ -1,4 +1,4 @@
-import {regionView,drawRegionPreview} from './hints/chaos-marks.js';
+import {regionView,drawRegionPreview,regionWalk} from './hints/chaos-marks.js';
 import {drawBossLayout} from './hints/boss-layout.js';
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -199,7 +199,7 @@ function setWalk(step){
   if(!step?.walks?.length)return;
   walk={paths:step.walks,index:0,step,expanded:false};
   const select=$('walkBranch');
-  select.replaceChildren(...walk.paths.map((path,i)=>new Option('假设 '+path.digit,String(i))));
+  select.replaceChildren(...walk.paths.map((path,i)=>new Option(path.label||'假设 '+path.digit,String(i))));
   select.hidden=walk.paths.length<2;
   $('walkOpen').hidden=false;
 }
@@ -214,14 +214,15 @@ function showWalk(index=0){
   const event=path.steps[walk.index];
   $('walkDetail').hidden=!walk.step.walks[branch].steps.some(e=>e.batch);
   $('walkDetail').textContent=walk.expanded?'合并':'逐格';
-  const target=walk.step.cell;
+  const target=path.matching?walk.step.cell:(path.region?.[0]??walk.step.cell);
   const location=i=>'R'+(Math.floor(i/puzzle.cols)+1)+'C'+(i%puzzle.cols+1);
   const tags={assume:'假设',deduction:'推导',conflict:'矛盾',split:'分情况',closed:'合并分支'};
   $('hintPanel').classList.add('walking');
   $('hintWalk').hidden=false;
-  $('hintTitle').textContent=location(target)+' · '+(event?tags[event.kind]:'排除')+
+  const phase=path.matching&&event?.kind==='assume'?path.label:tags[event?.kind];
+  $('hintTitle').textContent=location(target)+' · '+(phase||(path.region?'结论':'排除'))+
     (path.partial?' · 分支示例':'');
-  $('walkText').textContent=walk.index===0?replayIntro(path,walk.step.compared,location(target)):
+  $('walkText').textContent=path.region?(event?.text||path.conclusion):walk.index===0?replayIntro(path,walk.step.compared,location(target)):
     event?replayCaption(path,walk.index,location):replayConclusion(walk.step,branch,location(target));
   $('walkText').scrollTop=0;
   $('walkPrev').disabled=walk.index===0&&branch===0;
@@ -240,7 +241,7 @@ function showWalk(index=0){
     $('walkJump').dataset.index=String(jump.index);
   }
   const [cell,...sources]=event?.cells||[target];
-  currentHint={preview:replayBoard(path,walk.index),target:cell,sources:event?.batch?[]:sources,
+  currentHint={preview:replayBoard(path,walk.index),trialRegion:event&&path.region,target:cell,sources:event?.batch?[]:sources,
     concealed:true,affectedCells:event?.batch?sources:[],removed:[],
     conflict:['conflict','closed'].includes(event?.kind),assumptionBased:['assume','split'].includes(event?.kind)};
   focusHintTarget(cell);
@@ -363,6 +364,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
       if(applyAutomatically){await applyRegion(originalResult,proven);return;}
       confirmedPreview=originalResult;
       $('hintApply').textContent='执行';
+      setWalk(regionWalk(originalResult));
       hintGuide={method:'region',result:originalResult,data:regionView(originalResult,4)};
       revealHint(4);
       return;
@@ -1376,6 +1378,13 @@ function draw() {
   // Solver-drawn lines, circles and crosses belong beneath *all* cell ink.
   // Keep these marks visible through fog, without allowing them to obscure
   // original givens, player values or corner/center pencil marks.
+  if(currentHint?.trialRegion){
+    ctx.save();
+    ctx.strokeStyle='#945dc4';ctx.setLineDash([5,3]);ctx.lineWidth=2.5;
+    for(const i of currentHint.trialRegion)
+      ctx.strokeRect(i%9*CELL+5,Math.floor(i/9)*CELL+5,CELL-10,CELL-10);
+    ctx.restore();
+  }
   if(currentHint?.region)drawRegionPreview(ctx,currentHint.region,CELL);
   else if(bossLayout)drawBossLayout(ctx,bossLayout,CELL);
   drawPenLines(ctx,penLines,CELL,clip);
@@ -1393,7 +1402,7 @@ function draw() {
     ctx.save();
     for(const source of currentHint.sources){
       const x=(source%puzzle.cols)*CELL,y=Math.floor(source/puzzle.cols)*CELL;
-      ctx.strokeStyle=currentHint.assumptionBased?'#8c6cb6':'#169a74';
+      ctx.strokeStyle=currentHint.trialRegion&&currentHint.conflict?'#c32929':currentHint.assumptionBased?'#8c6cb6':'#169a74';
        ctx.lineWidth=2.5;
        if(currentHint.assumptionBased)ctx.setLineDash([4,3]);
       ctx.strokeRect(x+2,y+2,CELL-4,CELL-4);
