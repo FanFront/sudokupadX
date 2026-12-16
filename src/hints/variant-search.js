@@ -1,3 +1,4 @@
+import {typedConstraints} from './constraint-data.js';
 import {adventureLine} from './adventure-lines.js';
 import {blinkFilter,blinkReason} from './blink.js';
 import {creatorLine,derive,explain,cheaper,groupPeers} from './walkthrough.js';
@@ -8,7 +9,9 @@ import {adventureHintCoverage} from './coverage.js';
 export function canSearchVariant(puzzle,visible,id){
   return puzzle?.rows===9&&puzzle.cols===9&&visible?.length===81&&
     visible.every(v=>v===true)&&adventureHintCoverage(id)?.status==='certified'&&
-    puzzle.hintConstraints?.some(r=>r.type==='classic_sudoku');
+    (id==='boss-mtrhhm8g95'?typedConstraints(puzzle,{visible}).some(r=>r.type==='chaos'):
+      puzzle.hintConstraints?.some(r=>r.type==='classic_sudoku')&&
+      (id!=='boss-84lyno986x'||typedConstraints(puzzle,{visible}).some(r=>r.type==='cave')));
 }
 
 const bit=d=>1<<(d-1);
@@ -68,7 +71,7 @@ const LIMIT=Symbol('budget');
 // but even this larger set must have no completion before we remove a digit.
 // A witness is only used to choose a branch. It is never returned as a hint.
 export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,onlyFocus=false){
-  if(!state.creator&&(!rules.some(r=>r.type==='classic_sudoku')||state.values.length!==81))return null;
+  if(!state.creator&&(!rules.some(r=>r.type==='classic_sudoku'||r.type==='chaos')||state.values.length!==81))return null;
   const start=Uint16Array.from(state.values,(v,i)=>v?bit(v):mask(state.candidates[i]||[]));
   const model=compileVariant(puzzle,houses,rules,start);
   if(!model||model.status)return model;
@@ -269,6 +272,33 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
   return {status:onlyFocus?'focus_unproved':'stalled',level:5,step:null};
 }
 
+// Within a certified chaos region the center and both pairs must all
+// differ. Bounds alone miss gaps in the domains and repeated summands.
+function regionZipper(cells){
+  const mid=cells.length>>1,tuples=[];
+  for(let sum=3;sum<=9;sum++){
+    const tuple=[];tuple[mid]=bit(sum);
+    function pair(k,used){
+      if(k===mid){tuples.push(tuple.slice());return;}
+      for(let left=1;left<sum;left++){
+        const a=bit(left),b=bit(sum-left);
+        if(a===b||(used&(a|b)))continue;
+        tuple[k]=a;tuple[cells.length-1-k]=b;
+        pair(k+1,used|a|b);
+      }
+    }
+    pair(0,bit(sum));
+  }
+  return board=>{
+    const keep=new Uint16Array(cells.length);
+    for(const row of tuples){
+      if(row.some((v,k)=>!(board[cells[k]]&v)))continue;
+      for(let k=0;k<row.length;k++)keep[k]|=row[k];
+    }
+    return keep[0]?keep:null;
+  };
+}
+
 export function compileVariant(puzzle,houses,rules,start){
   const initial=start.slice();
   const groups=houses.map(h=>h.cells);
@@ -276,6 +306,7 @@ export function compileVariant(puzzle,houses,rules,start){
   const sums=[],lines=[];
   for(const r of rules){
     const c=r.cells;
+    if(r.type==='cave')for(const {cell,digit} of r.counts)initial[cell]&=bit(digit);
     if(['renban','between','region_sum','entropic','modular'].includes(r.type))
       lines.push({type:r.type,cells:c,allowed:creatorLine(r,puzzle.cols)});
     const extra=adventureLine(r);
@@ -310,6 +341,10 @@ export function compileVariant(puzzle,houses,rules,start){
     }
     if(r.type==='arrow')sums.push({type:r.type,cells:c.slice(1),head:c[0]});
     if(r.type==='zipline'){
+      if((c.length===3||c.length===5)&&rules.some(x=>x.type==='chaos')&&
+         groups.some(group=>c.every(i=>group.includes(i))))
+        lines.push({type:r.type,cells:c,allowed:regionZipper(c),
+          reason:'这条拉链线在同一宫内。两端等距数字的和等于中心数，整条线上不能重复。'});
       const mid=c.length>>1;
       for(let j=0;j<mid;j++)sums.push({type:r.type,cells:[c[j],c[c.length-1-j]],head:c[mid]});
     }

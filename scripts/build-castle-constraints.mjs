@@ -33,7 +33,24 @@ const missiles=dragonArrows.map(arrow=>{
   return {type:'missile',cells:[cell(arrow[0]),...missilePath(tip,dr,dc,dragonWalls)],
     dr,dc,walls:dragonWalls};
 });
+// Geometry only. Recheck the unique layouts against the clues with
+// scripts/verify-boss-layouts.py. No solved Sudoku digits are stored.
+const cave={type:'cave',cells:[0,8,24,29,35,62,63,67,68],
+  walls:[0, 5, 8, 9, 10, 11, 12, 21, 24, 25, 26, 27, 29, 30, 35, 43, 44, 47, 56, 59, 62, 63, 65, 67, 68, 74, 76],
+  lamps:[1, 7, 17, 20, 23, 34, 38, 53, 54, 58, 61, 64, 66, 71, 72, 77]};
+const chaos={type:'chaos',cells:all,cross:'whisper',groups:[
+    [0, 1, 2, 3, 4, 5, 6, 7, 8],
+    [9, 18, 27, 36, 45, 54, 63, 64, 72],
+    [10, 11, 12, 13, 14, 15, 19, 23, 24],
+    [16, 17, 25, 26, 31, 32, 33, 34, 35],
+    [20, 21, 22, 28, 29, 30, 38, 39, 47],
+    [37, 46, 55, 56, 65, 66, 73, 74, 75],
+    [40, 41, 42, 43, 44, 51, 53, 60, 62],
+    [48, 49, 50, 57, 58, 59, 67, 68, 69],
+    [52, 61, 70, 71, 76, 77, 78, 79, 80]
+]};
 export const castleRules={
+  'boss-84lyno986x':[classic,cave],
   'boss-boss-hot-cuisine':[classic,
     ...[[22,12,21],[54,34,45],[55,74,65],[76,85,86],[83,81,92],
       [88,98,89],[56,47,57],[28,29,18],[15,27,26]].map(c=>rule('hot_arrow',c)),
@@ -64,7 +81,7 @@ export const castleRules={
     ...[[21,31],[42,52],[13,14],[55,56],[93,94],[27,28]].map(c=>dot(c,'black')),
     ...[[21,1,20],[41,1,20],[93,-10,19],[59,-1,25],[19,-1,14],[19,10,14]]
       .map(([start,step,sum])=>rule('x_sums',line(start,step,9),{sum}))],
-  'boss-mtrhhm8g95':[{type:'latin_square',cells:all},
+  'boss-mtrhhm8g95':[{type:'latin_square',cells:all},chaos,
     ...[[26,27],[28,29],[52,62],[71,81],[81,82],[84,94],[64,65]].map(c=>dot(c,'black')),
     ...[[12,22,21],[82,92],[27,28,18],[79,78,87,96],[15,25]].map(c=>rule('whisper',c)),
     ...[[62,72,73,83,94],[78,88,98,97,96],[39,38,47,48,49],[65,75,66]].map(c=>rule('zipline',c))],

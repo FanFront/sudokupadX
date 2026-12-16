@@ -1,3 +1,4 @@
+import {caveCounts,validChaos} from './boss-layout.js';
 // A puzzle's solver rules must be *typed data*, never inferred from strokes,
 // colors, line thickness, overlay backgrounds, or human-language rule prose.
 // The compact SudokuPad SCL format frequently stores artwork only.
@@ -6,7 +7,7 @@ import {blinkCells} from './blink.js';
 const TYPES=new Set([
   'hall_dot','hall_arrow','map_grid','map_book','map_coins','map_eye',
   'hot_arrow','hot_sandwich','recipe_sum','missile',
-  'blink','latin_square','mini_regions','star_count',
+  'chaos','cave','blink','latin_square','mini_regions','star_count',
   'killer','kropki','xv','whisper','thermo','renban','between',
   'entropic','modular','region_sum','arrow','reverse_thermo',
   'palindrome','parity_line','zipline','prime_sum','anti_xv',
@@ -57,7 +58,7 @@ export function typedConstraints(puzzle,progress){
       ?[...raw.circle,...raw.shaft]:raw.cells;
     const cells=positions(items,rows,cols,
       ['map_grid','map_coins','star_count','mini_regions','anti_king','anti_knight','anti_xv','lava',
-        'classic_sudoku','latin_square','anti_knight_anchors','anti_kropki_black',
+        'classic_sudoku','latin_square','chaos','anti_knight_anchors','anti_kropki_black',
         'anti_whisper_anchors','indexing_rows','odd','even'].includes(type)?121:20);
     // An unlocked constraint may span fog. Its already visible local parts
     // can be used independently; the solver must still reject hidden
@@ -72,6 +73,20 @@ export function typedConstraints(puzzle,progress){
       if(!extra||!extra.some(i=>progress.visible[i]===true))continue;
     }
     const rule={type,cells};
+    if(type==='cave'||type==='chaos'){
+      if(rows!==9||cols!==9||progress.visible.length!==81||!progress.visible.every(v=>v===true))continue;
+      if(type==='cave'){
+        if(puzzle.key!=='sxsm_SkepticalMario_41db5750c4ba7e770b5c7ae1a1755136'||cells.length!==9)continue;
+        rule.lamps=positions(raw.lamps,9,9,81);
+        rule.walls=positions(raw.walls,9,9,81);
+        rule.counts=caveCounts(rule);
+        if(!rule.counts)continue;
+      }else{
+        if(puzzle.key!=='sxsm_SkepticalMario_83951de9165b6f80c766180fc791d5cd'||cells.length!==81||
+          raw.cross!=='whisper'||!Array.isArray(raw.groups)||raw.groups.length!==9)continue;
+        rule.groups=raw.groups.map(g=>positions(g,9,9,9));
+      }
+    }
     if((type==='hall_dot'||type==='hall_arrow')&&cells.length!==2)continue;
     if(type==='map_grid'){
       const n=Math.sqrt(cells.length);
@@ -255,5 +270,5 @@ export function typedConstraints(puzzle,progress){
     }
     constraints.push(rule);
   }
-  return constraints;
+  return constraints.filter(r=>r.type!=='chaos'||validChaos(r.groups,constraints));
 }

@@ -17,6 +17,8 @@ const cases=[
   ['mfhh567b60','9 × 9'],
   ['k7qc98e00u','9 × 9'],
   ['boss-6cn54q09sv','9 × 9'],
+  ['boss-84lyno986x','9 × 9'],
+  ['boss-mtrhhm8g95','9 × 9'],
   ['super-linked-u6cj0y3fzy','9 × 9'],
   ['generated-adventure-1','27 × 27'],
   ['generated-adventure-1-boss-1','9 × 9'],
@@ -149,6 +151,19 @@ try{
     await page.screenshot({path:`artifacts/web/${id}.png`});
     assert.equal(await page.locator('#gameScreen').isVisible(),true);
     assert.equal(await page.locator('#homeScreen').isHidden(),true);
+    if(id==='boss-84lyno986x'||id==='boss-mtrhhm8g95'){
+      await page.locator('#hintButton').click();
+      const layout=page.locator('#bossLayout');
+      await layout.click();
+      assert.equal(await layout.getAttribute('aria-pressed'),'true');
+      await page.locator('#hintApply').click();
+      await page.waitForFunction(()=>document.querySelector('#hintTitle')?.textContent.includes('已执行'));
+      assert.equal(await layout.getAttribute('aria-pressed'),'true');
+      await page.screenshot({path:'artifacts/web/'+id+'-layout.png'});
+      await layout.click();
+      assert.equal(await layout.getAttribute('aria-pressed'),'false');
+      await page.locator('#hintClose').click();
+    }
     if(id==='super-linked-u6cj0y3fzy'){
       // No cell selection: let the solver choose the short whisper conflict.
       const canvas=page.locator('#boardCanvas');

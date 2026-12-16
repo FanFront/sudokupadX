@@ -18,7 +18,7 @@ for(const id of Object.keys(castleRules)){
     const digits=Array.from(p.metadata.solution,Number);
     const [rows,cols]=file.sourceDimensions;
     assert.equal(digits.length,rows*cols);
-    const puzzle={rows,cols,hintConstraints:file.constraints};
+    const puzzle={key:p.id,rows,cols,hintConstraints:file.constraints};
     const rules=typedConstraints(puzzle,{visible:Array(digits.length).fill(true)});
     assert.equal(rules.length,file.constraints.length);
     for(const {a,b,test,type} of pairRules(puzzle,rules))
@@ -91,7 +91,7 @@ test('unknown jigsaw partitions never supply box or hidden area deductions',()=>
   }
 });
 
-test('partial rules give safe local hints without opening full-board contradiction search',()=>{
+test('partial or unbound rules give safe local hints without opening full-board contradiction search',()=>{
   for(const id of ['boss-boss-saving-grace','boss-boss-a-nights-tale','boss-mtrhhm8g95',
     'boss-boss-bone-constrictor','super-linked-gidcd5jrz7','super-linked-bpij5pdi3x',
     'super-linked-64c4lkb5ss']){
@@ -132,3 +132,42 @@ test('star counts respect indivisible groups, a filled quota and hidden stars',(
   puzzle.hintConstraints=[{...rule,weights:rule.weights.map(()=>1)}];
   assert.deepEqual(typedConstraints(puzzle,{visible}),[]);
 });
+
+for(const id of ['boss-84lyno986x','boss-mtrhhm8g95']){
+  test(id+' uses certified geometry only on a fully revealed original board',()=>{
+    const {data}=readScl(read(id+'.scl'));
+    const puzzle={key:data.id,rows:9,cols:9,hintConstraints:castleRules[id],
+      cells:data.cells.flat().map(c=>({given:c.value??null}))};
+    const g={entryId:id,visible:Array(81).fill(true),cells:puzzle.cells.map(()=>({center:[],corner:[]}))};
+    const rules=typedConstraints(puzzle,g);
+    const layout=rules.find(r=>['cave','chaos'].includes(r.type));
+    assert.ok(layout);
+    assert.equal(canSearchVariant(puzzle,g.visible,id),true);
+    const answer=Array.from(data.metadata.solution,Number);
+    if(layout.type==='cave'){
+      assert.equal(layout.counts.length,25);
+      for(const {cell,digit} of layout.counts)assert.equal(digit,answer[cell]);
+      const hint=nextAdventureHint(puzzle,g);
+      assert.equal(hint.step.method,'cave');
+      assert.equal(hint.step.remaining[0],answer[hint.step.cell]);
+      g.cells[0].value='4';
+      assert.equal(nextAdventureHint(puzzle,g).status,'variant_conflict');
+    }else{
+      for(const group of layout.groups)
+        assert.equal(group.map(i=>answer[i]).sort().join(''),'123456789');
+      // The entire top row is also one region. Store that house once.
+      assert.equal(gridsAndHouses(puzzle,rules).houses.length,26);
+    }
+    for(const changed of [{...puzzle,key:'other'},structuredClone(puzzle)]){
+      if(changed.key===puzzle.key){
+        const bad=changed.hintConstraints[1];
+        if(bad.type==='cave')bad.lamps[0]=0;
+        else [bad.groups[0][0],bad.groups[8][0]]=[bad.groups[8][0],bad.groups[0][0]];
+      }
+      assert.equal(canSearchVariant(changed,g.visible,id),false);
+    }
+    g.visible[55]=false;
+    assert.ok(!typedConstraints(puzzle,g).some(r=>r.type===layout.type));
+    assert.equal(canSearchVariant(puzzle,g.visible,id),false);
+  });
+}
