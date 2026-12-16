@@ -1,3 +1,4 @@
+import {planMark,inspectChaos} from '../src/hints/chaos-marks.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -32,12 +33,15 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
     // deliberately misleading single pencil mark on the selected square.
     const mini=puzzle.hintConstraints.find(r=>r.type==='mini_regions');
     const target=puzzle.cells.findIndex((c,i)=>c.given==null&&(!mini||mini.cells.includes(i)));
-    if(id==='boss-mtrhhm8g95'){
-      const start=nextAdventureHint(puzzle,progress,5);
-      assert.equal(start.status,'chaos_proof');
-      progress.chaosGroups=start.proof.groups;
-    }
     const marked=structuredClone(progress);
+    if(id==='boss-mtrhhm8g95'){
+      // Verify the single-square proof with all player borders present.
+      // Replay itself still starts completely blank.
+      for(const group of puzzle.hintConstraints[1].groups){
+        const mark=planMark(group,{walls:[]},{cells:marked.cells.map(()=>({color:'filled'}))});
+        marked.penLines=[...(marked.penLines||[]),...mark.lines];
+      }
+    }
     marked.onlyFocus=true;
     marked.cells[target].center=[String(solution[target]%9+1)];
     const direct=nextAdventureHint(puzzle,marked,5,target);
@@ -55,6 +59,15 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
     for(let turn=0;turn<(full?810:Number(process.env.REPLAY_STEPS||steps));turn++){
       progress.proven=currentDomains(history,progress.visible);
       const base=nextAdventureHint(puzzle,progress,tier,focus);
+      if(base.status==='region'){
+        const {mark}=base;
+        if(mark.type==='edge')progress.penLines=[...(progress.penLines||[]),...mark.lines];
+        else for(const i of mark.indices)progress.cells[i].color=mark.fill;
+        assert.deepEqual(inspectChaos(progress,puzzle.hintConstraints[1].groups).issues,[]);
+        progress.regionTurn=false;
+        continue;
+      }
+      progress.regionTurn=true;
       if(full&&base.status==='filled'){
         const active=mini?.cells??solution.map((_,i)=>i);
         for(const i of active)assert.equal(Number(puzzle.cells[i].given??progress.cells[i].value),solution[i]);

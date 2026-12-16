@@ -155,24 +155,29 @@ try{
       await page.locator('#hintButton').click();
       const layout=page.locator('#bossLayout');
       if(id==='boss-mtrhhm8g95'){
-        await page.locator('#chaosActions').waitFor({state:'visible'});
-        assert.equal(await layout.isVisible(),false);
-        await page.locator('#chaosNext').click();
-        assert.match(await page.locator('#hintDescription').innerText(),/R8C8/);
-        await page.locator('#chaosPrev').click();
-        await page.locator('#chaosDetail').click();
-        assert.match(await page.locator('#hintDescription').innerText(),/两格/);
-        await page.locator('#chaosEnd').click();
-        await page.locator('#chaosNext').click();
         await page.locator('#hintGuide').waitFor({state:'visible'});
-      }else await layout.click();
-      assert.equal(await layout.getAttribute('aria-pressed'),'true');
-      await page.locator('#hintApply').click();
-      await page.waitForFunction(()=>document.querySelector('#hintTitle')?.textContent.includes('已执行'));
-      assert.equal(await layout.getAttribute('aria-pressed'),'true');
+        assert.equal(await layout.innerText(),'推宫');
+        await page.locator('#hintApply').click();
+        await page.waitForFunction(()=>document.querySelector('#hintTitle').textContent.includes('已执行'));
+        await layout.click();
+        await page.waitForFunction(()=>document.querySelector('#hintTitle').textContent.includes('补涂'));
+        await page.locator('#hintApply').click();
+        await page.waitForFunction(()=>document.querySelector('#hintTitle').textContent.includes('已执行 · 补涂'));
+        await page.locator('#hintApply').click();
+        await page.waitForFunction(()=>document.querySelector('#hintTitle').textContent.includes('已执行')&&
+          !document.querySelector('#hintTitle').textContent.includes('补涂'));
+        await page.locator('#hintApply').click();
+        await page.waitForFunction(()=>document.querySelector('#hintTitle').textContent.includes('已执行 · 补画'));
+      }else{
+        await layout.click();
+        assert.equal(await layout.getAttribute('aria-pressed'),'true');
+        await page.locator('#hintApply').click();
+        await page.waitForFunction(()=>document.querySelector('#hintTitle')?.textContent.includes('已执行'));
+        assert.equal(await layout.getAttribute('aria-pressed'),'true');
+        await layout.click();
+        assert.equal(await layout.getAttribute('aria-pressed'),'false');
+      }
       await page.screenshot({path:'artifacts/web/'+id+'-layout.png'});
-      await layout.click();
-      assert.equal(await layout.getAttribute('aria-pressed'),'false');
       await page.locator('#hintClose').click();
     }
     if(id==='super-linked-u6cj0y3fzy'){

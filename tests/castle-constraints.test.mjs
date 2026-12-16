@@ -153,29 +153,25 @@ for(const id of ['boss-84lyno986x','boss-mtrhhm8g95']){
       g.cells[0].value='4';
       assert.equal(nextAdventureHint(puzzle,g).status,'variant_conflict');
     }else{
-      assert.equal(layout.groups,undefined);
+      assert.deepEqual(layout.groups,[]);
       assert.equal(gridsAndHouses(puzzle,rules).houses.length,18);
       const before=structuredClone(g);
-      const {status,proof,step}=nextAdventureHint(puzzle,g);
-      assert.equal(status,'chaos_proof');
-      assert.equal(step,null);
+      const first=nextAdventureHint(puzzle,g);
+      assert.equal(first.status,'step');
+      assert.ok(first.step.removed.length);
+      const preview=nextAdventureHint(puzzle,{...g,regionTurn:true});
+      assert.equal(preview.status,'region');
+      assert.equal(preview.mark.type,'color');
       assert.deepEqual(g,before);
-      assert.deepEqual(proof.frames[0].groups,[]);
-      assert.ok(proof.frames[0].text.includes('R8C1'));
-      assert.ok(proof.frames[1].text.includes('R8C8'));
-      assert.ok(proof.frames.some(f=>f.title==='排除一种拼法'));
-      assert.ok(proof.frames.some(f=>f.title==='用数字筛选宫形'));
-      for(const [k,frame] of proof.frames.entries()){
-        assert.equal(new Set(frame.groups.flat()).size,frame.groups.length*9);
-        if(k)assert.deepEqual(frame.groups.slice(0,proof.frames[k-1].groups.length),proof.frames[k-1].groups);
-      }
-      assert.deepEqual(proof.frames.at(-1).groups,proof.groups);
-      g.chaosGroups=proof.groups;
-      for(const group of proof.groups)
-        assert.equal(group.map(i=>answer[i]).sort().join(''),'123456789');
-      // The entire top row is also one region. Store that house once.
-      assert.equal(gridsAndHouses(puzzle,typedConstraints(puzzle,g)).houses.length,26);
+      for(const i of preview.mark.indices)g.cells[i].color=preview.mark.fill;
       assert.equal(nextAdventureHint(puzzle,g).status,'step');
+      const border=nextAdventureHint(puzzle,{...g,regionTurn:true});
+      assert.equal(border.mark.type,'edge');
+      g.penLines=border.mark.lines;
+      const known=typedConstraints(puzzle,g);
+      assert.deepEqual(known.find(r=>r.type==='chaos').marks.closed,[preview.group]);
+      assert.equal(gridsAndHouses(puzzle,known).houses.length,19);
+      assert.equal(preview.group.map(i=>answer[i]).sort().join(''),'123456789');
     }
     for(const changed of [{...puzzle,key:'other'},structuredClone(puzzle)]){
       if(changed.key===puzzle.key){
