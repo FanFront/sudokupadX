@@ -154,7 +154,18 @@ try{
     if(id==='boss-84lyno986x'||id==='boss-mtrhhm8g95'){
       await page.locator('#hintButton').click();
       const layout=page.locator('#bossLayout');
-      await layout.click();
+      if(id==='boss-mtrhhm8g95'){
+        await page.locator('#chaosActions').waitFor({state:'visible'});
+        assert.equal(await layout.isVisible(),false);
+        await page.locator('#chaosNext').click();
+        assert.match(await page.locator('#hintDescription').innerText(),/R8C8/);
+        await page.locator('#chaosPrev').click();
+        await page.locator('#chaosDetail').click();
+        assert.match(await page.locator('#hintDescription').innerText(),/两格/);
+        await page.locator('#chaosEnd').click();
+        await page.locator('#chaosNext').click();
+        await page.locator('#hintGuide').waitFor({state:'visible'});
+      }else await layout.click();
       assert.equal(await layout.getAttribute('aria-pressed'),'true');
       await page.locator('#hintApply').click();
       await page.waitForFunction(()=>document.querySelector('#hintTitle')?.textContent.includes('已执行'));

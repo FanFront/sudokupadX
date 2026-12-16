@@ -32,6 +32,11 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
     // deliberately misleading single pencil mark on the selected square.
     const mini=puzzle.hintConstraints.find(r=>r.type==='mini_regions');
     const target=puzzle.cells.findIndex((c,i)=>c.given==null&&(!mini||mini.cells.includes(i)));
+    if(id==='boss-mtrhhm8g95'){
+      const start=nextAdventureHint(puzzle,progress,5);
+      assert.equal(start.status,'chaos_proof');
+      progress.chaosGroups=start.proof.groups;
+    }
     const marked=structuredClone(progress);
     marked.onlyFocus=true;
     marked.cells[target].center=[String(solution[target]%9+1)];

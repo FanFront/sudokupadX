@@ -998,3 +998,7 @@ button{color:#e7f3fd;background:#1d3149;border:1px solid #344b63;border-radius:1
   #app .puzzle-heading h1{font-size:14px}
 }
 #hintPanel #bossLayout[aria-pressed="true"]{background:#18557a;color:white;border-color:#76c2ed}
+#chaosActions:not([hidden]){display:flex;gap:5px;flex:none}
+#chaosActions button{flex:1;padding:0 2px;min-width:0;font-size:13px;min-height:35px;border-radius:8px}
+#chaosNext{background:#235340;border-color:#47896e;color:#defff1}
+#hintPanel.configuring #chaosActions{display:none}

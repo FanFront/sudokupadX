@@ -270,5 +270,16 @@ export function typedConstraints(puzzle,progress){
     }
     constraints.push(rule);
   }
-  return constraints.filter(r=>r.type!=='chaos'||validChaos(r.groups,constraints));
+  return constraints.filter(rule=>{
+    if(rule.type!=='chaos')return true;
+    // The bundled layout is a regression oracle, never a source of houses.
+    const expected=rule.groups;
+    if(!validChaos(expected,constraints))return false;
+    delete rule.groups;
+    const groups=progress.chaosGroups;
+    if(Array.isArray(groups)&&groups.length===9&&groups.every(g=>Array.isArray(g)&&g.length===9&&
+      expected.some(b=>b.every(i=>g.includes(i))))&&new Set(groups.flat()).size===81)
+      rule.groups=groups;
+    return true;
+  });
 }

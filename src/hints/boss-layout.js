@@ -75,12 +75,19 @@ export function drawBossLayout(ctx,layout,size){
       ctx.strokeStyle='#ae6700';ctx.lineWidth=2;ctx.stroke();
     }
   }else{
+    for(const [cells,ink] of [[layout.focus,'#168cdc52'],[layout.accent,'#ff951354']]){
+      if(!cells)continue;
+      ctx.fillStyle=ink;
+      for(const i of cells)ctx.fillRect(i%9*size,Math.floor(i/9)*size,size,size);
+    }
     ctx.lineWidth=3;
     ctx.strokeStyle='#155b83';
     ctx.beginPath();
     for(const group of layout.groups)for(const i of group){
       const x=i%9*size,y=Math.floor(i/9)*size;
       if(!group.includes(i-9)){ctx.moveTo(x,y);ctx.lineTo(x+size,y);}
+      if(!group.includes(i+9)){ctx.moveTo(x,y+size);ctx.lineTo(x+size,y+size);}
+      if(i%9===8||!group.includes(i+1)){ctx.moveTo(x+size,y);ctx.lineTo(x+size,y+size);}
       if(i%9===0||!group.includes(i-1)){ctx.moveTo(x,y);ctx.lineTo(x,y+size);}
     }
     ctx.rect(0,0,size*9,size*9);

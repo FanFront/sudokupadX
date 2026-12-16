@@ -177,6 +177,7 @@
             <button id="hintClose" type="button" aria-label="关闭提示并清除高亮">返回</button>
           </div>
           <div id="hintSettings" hidden>
+          <button type="button" id="chaosReplay" hidden>重新查看分宫推理</button>
           <label class="hint-tier-label" for="hintTier">最高技巧等级
             <select id="hintTier">
               <option value="1">1 · 基础排除与变体</option>
@@ -249,6 +250,12 @@
               <button id="walkNext" aria-label="下一步">›</button>
               <button id="walkEnd">结论</button>
             </div>
+          </div>
+          <div id="chaosActions" hidden>
+            <button id="chaosPrev" type="button">上一步</button>
+            <button id="chaosDetail" type="button">看依据</button>
+            <button id="chaosEnd" type="button">看全图</button>
+            <button id="chaosNext" type="button">下一步</button>
           </div>
           <div id="hintActions">
           <button id="bossLayout" type="button" aria-pressed="false" hidden>布局</button>
