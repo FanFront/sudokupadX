@@ -1,13 +1,5 @@
+import {visibleRedPairs,redCenter} from './map-zipline.js';
 // Authored routes crossing sector boundaries on the original 40x50 map.
-export const redPairs=[
-  [1149,[[1098,1198],[1048,1248],[998,1298],[947,1347],
-    [896,1396],[895,1395],[894,1394],[893,1393],
-    [892,1392],[891,1391],[890,1390],[889,1389],[838,1438],
-    [837,1437],[836,1436],[835,1435],[834,1434],[833,1433],
-    [832,1432],[831,1431],[880,1480],[879,1529],[928,1478],
-    [977,1477],[976,1476],[1025,1525],[974,1574],[973,1624],
-    [922,1623],[921,1622],[870,1621]]]
-];
 const paths=[
   [1334,...Array.from({length:12},(_,k)=>1384+50*k),1933],
   [1428,1429,1479,1529]
@@ -36,19 +28,27 @@ export function crossingHint(puzzle,g,rules){
     [1901,[1904,1902],[8,9],9,'zipline','8 和 9 之间的温度计格只能留空。红线两端合计 9，另一端须填 9。']
   ];
   for(const [i,src,ds,d,t,why] of lessons){
+    if((i===1901||i===1902)&&![151,351,1901,1902,1903,1904].every(lit))continue;
     if((lit(i)||mapDoors.has(i))&&src.every((j,k)=>read(j)!=null&&value(j)===ds[k])&&
       lit(({whisper:201,thermo:151,arrow:156,zipline:351,kropki:206})[t])){
       const h=step(i,d,t,src,why);
       if(h)return h;
     }
   }
-  if(lit(351))for(const [center,pairs] of redPairs){
-    if(!value(center))continue;
-    for(const [a,b] of pairs)for(const [x,y] of [[a,b],[b,a]]){
-      if((!lit(x)&&!mapDoors.has(x))||read(y)==null||x===1390)continue;
+  const center=redCenter,pairs=visibleRedPairs(puzzle,g);
+  if(pairs.length&&value(center)){
+    for(const [k,[a,b]] of pairs.entries())for(const [x,y] of [[a,b],[b,a]]){
+      if(read(y)==null)continue;
       const d=value(center)-Number(read(y));
-      const h=step(x,d,'zipline',[center,y],
-        '红线上到中心等距的两个数之和等于中心数。另一侧为 '+read(y)+'，所以这里是 '+value(center)+' − '+read(y)+'。');
+      // A zero remainder off-grid can also mean a blank.
+      if(!d)continue;
+      const previous=k?pairs[k-1][x===a?0:1]:center;
+      const sources=[...new Set([center,y,previous].filter(lit))];
+      const gap=pairs.slice(0,k).some(pair=>pair.some(i=>!lit(i)));
+      const h=step(x,d,'zipline',sources,
+        '从红线中心 R23C50 沿两边各数 '+(k+1)+' 格。'+
+        (gap?'中途有一格仍在雾中，两边线头指向同一个已填格，计作一格。':'')+
+        (!lit(x)?'从 R'+(1+Math.floor(previous/50))+'C'+(1+previous%50)+' 伸出的红线指向紧邻的雾格。':'')+'等距两格的和等于中心数。另一侧为 '+read(y)+'，所以这里是 '+value(center)+' − '+read(y)+'。');
       if(h)return h;
     }
   }
@@ -65,9 +65,12 @@ export function crossingHint(puzzle,g,rules){
     if(h)return h;
   }
   if(lit(256))for(const path of paths){
+    // Both endpoints and the route must be identifiable. A single
+    // covered square between two exposed line stubs can still be counted.
+    if(!lit(path[0])||!lit(path.at(-1))||path.some((i,k)=>!lit(i)&&!lit(path[k-1])))continue;
     for(const [k,cell] of path.entries()){
       const from=path[path.length-1-k];
-      if(!value(from)||!lit(cell)&&!lit(path[0]))continue;
+      if(!value(from))continue;
       const h=step(cell,value(from),'palindrome',[from],
         '蓝色巡游线从两端读出的数字相同。从两端各数第 '+(Math.min(k,path.length-1-k)+1)+' 格，已知一端为 '+value(from)+'。');
       if(h)return h;

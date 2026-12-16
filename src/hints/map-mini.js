@@ -52,7 +52,7 @@ const puzzles=[
 export function miniHint(puzzle,g,rules){
   for(const {name,extra,project,explain} of puzzles){
     const zone=rules.find(r=>r.type==='map_grid'&&r.name===name);
-    if(!zone)continue;
+    if(!zone||name==='狼'&&!g.visible[351])continue;
     const {cells}=zone,indices=[...cells,...extra];
     const read=i=>puzzle.cells[i]?.given??g.cells[i]?.value;
     if(!indices.every(i=>g.visible[i])||indices.every(i=>read(i)!=null))continue;

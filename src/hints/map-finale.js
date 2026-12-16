@@ -1,3 +1,4 @@
+import {visibleRedPairs} from './map-zipline.js';
 // Enumerate increasing subsequences of 0..9, in bulb-to-tip order.
 function staircase(n,test,seq=[]){
   if(seq.length===n)return test(seq)?seq:null;
@@ -28,7 +29,7 @@ export function finaleHint(p,g,rules){
         if(h)return h;
       }
   }
-  if(read(1149)==8&&[351,206,201,889,890,891,1389,1390,1391].every(lit)&&read(1390)==null){
+  if(read(1149)==8&&visibleRedPairs(p,g).some(([a,b])=>a===889&&b===1389)&&[351,206,201,889,890,891,1389,1390,1391].every(lit)&&read(1390)==null){
     for(const i of [890,889,891]){
       const h=place(i,i===890?8:4,i===890?
         '红线中心是 8。黑点两端成倍，差最多为 4。它们的红线对位若都填数，差也最多为 4，违反绿色耳语线。中间对位留空，这边独自凑满 8。':

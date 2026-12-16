@@ -129,7 +129,7 @@ function solve(board){
 
 export function throneHint(p,g){
   const read=i=>p.cells[i].given??g.cells[i].value;
-  if(!rows.flat().every(i=>g.visible[i]&&(inBox(i)||read(i)==null))||
+  if(!g.visible[351]||!rows.flat().every(i=>g.visible[i]&&(inBox(i)||read(i)==null))||
     ![194,284,546].every(i=>g.visible[i]&&Number(read(i))===3))return;
   const open=cells.filter(i=>read(i)==null);
   if(!open.length)return;
