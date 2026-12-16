@@ -4,6 +4,9 @@ import {readFileSync} from 'node:fs';
 import LZString from 'lz-string';
 import {typedConstraints} from '../src/hints/constraint-data.js';
 import {gridsAndHouses,nextAdventureHint} from '../src/hints/adventure.js';
+import {visibleRedPairs} from '../src/hints/map-zipline.js';
+import {crossingHint} from '../src/hints/map-crossings.js';
+import {finaleHint} from '../src/hints/map-finale.js';
 import {mapWhispers} from '../src/hints/map-whispers.js';
 import {mapDotHint} from '../src/hints/map-dots.js';
 import {mapReward} from '../src/hints/map-rewards.js';
@@ -214,4 +217,55 @@ test('a visible eye bounds its first square without revealing or reading the res
   assert.deepEqual(nextAdventureHint(puzzle,g),hint);
   g.visible[clue]=false;
   assert.ok(!typedConstraints(puzzle,g).some(r=>r.type==='map_eye'));
+});
+
+const castle={...puzzle,lines:raw.lines,overlays:raw.overlays,underlays:raw.underlays};
+test('unlocking red lines cannot pair distant rooms through fog or identify a hidden turn',()=>{
+  const g=fresh();
+  for(const i of [351,1149,1098,1198,1048,1248,998,1298,947,1347,896,1396,895,1395,
+    894,1394,893,1393,1529,1621,880,928,921])g.visible[i]=true;
+  g.cells[1149].value='8';
+  g.cells[1529].value='6';
+  g.cells[1621].value='2';
+  const prefix=visibleRedPairs(castle,g);
+  assert.equal(prefix.length,8);
+  assert.deepEqual(prefix.at(-1),[893,1393]);
+  assert.ok(![879,870].includes(crossingHint(castle,g,[])?.cell));
+  // Replacing the route behind the gap cannot affect the exposed pairs.
+  const truncated={...castle,lines:castle.lines.filter(l=>l.wayPoints.some(([r,c])=>
+    g.visible[Math.floor(r)*50+Math.floor(c)]))};
+  assert.deepEqual(visibleRedPairs(truncated,g),prefix);
+  for(const i of [206,201,889,890,891,1389,1390,1391])g.visible[i]=true;
+  assert.notEqual(finaleHint(castle,g,[])?.cell,890);
+  g.visible[351]=false;
+  assert.deepEqual(visibleRedPairs(castle,g),[]);
+  g.visible[351]=true;g.visible[1149]=false;
+  assert.deepEqual(visibleRedPairs(castle,g),[]);
+});
+
+test('red line can enter only the adjacent fog square and needs evidence on both sides to continue',()=>{
+  const g=fresh();
+  g.visible.fill(true);
+  g.visible[977]=false;
+  g.cells[1149].value='8';
+  assert.deepEqual(visibleRedPairs(castle,g).at(-1),[977,1477]);
+  g.cells[977].value='3';
+  assert.deepEqual(visibleRedPairs(castle,g).at(-1),[977,1477]);
+  g.cells[977].value='8';
+  assert.deepEqual(visibleRedPairs(castle,g).at(-1),[870,1621]);
+  g.visible[976]=false;
+  assert.deepEqual(visibleRedPairs(castle,g).at(-1),[977,1477]);
+  g.visible[977]=true;g.visible[976]=true;g.visible[928]=false;
+  assert.equal(visibleRedPairs(castle,g).some(pair=>pair.includes(870)),false);
+});
+
+test('a visible blue start does not identify a distant covered end',()=>{
+  const g=fresh();
+  g.visible[256]=g.visible[1428]=true;
+  g.cells[1428].value='6';
+  assert.equal(crossingHint(castle,g,[]),undefined);
+  g.visible[1529]=true;
+  assert.equal(crossingHint(castle,g,[]),undefined);
+  g.visible[1429]=g.visible[1479]=true;
+  assert.equal(crossingHint(castle,g,[]).cell,1529);
 });

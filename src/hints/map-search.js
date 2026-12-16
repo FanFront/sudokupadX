@@ -1,4 +1,4 @@
-import {redPairs} from './map-crossings.js';
+import {visibleRedPairs,redCenter} from './map-zipline.js';
 // Local propagation for one known map sector. No solution or handwritten
 // marks are passed to the search. A cutoff is always treated as possible.
 import {pairRules} from './constraint-propagation.js';
@@ -52,7 +52,8 @@ export function sectorModel(puzzle,progress,rules,zone){
     const left=h.filter(i=>!other.includes(i)),right=other.filter(i=>!h.includes(i));
     if(left.length<=n-2)intersections.push([left,right]);
   }
-  if(lit(351))for(const [center,pairs] of redPairs)for(const [x,y] of pairs){
+  const center=redCenter;
+  for(const [x,y] of visibleRedPairs(puzzle,progress)){
     if([center,x,y].every(i=>lit(i)&&pos.has(i))){
       sums.push([center,x,y].map(i=>pos.get(i)));types.add('zipline');
     }
