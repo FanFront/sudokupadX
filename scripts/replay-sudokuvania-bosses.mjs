@@ -24,6 +24,13 @@ for(const entry of bosses){
   const answer=readScl(input.trim()).data.metadata.solution;
   g.entryId=entry.id;
   g.proven={};
+  if(entry.id==='boss-mtrhhm8g95'){
+    const start=nextAdventureHint(puzzle,g,5);
+    assert.equal(start.status,'chaos_proof');
+    assert.deepEqual(verifiedUpdates(puzzle,g,start),[]);
+    g.chaosGroups=start.proof.groups;
+    console.log('分宫推理',start.proof.frames.length);
+  }
   let steps=0,proofs=0;
   while(!g.solved){
     assert.ok(++steps<=800,entry.id+' stalled');

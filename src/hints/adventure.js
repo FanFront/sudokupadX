@@ -1,3 +1,4 @@
+import {deriveChaos} from './chaos-proof.js';
 import {caveHint} from './boss-layout.js';
 import {originalMap} from './map-crossings.js';
 import {overworldHint} from './overworld.js';
@@ -145,7 +146,7 @@ function gridsAndHouses(puzzle,typedRules=[]){
         '标准数独第 '+(r+1)+' 列');
     }
     const chaos=typedRules.find(r=>r.type==='chaos');
-    if(latin&&chaos)chaos.groups.forEach((cells,index)=>add(cells,'box',9,
+    if(latin&&chaos?.groups)chaos.groups.forEach((cells,index)=>add(cells,'box',9,
       '混沌构建第 '+(index+1)+' 宫（低语跨宫，黑点与拉链同宫）'));
     const regions=authoredRegions.filter(group=>
       Array.isArray(group)&&group.length===9);
@@ -1216,6 +1217,12 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
     if(reward)return reward;
   }
   const activeRules=typedConstraints(puzzle,progress);
+  if(activeRules.some(r=>r.type==='chaos'&&!r.groups)){
+    const proof=deriveChaos(activeRules);
+    const checked=typedConstraints(puzzle,{visible:progress.visible,chaosGroups:proof.groups});
+    if(!checked.some(r=>r.type==='chaos'&&r.groups))return {status:'variant_conflict',step:null};
+    return {status:'chaos_proof',step:null,proof};
+  }
   const {domains,houses,sectors}=gridsAndHouses(puzzle,activeRules);
   // The 3×3 magic square in Super Sudokoid is a *separate* digit system,
   // not a Sudoku sector: its author explicitly requires digits 1..9 once.

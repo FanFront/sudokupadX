@@ -111,6 +111,7 @@ function hintSettings(open){
   if(open)$('hintSettings').scrollTop=0;
 }
 function resetHintView(){
+  leaveChaos();
   walk=null;
   confirmedPreview=null;
   $('hintApply').textContent='提示+';
@@ -122,6 +123,38 @@ function resetHintView(){
   $('hintPanel').classList.remove('walking');
 }
 let bossLayout=null;
+let chaosProof=null;
+function showChaosFrame(index,detail=false){
+  const {frames}=chaosProof;
+  const last=frames.length-1;
+  const frame=frames[index];
+  chaosProof.index=index;
+  hintSettings(false);
+  currentHint=null;
+  hintGuide=null;
+  $('hintGuide').hidden=true;
+  $('hintWalk').hidden=true;
+  $('hintPanel').classList.remove('walking');
+  showHintProof(null);
+  $('chaosActions').hidden=false;
+  $('hintActions').hidden=true;
+  $('chaosPrev').disabled=index===0;
+  $('chaosEnd').disabled=index===last;
+  $('chaosNext').textContent=index===last?'数字提示':'下一步';
+  $('chaosDetail').disabled=!frame.detail;
+  $('chaosDetail').textContent=detail?'回到本步':'看依据';
+  $('hintTitle').textContent='分宫 '+(index+1)+'/'+frames.length+' · '+frame.title;
+  $('hintDescription').textContent=detail?frame.detail:frame.text;
+  $('hintCandidates').textContent='已确定 '+frame.groups.length+' / 9 宫'+
+    (frame.accent.length?'　蓝色为当前组，橙色为对照格':'');
+  $('hintBody').scrollTop=0;
+  requestDraw();
+}
+function leaveChaos(){
+  $('chaosActions').hidden=true;
+  $('hintActions').hidden=false;
+}
+
 function clearHint(){
   bossLayout=null;
   $('bossLayout').setAttribute('aria-pressed','false');
@@ -249,6 +282,14 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
   if(applyAutomatically)$('hintDescription').textContent='正在基于当前题面和玩家手记计算可执行步骤…';
   $('hintCandidates').textContent='';
   requestDraw();
+  if(chaosProof&&!progress.chaosGroups){
+    showChaosFrame(chaosProof.index);
+    return;
+  }
+  if(currentEntry?.id==='boss-mtrhhm8g95'&&!progress.chaosGroups){
+    $('hintTitle').textContent='正在推导宫界…';
+    $('hintDescription').textContent='比较三种跨宫假设，再检查连通性和数字限制。分宫推理不会填写数字。';
+  }
   const technique=autoProof?'':$('hintTechnique').value;
   const tier=onlyFocus||autoProof?5:technique?4:Number($('hintTier').value);
   const focus=selected;
@@ -294,7 +335,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     // Route them to independently verified typed constraints on both platforms.
     const targetTechnique=typed?'':technique;
     const task=cached?{promise:Promise.resolve(cached)}:typed||autoProof
-      ?computeAdventureHint(puzzle,{cells,visible,proven,autoProof,entryId:currentEntry?.id,onlyFocus,pathPreview,solved:progress.solved},tier,focus,trustNotes)
+      ?computeAdventureHint(puzzle,{cells,visible,chaosGroups:progress.chaosGroups,proven,autoProof,entryId:currentEntry?.id,onlyFocus,pathPreview,solved:progress.solved},tier,focus,trustNotes)
       :native?{promise:call(targetTechnique?'hint_step_focus':'hint_step',
           targetTechnique?{tier,focus:targetTechnique,trustNotes}:{tier,trustNotes})}
         :computeBrowserHint(activeRawInput,cells,tier,targetTechnique,trustNotes);
@@ -311,6 +352,12 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     if(serial!==hintSerial)return;
     hintTask=null;
     if(pending){clearHint();return;}
+    if(originalResult.status==='chaos_proof'){
+      chaosProof=originalResult.proof;
+      $('chaosReplay').hidden=false;
+      showChaosFrame(0);
+      return;
+    }
     if(pathPreview){
       if(originalResult.status==='path_preview'){
         const {required,excluded,count}=originalResult.summary;
@@ -942,6 +989,7 @@ function updateInfo() {
 }
 async function openResult(result) {
   clearHint();
+  chaosProof=null;
   puzzle=result.puzzle;
   progress=result.progress;
   undoStack=[];redoStack=[];penLines=[];penMarks=[];
@@ -1108,9 +1156,10 @@ function updateSelection() {
   $('hintCleanupRow').hidden=verify.hidden;
   $('hintAutoProof').hidden=!!lessonPractice||!puzzle||
     (usesTypedHintEngine(puzzle)?verify.hidden:!progress.visible.every(Boolean));
+  $('chaosReplay').hidden=!chaosProof;
   const layoutButton=$('bossLayout');
   const layoutType=verify.hidden?null:puzzle.hintConstraints.find(r=>['chaos','cave'].includes(r.type))?.type;
-  layoutButton.hidden=!layoutType;
+  layoutButton.hidden=!layoutType||layoutType==='chaos'&&!progress.chaosGroups;
   layoutButton.textContent=layoutType==='cave'?'灯墙':'分宫';
   $('snakePreviewButton').hidden=verify.hidden||!puzzle.hintConstraints.some(r=>r.type==='snake');
   if(!verify.hidden){
@@ -1312,7 +1361,9 @@ function draw() {
   // Solver-drawn lines, circles and crosses belong beneath *all* cell ink.
   // Keep these marks visible through fog, without allowing them to obscure
   // original givens, player values or corner/center pencil marks.
-  if(bossLayout)drawBossLayout(ctx,bossLayout,CELL);
+  if(chaosProof&&!$('chaosActions').hidden)
+    drawBossLayout(ctx,chaosProof.frames[chaosProof.index],CELL);
+  else if(bossLayout)drawBossLayout(ctx,bossLayout,CELL);
   drawPenLines(ctx,penLines,CELL,clip);
   drawPenMarks(ctx,penMarks,CELL,clip);
   const boardProof=currentHint?.proof||lessonPractice?.visualProof;
@@ -1979,6 +2030,18 @@ $('walkEnd').addEventListener('click',()=>{
     $('hintTitle').textContent='上一步 · 已执行';
     currentHint=null;requestDraw();
   }
+});
+$('chaosPrev').addEventListener('click',()=>showChaosFrame(chaosProof.index-1));
+$('chaosDetail').addEventListener('click',()=>showChaosFrame(chaosProof.index,$('chaosDetail').textContent==='看依据'));
+$('chaosEnd').addEventListener('click',()=>showChaosFrame(chaosProof.frames.length-1));
+$('chaosReplay').addEventListener('click',()=>showChaosFrame(0));
+$('chaosNext').addEventListener('click',()=>{
+  if(chaosProof.index+1<chaosProof.frames.length)return showChaosFrame(chaosProof.index+1);
+  progress.chaosGroups=chaosProof.groups;
+  bossLayout={type:'chaos',groups:chaosProof.groups};
+  $('bossLayout').setAttribute('aria-pressed','true');
+  updateSelection();
+  requestHint();
 });
 $('bossLayout').addEventListener('click',()=>{
   bossLayout=bossLayout?null:typedConstraints(puzzle,progress).find(r=>r.type==='cave'||r.type==='chaos');
