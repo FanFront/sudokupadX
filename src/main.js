@@ -413,7 +413,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
       data.location=mapLocation(typedConstraints(puzzle,{visible}),data.target);
       if(data.location)data.description=data.location.label+' · '+data.description;
     }
-    if(result.step?.walks?.length)data.title='反证 · '+(result.step.placement?'确定数字':'排除候选');
+    if(result.step?.walks?.length&&!result.step.walks[0].matching)data.title='反证 · '+(result.step.placement?'确定数字':'排除候选');
     if(autoProof&&result.status==='stalled')
       data.description='未找到可证明的反证，试试常规提示。';
     if(result.status==='stalled'&&typed&&tier===4&&!trustNotes&&canSearchVariant(puzzle,visible,currentEntry?.id))
