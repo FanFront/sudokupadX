@@ -1,5 +1,6 @@
 // Run from the repository root after npm run wasm:build.
 import assert from 'node:assert/strict';
+import {readScl} from './read-scl.mjs';
 import {readFileSync,writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describeHint} from '../src/hints/format.js';
@@ -25,6 +26,15 @@ while(!g.solved){
   const hint=selectHint(nextAdventureHint(puzzle,g),puzzle,g,4,-1);
   assert.equal(hint.status,'step','Step '+steps+': '+hint.status);
   const {step}=hint;
+  if(step.cell===862&&step.remaining.length===1){
+    assert.deepEqual(step.remaining,[1]);
+    const wrong={...g,cells:g.cells.slice()};
+    wrong.cells[862]={...g.cells[862],value:'4'};
+    const conflict=nextAdventureHint(puzzle,wrong,4,862);
+    assert.equal(conflict.status,'variant_conflict');
+    assert.match(conflict.issue.text,/R18C13.*城墙.*幻象大厅/);
+    assert.deepEqual(verifiedUpdates(puzzle,wrong,conflict),[]);
+  }
   assert.equal(describeHint(hint,puzzle.cols,g.cells).target,step.cell);
   counts[step.method]=(counts[step.method]||0)+1;
   const primary=verifiedUpdates(puzzle,g,hint);
@@ -47,10 +57,10 @@ const cells=verifyCheckpoint(inspectCheckpoint(checkpoint),fresh.puzzle,entry);
 const restored=JSON.parse(engine.restore_progress(JSON.stringify(cells)));
 assert.equal(restored.solved,true);
 const report=JSON.parse(engine.check_progress());
-assert.deepEqual(report,{hasSolution:true,checked:960,unverifiable:21,mistakes:0});
+assert.deepEqual(report,{hasSolution:true,checked:981,unverifiable:0,mistakes:0});
 console.log({steps,counts,report});
 
-// The author leaves 21 cells in the Hall unspecified. Check the completed
+// The engine derives 21 missing Hall digits privately. Check the completed
 // sector independently of the engine's answer comparison.
 const hall=puzzle.hintConstraints.find(r=>r.type==='map_grid'&&r.cells.includes(713));
 const digit=i=>Number(puzzle.cells[i].given??cells[i].value);
@@ -71,5 +81,24 @@ for(const rule of puzzle.hintConstraints){
     case 'map_book':assert.equal(ds[ds[rule.column-1]-1]===rule.column,!rule.inverted);break;
     case 'map_eye':assert.equal(ds.slice(1).filter((d,k)=>d>Math.max(0,...ds.slice(1,k+1))).length,a);break;
   }
+}
+// The original answer key omits these cells. Cross-check the private
+// completion against the independent player-visible walkthrough above.
+const authored=readScl(input.trim()).data.metadata.solution;
+const missing=hall.cells.filter(i=>authored[i]==='?');
+assert.equal(missing.length,21);
+const probe=new WasmPuzzleEngine();
+probe.open_puzzle(input,'null');
+for(const i of [...missing,862]){
+  const accepted=[];
+  for(let d=1;d<=9;d++){
+    probe.update_cell(i,'value',String(d));
+    const check=JSON.parse(probe.check_progress());
+    assert.equal(check.checked,1);
+    assert.equal(check.unverifiable,0);
+    if(check.mistakes===0)accepted.push(d);
+    probe.undo();
+  }
+  assert.deepEqual(accepted,[digit(i)]);
 }
 if(process.argv[2])writeFileSync(process.argv[2],checkpoint);

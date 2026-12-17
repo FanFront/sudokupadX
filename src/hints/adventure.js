@@ -2,7 +2,7 @@ import {jointLineStep} from './chaos-lines.js';
 import {nextChaosMark} from './chaos-proof.js';
 import {caveHint} from './boss-layout.js';
 import {originalMap} from './map-crossings.js';
-import {overworldHint} from './overworld.js';
+import {overworldHint,prepareOverworld,mapIssue} from './overworld.js';
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
@@ -1217,11 +1217,14 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
      !Number.isInteger(tier)||tier<1||tier>5){
     return {status:'unsupported',level:0,step:null};
   }
+  const activeRules=typedConstraints(puzzle,progress);
+  const map=progress.entryId==='digits-of-despair'&&originalMap(puzzle)&&progress.cells[1126].value==='8'
+    ?prepareOverworld(puzzle,progress,activeRules):null;
+  if(map?.conflict)return {status:'variant_conflict',step:null,issue:mapIssue(puzzle,progress,map,focus)};
   if(!trustNotes&&!progress.onlyFocus&&!progress.pathPreview&&!progress.autoProof){
     const reward=mapReward(puzzle,progress);
     if(reward)return reward;
   }
-  const activeRules=typedConstraints(puzzle,progress);
   const chaos=activeRules.find(r=>r.type==='chaos');
   if(chaos?.marks.issues.length)
     return {status:'mark_conflict',step:null,issue:chaos.marks.issues[0]};
@@ -1247,8 +1250,8 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   }
   if(state.notesConflict)return {status:'notes_conflict',level:0,step:null};
   if(tier>=4&&!trustNotes&&!progress.onlyFocus&&!progress.pathPreview&&!progress.autoProof&&
-    progress.entryId==='digits-of-despair'&&originalMap(puzzle)&&progress.cells[1126].value==='8'){
-    const step=overworldHint(puzzle,progress,activeRules);
+    map){
+    const step=overworldHint(puzzle,progress,map);
     if(step)return {status:'step',level:step.level,step};
   }
   if(progress.pathPreview){

@@ -9,6 +9,7 @@ const one=m=>m&&!(m&(m-1));
 export function sectorModel(puzzle,progress,rules,zone){
   const {cells,groups}=zone,n=groups.length;
   const pos=new Map(cells.map((i,k)=>[i,k]));
+  const localName=k=>'R'+(Math.floor(k/n)+1)+'C'+(k%n+1);
   const range=Array.from({length:n},(_,i)=>i);
   const houses=[...range.map(r=>range.map(c=>r*n+c)),...range.map(c=>range.map(r=>r*n+c)),
     ...groups.map(g=>g.map(i=>pos.get(i)))];
@@ -116,7 +117,7 @@ export function sectorModel(puzzle,progress,rules,zone){
         for(const d of digits[board[a]])if(table[d-1]&board[b]){
           x|=bit(d);y|=table[d-1];
         }
-        if(!cut(a,x)||!cut(b,y))return '相邻线索没有可行配对';
+        if(!cut(a,x)||!cut(b,y))return rule+'在 '+localName(a)+' 与 '+localName(b)+' 之间没有可行配对';
       }
       rule='求和关系';
       for(const [head,...shaft] of sums){
@@ -192,15 +193,18 @@ export function sectorModel(puzzle,progress,rules,zone){
 const labels={map_coins:"硬币计数",sandwich:"卷饼夹和",hall_arrow:'颠倒箭头',hall_dot:'颠倒黑点',reverse_thermo:'逆温度计',zipline:"红线对称和",map_eye:'眼睛视线',map_book:'书本索引',anti_knight:'禁马',thermo:'温度计',
   whisper:'耳语线',reverse_whisper:'颠倒耳语线',shadow_lower:'暗格',greater_neighbors:'颠倒暗格',
   arrow:'箭头',kropki:'黑点'};
-export function mapSearch(puzzle,progress,rules,limit=64){
+// Never discard a contradictory sector and then use a neighbour to
+// recommend another digit in their intersection.
+export function mapPlans(puzzle,progress,rules){
   const plans=[];
   for(const zone of rules.filter(r=>r.type==='map_grid')){
     const {cells,fogEntries,name}=zone;
     const open=cells.filter(i=>progress.visible[i]&&!progress.cells[i].value&&!puzzle.cells[i].given);
-    if(!open.length&&!fogEntries.some(i=>!progress.visible[i]))continue;
+
     const {trace,start,propagate,trial,digits,types,sources,lit}=sectorModel(puzzle,progress,rules,zone);
     const board=start.slice();
-    if(propagate(board,true))continue;
+    const conflict=propagate(board,true);
+    if(conflict)return {conflict,name,cells};
     const targets=[...new Set([...fogEntries.filter(i=>!progress.cells[i]?.value&&!puzzle.cells[i]?.given),...open])]
       .map(i=>cells.indexOf(i)).sort((a,b)=>digits[board[a]].length-digits[board[b]].length);
     plans.push({trace,propagate,cells,fogEntries,name,board,start,targets,trial,digits,types,sources,lit});
@@ -216,15 +220,23 @@ export function mapSearch(puzzle,progress,rules,limit=64){
     const touched=new Set();
     for(const group of membership.values())if(group.length>1){
       const shared=group.reduce((m,[p,k])=>m&p.board[k],511);
-      if(!shared)return null;
+      if(!shared)return {conflict:'重叠格没有共同候选数',name:group.map(([p])=>p.name).join('与'),
+        cells:[group[0][0].cells[group[0][1]]]};
       for(const [p,k] of group)if(p.board[k]!==shared){
         p.trace[k].push('重叠分区排除 '+digits[p.board[k]&~shared].join('、'));
         p.board[k]=shared;touched.add(p);
       }
     }
     if(!touched.size)break;
-    for(const p of touched)if(p.propagate(p.board,true))return null;
+    for(const p of touched){
+      const conflict=p.propagate(p.board,true);
+      if(conflict)return {conflict,name:p.name,cells:p.cells};
+    }
   }
+  return {plans};
+}
+
+export function mapSearch(plans,limit=64){
   let budget=1700;
   for(const simple of [true,false]){
     let best=null;
