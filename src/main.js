@@ -1,3 +1,5 @@
+import {prepareOverworld,mapIssue} from './hints/overworld.js';
+import {originalMap} from './hints/map-crossings.js';
 import {regionView,drawRegionPreview,regionWalk} from './hints/chaos-marks.js';
 import {drawBossLayout} from './hints/boss-layout.js';
 import { invoke } from '@tauri-apps/api/core';
@@ -352,6 +354,17 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     if(serial!==hintSerial)return;
     hintTask=null;
     if(pending){clearHint();return;}
+    if(originalResult.status==='variant_conflict'&&originalResult.issue){
+      const {cells,text}=originalResult.issue;
+      $('hintTitle').textContent='请先检查分区冲突';
+      $('hintDescription').textContent=text;
+      $('hintCandidates').textContent='已暂停提示，盘面保持不变。';
+      if(cells.length){
+        currentHint={target:cells[0],sources:[],conflict:true,concealed:true};
+        focusHintTarget(cells[0]);requestDraw();
+      }
+      return;
+    }
     if(originalResult.status==='mark_conflict'){
       const {cells,text}=originalResult.issue;
       currentHint={target:cells[0],sources:[cells[1]],conflict:true,concealed:true};
@@ -2100,9 +2113,21 @@ $('checkButton').addEventListener('click',async()=>{
       message='大地图已通关。已核对 '+result.checked+' 格，全部正确。'+
         (result.unverifiable?'另有 '+result.unverifiable+' 格原题未提供答案，未计入核对。':'');
     else if(result.unverifiable>0)
-      message='检查结果：能够核对的已填数字均正确，但部分数字没有对应答案，尚不能完全确认。';
+      message='有 '+result.unverifiable+' 格缺少答案，无法判断对错。其余 '+result.checked+' 格已核对，未发现错误。';
     else
       message='检查结果：当前已填写的大数字均正确。注意这不代表整道谜题已经完成。';
+    if(result.mistakes>0&&originalMap(puzzle)){
+      const prepared=prepareOverworld(puzzle,progress,typedConstraints(puzzle,progress));
+      const issue=mapIssue(puzzle,progress,prepared,selected);
+      if(issue){
+        message+='\n\n'+issue.text;
+        if(issue.cells.length){
+          clearHint();
+          currentHint={target:issue.cells[0],sources:[],conflict:true,concealed:true};
+          focusHintTarget(issue.cells[0]);requestDraw();
+        }
+      }
+    }
     const marks=currentChaos()?.marks;
     if(marks){
       if(result.checked===0)message='尚未填写数字，已单独核对分宫标记。';

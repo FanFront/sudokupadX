@@ -268,6 +268,47 @@ fn marks(v: &Value, field: &str, alias: &str, warnings: &mut Vec<String>) -> Vec
 
 const DESPAIR_KEY: &str = "fnv1a-5c6daa6106a9c478";
 
+// Only the fingerprint-pinned 40x50 edition. The Hall (R13C13..R21C21)
+// has 21 '?' slots. Its 60 authored answers, ordinary 3x3 boxes and the
+// inverted single-cell arrow R16C18 != R17C19 resolve them by singles.
+// Work on a copy and never publish a partial or ambiguous completion.
+fn complete_despair_hall(solution: &mut [Option<String>]) {
+    let index = |k: usize| 612 + k / 9 * 50 + k % 9;
+    let mut grid = [0u8; 81];
+    for (k, digit) in grid.iter_mut().enumerate() {
+        if let Some(value) = solution[index(k)].as_deref() {
+            let Ok(n @ 1..=9) = value.parse::<u8>() else { return };
+            *digit = n;
+        }
+    }
+    let peers = |a: usize, b: usize| {
+        a != b && (a / 9 == b / 9 || a % 9 == b % 9 ||
+            (a / 27 == b / 27 && a % 9 / 3 == b % 9 / 3) ||
+            matches!((a, b), (32, 42) | (42, 32)))
+    };
+    loop {
+        let mut changed = false;
+        for k in 0..81 {
+            let mut allowed = 0b11_1111_1110u16;
+            for (j, &d) in grid.iter().enumerate() {
+                if peers(k, j) { allowed &= !(1 << d); }
+            }
+            if allowed == 0 { return; }
+            if grid[k] != 0 {
+                if allowed & (1 << grid[k]) == 0 { return; }
+            } else if allowed.is_power_of_two() {
+                grid[k] = allowed.trailing_zeros() as u8;
+                changed = true;
+            }
+        }
+        if !changed { break; }
+    }
+    if grid.contains(&0) { return; }
+    for (k, digit) in grid.iter().enumerate() {
+        solution[index(k)].get_or_insert_with(|| digit.to_string());
+    }
+}
+
 /// Curated constraint sidecars are pinned to the *exact* original SCL
 /// package bytes. An arbitrary imported puzzle, even with the same id, must
 /// never silently inherit mathematical rules from an unrelated game.
@@ -454,6 +495,7 @@ pub fn load(input: &str) -> Result<Puzzle, String> {
             for (slot, ch) in values.iter_mut().zip(raw.chars()) {
                 if ch == '0' { *slot = Some("0".to_owned()); }
             }
+            complete_despair_hall(values);
         }
     }
     let script = root.get("triggereffect").or_else(|| root.get("te"));
@@ -1641,6 +1683,25 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
             assert_eq!(puzzle.hint_constraints.iter()
                 .filter(|r|r["type"]==kind).count(),count);
         }
+    }
+
+    #[test]
+    fn despair_hall_checks_missing_digits_and_preserves_overlap_answers() {
+        let puzzle = load(include_str!("../../../public/puzzles/digits-of-despair.scl")).unwrap();
+        let mut game = Session::new(puzzle);
+        for (i, expected) in [(813, 9), (862, 1)] {
+            for d in 1..=9 {
+                game.apply(i, "value", &d.to_string()).unwrap();
+                let check = game.check_progress();
+                assert_eq!(check.checked, 1);
+                assert_eq!(check.unverifiable, 0);
+                assert_eq!(check.mistakes, usize::from(d != expected));
+                game.undo().unwrap();
+            }
+        }
+        let mut empty = vec![None; 2000];
+        complete_despair_hall(&mut empty);
+        assert!(empty.iter().all(Option::is_none));
     }
 
     #[test]

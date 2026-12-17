@@ -1,11 +1,14 @@
 import {TECHNIQUES,cellName} from './format.js';
 
 export function mapLocation(rules,index){
-  const grid=rules.find(r=>r.type==='map_grid'&&r.cells.includes(index));
-  if(!grid)return null;
-  const offset=grid.cells.indexOf(index),n=grid.groups.length;
-  const row=Math.floor(offset/n)+1,col=offset%n+1;
-  return {area:grid.name+'第 '+row+' 行',label:grid.name+' R'+row+'C'+col};
+  const grids=rules.filter(r=>r.type==='map_grid'&&r.cells.includes(index));
+  if(!grids.length)return null;
+  const locations=grids.map(grid=>{
+    const offset=grid.cells.indexOf(index),n=grid.groups.length;
+    const row=Math.floor(offset/n)+1,col=offset%n+1;
+    return {area:grid.name+'第 '+row+' 行',label:grid.name+' R'+row+'C'+col};
+  });
+  return {area:locations.map(l=>l.area).join('与'),label:locations.map(l=>l.label).join('、')};
 }
 
 const prompts={
