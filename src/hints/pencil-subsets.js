@@ -1,3 +1,4 @@
+import {lineage} from './lineage.js';
 import {hintImpact} from './priority.js';
 
 // Center/corner note sets can suggest a naked pair or triple, but they are
@@ -191,7 +192,7 @@ export function preferPencilSubset(base,pencil,focus=-1,cells=[],trustNotes=fals
 export function selectHint(base,puzzle,progress,tier,focus,trustNotes=false){
   if(['filled','focus_unproved','variant_conflict','search_limit','domain_conflict','conflict','complete','notes_conflict'].includes(base?.status))
     return base;
-  if(base?.step?.method==='map_reward')return base;
+  if(lineage(puzzle)||base?.step?.method==='map_reward')return base;
   const pencil=findPencilSubsetHint(puzzle,progress,tier,focus);
   if(!pencil||(!trustNotes&&pencil.step.assumptionBased))return base;
   if(!trustNotes){

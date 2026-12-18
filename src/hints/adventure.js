@@ -1,3 +1,4 @@
+import {lineage,lineageHint} from './lineage.js';
 import {jointLineStep} from './chaos-lines.js';
 import {nextChaosMark} from './chaos-proof.js';
 import {caveHint} from './boss-layout.js';
@@ -1217,6 +1218,7 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
      !Number.isInteger(tier)||tier<1||tier>5){
     return {status:'unsupported',level:0,step:null};
   }
+  if(progress.entryId==='lineage-of-logic'&&lineage(puzzle))return lineageHint(puzzle,progress,tier);
   const activeRules=typedConstraints(puzzle,progress);
   const map=progress.entryId==='digits-of-despair'&&originalMap(puzzle)&&progress.cells[1126].value==='8'
     ?prepareOverworld(puzzle,progress,activeRules):null;
