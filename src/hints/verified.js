@@ -1,3 +1,4 @@
+import {lineage} from './lineage.js';
 import {originalMap,mapDoors} from './map-crossings.js';
 // Only an executed proof may narrow these domains. Keep them on the same
 // undo record as the visible edit, never reconstruct them from saved notes.
@@ -45,7 +46,8 @@ export function verifiedUpdates(puzzle,progress,result,canPlace=()=>true){
     const cell=progress.cells[index];
     const exit=step.fogEntry===true&&direct&&index===step.cell&&
       (puzzle.hintConstraints?.some(r=>r.type==='map_grid'&&r.fogEntries?.includes(index))||
-        originalMap(puzzle)&&mapDoors.has(index));
+        originalMap(puzzle)&&mapDoors.has(index)||
+        lineage(puzzle)&&step.method==='lineage_logic');
     if(!cell||!puzzle.cells[index]||(!exit&&progress.visible?.[index]===false)||
        cell.value!=null||puzzle.cells[index].given!=null)continue;
     if(index===step.cell&&direct&&canPlace(index)){

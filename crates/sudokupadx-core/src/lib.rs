@@ -266,6 +266,7 @@ fn marks(v: &Value, field: &str, alias: &str, warnings: &mut Vec<String>) -> Vec
     }).collect()
 }
 
+const LINEAGE_KEY: &str = "fnv1a-67182433ced04d65";
 const DESPAIR_KEY: &str = "fnv1a-5c6daa6106a9c478";
 
 // Only the fingerprint-pinned 40x50 edition. The Hall (R13C13..R21C21)
@@ -362,7 +363,7 @@ fn bundled_legacy_hint_constraints(input: &str, root: &Value,
             include_str!("../../../public/puzzles/hint-constraints/boss-ofvhfxebg3.json"),
         DESPAIR_KEY =>
             include_str!("../../../public/puzzles/hint-constraints/digits-of-despair.json"),
-        "fnv1a-67182433ced04d65" =>
+        LINEAGE_KEY =>
             include_str!("../../../public/puzzles/hint-constraints/lineage-of-logic.json"),
         "fnv1a-b9af8139af00db7a" =>
             include_str!("../../../public/puzzles/hint-constraints/super-sudokoid-1.json"),
@@ -463,9 +464,10 @@ pub fn load(input: &str) -> Result<Puzzle, String> {
     {
         return Err(format!("Unsupported board dimensions: {rows} × {cols}."));
     }
-    // Only the original map uses literal zero for off-grid clues and
+    // These two exact maps use literal zero for clues, hidden grids and
     // scripted doors. In ordinary Sudoku a zero continues to mean empty.
-    let literal_zero = rows == 40 && cols == 50 && stable_key(input) == DESPAIR_KEY;
+    let despair = rows == 40 && cols == 50 && stable_key(input) == DESPAIR_KEY;
+    let literal_zero = despair || (rows == 50 && cols == 50 && stable_key(input) == LINEAGE_KEY);
     let mut cells = Vec::with_capacity(rows * cols);
     for row in matrix {
         let entries = row.as_array()
@@ -495,7 +497,7 @@ pub fn load(input: &str) -> Result<Puzzle, String> {
             for (slot, ch) in values.iter_mut().zip(raw.chars()) {
                 if ch == '0' { *slot = Some("0".to_owned()); }
             }
-            complete_despair_hall(values);
+            if despair { complete_despair_hall(values); }
         }
     }
     let script = root.get("triggereffect").or_else(|| root.get("te"));
@@ -1702,6 +1704,15 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
         let mut empty = vec![None; 2000];
         complete_despair_hall(&mut empty);
         assert!(empty.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn lineage_preserves_zero_and_letter_answers() {
+        let puzzle = load(include_str!("../../../public/puzzles/lineage-of-logic.scl")).unwrap();
+        let answers = puzzle.solution.as_ref().unwrap();
+        assert_eq!(answers.iter().filter(|s| s.as_deref() == Some("0")).count(), 19);
+        assert_eq!(answers[1017].as_deref(), Some("0"));
+        assert_eq!(answers[33].as_deref(), Some("S"));
     }
 
     #[test]
