@@ -142,7 +142,7 @@ async function applyRegion(result,proven){
       undoStack.push({kind:'cell',region:true,domains:proven,visibility:progress.visible.join(',')});
     }else{
       const before=penLines;
-      const after=normalizePenLines([...before,...mark.lines],9,9);
+      const after=normalizePenLines([...before,...mark.lines],puzzle.rows,puzzle.cols);
       if(after.length!==before.length+mark.lines.length)return;
       penLines=after;
       undoStack.push({kind:'pen',region:true,before,after:penLines,beforeMarks:penMarks,afterMarks:penMarks});
@@ -152,6 +152,10 @@ async function applyRegion(result,proven){
     currentHint=null;
     updateControls();scheduleSave();requestDraw();
     $('hintPanel').hidden=false;
+    if(result.cols===50){
+      setWalk(regionWalk(result));
+      focusHintTarget(result.group[4]);
+    }
     $('hintTitle').textContent='提示+ 已执行 · '+regionView(result,4).title;
     $('hintDescription').textContent=result.explanation;
     $('hintCandidates').textContent='数字和手记未改动。点「撤销」可移除本步标注。';
@@ -335,7 +339,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     const regionTurn=last?.kind==='cell'&&!last.region;
     const adventureProgress={cells,visible,proven,autoProof,entryId:currentEntry?.id,onlyFocus,
       pathPreview,solved:progress.solved,regionTurn,regionOnly,
-      penLines:currentEntry?.id==='boss-mtrhhm8g95'?penLines:[]};
+      penLines:['boss-mtrhhm8g95','digits-of-despair'].includes(currentEntry?.id)?penLines:[]};
     const task=cached?{promise:Promise.resolve(cached)}:typed||autoProof
       ?computeAdventureHint(puzzle,adventureProgress,tier,focus,trustNotes)
       :native?{promise:call(targetTechnique?'hint_step_focus':'hint_step',
@@ -426,7 +430,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
       data.location=mapLocation(typedConstraints(puzzle,{visible}),data.target);
       if(data.location)data.description=data.location.label+' · '+data.description;
     }
-    if(result.step?.walks?.length&&!result.step.walks[0].matching)data.title='反证 · '+(result.step.placement?'确定数字':'排除候选');
+    if(result.step?.walks?.length&&!result.step.walks[0].matching&&!result.step.walks[0].region)data.title='反证 · '+(result.step.placement?'确定数字':'排除候选');
     if(autoProof&&result.status==='stalled')
       data.description='未找到可证明的反证，试试常规提示。';
     if(result.status==='stalled'&&typed&&tier===4&&!trustNotes&&canSearchVariant(puzzle,visible,currentEntry?.id))
@@ -1395,7 +1399,7 @@ function draw() {
     ctx.save();
     ctx.strokeStyle='#945dc4';ctx.setLineDash([5,3]);ctx.lineWidth=2.5;
     for(const i of currentHint.trialRegion)
-      ctx.strokeRect(i%9*CELL+5,Math.floor(i/9)*CELL+5,CELL-10,CELL-10);
+      ctx.strokeRect(i%puzzle.cols*CELL+5,Math.floor(i/puzzle.cols)*CELL+5,CELL-10,CELL-10);
     ctx.restore();
   }
   if(currentHint?.region)drawRegionPreview(ctx,currentHint.region,CELL);

@@ -1,4 +1,5 @@
 // Run from the repository root after npm run wasm:build.
+import {normalizePenLines} from '../src/pen-lines.js';
 import assert from 'node:assert/strict';
 import {readScl} from './read-scl.mjs';
 import {readFileSync,writeFileSync} from 'node:fs';
@@ -21,9 +22,19 @@ const {puzzle,progress:g}=JSON.parse(engine.open_puzzle(input,'null'));
 g.entryId=entry.id;
 const counts={};
 let steps=0;
+g.penLines=[];
 while(!g.solved){
   assert.ok(++steps<=2200,'Replay stalled');
   const hint=selectHint(nextAdventureHint(puzzle,g),puzzle,g,4,-1);
+  if(hint.status==='region'){
+    assert.equal(hint.cols,50);
+    assert.ok(hint.walks.length&&hint.mark.lines.length);
+    const before=g.penLines.length;
+    g.penLines=normalizePenLines([...g.penLines,...hint.mark.lines],puzzle.rows,puzzle.cols);
+    assert.equal(g.penLines.length,before+hint.mark.lines.length);
+    counts.throneBoxes=(counts.throneBoxes||0)+1;
+    continue;
+  }
   assert.equal(hint.status,'step','Step '+steps+': '+hint.status);
   const {step}=hint;
   if(step.cell===862&&step.remaining.length===1){
@@ -49,9 +60,10 @@ while(!g.solved){
   if(steps%100===0)console.log(steps,step.method,g.visible.filter(Boolean).length);
 }
 assert.equal(counts.map_reward,9);
+assert.equal(counts.throneBoxes,9);
 assert.equal(counts.map_throne,81);
 assert.equal(g.visible.filter(Boolean).length,2000);
-const checkpoint=JSON.stringify(createCheckpoint(puzzle,entry,g));
+const checkpoint=JSON.stringify(createCheckpoint(puzzle,entry,g,g.penLines));
 const fresh=JSON.parse(engine.open_puzzle(input,'null'));
 const cells=verifyCheckpoint(inspectCheckpoint(checkpoint),fresh.puzzle,entry);
 const restored=JSON.parse(engine.restore_progress(JSON.stringify(cells)));

@@ -63,10 +63,14 @@ export function planMark(group,marks,progress){
 export function regionView(result,stage){
   const {mark,group,explanation,evidence}=result;
   const paint=mark.type==='color';
-  const target=paint?mark.indices[0]:group[0];
+  const target=paint?mark.indices[0]:group[result.cols===50?4:0];
   const action=paint?'补涂 '+mark.indices.length+' 格':'补画 '+mark.lines.length+' 段宫界';
   const titles=['先看哪里','同宫与跨宫','分宫依据',action];
-  const descriptions=[
+  const descriptions=result.cols===50?[
+    '观察王座厅的'+('第 '+(Math.floor(target/50)-3)+' 行第 '+(target%50-34)+' 列')+'附近。厅内坐标从左上角算起。',
+    '九个 3×3 宫互不重叠，每宫恰好覆盖第 3、6、9 行与第 3、6、9 列的一个交点。',
+    evidence,explanation
+  ]:[
     '观察 '+name(target)+' 周围的线索和已有标记。',
     '沿黑点和拉链扩展同宫格，低语相邻格必须分开。每宫最终要有九个连通格。',
     evidence,result.trials?.length?explanation+' 点「看推导」检查试拼如何产生矛盾。':explanation
@@ -78,14 +82,14 @@ export function regionView(result,stage){
 
 export function drawRegionPreview(ctx,preview,size){
   ctx.save();
-  const {mark,group}=preview;
+  const {mark,group,cols=9}=preview;
   ctx.fillStyle='#1486b929';
-  for(const i of group)ctx.fillRect(i%9*size,Math.floor(i/9)*size,size,size);
+  for(const i of group)ctx.fillRect(i%cols*size,Math.floor(i/cols)*size,size,size);
   ctx.setLineDash([5,3]);ctx.strokeStyle='#b65c07';ctx.lineWidth=2.5;
   if(mark.type==='color'){
     ctx.fillStyle=mark.fill+'a8';
     for(const i of mark.indices){
-      const x=i%9*size,y=Math.floor(i/9)*size;
+      const x=i%cols*size,y=Math.floor(i/cols)*size;
       ctx.fillRect(x,y,size,size);
       ctx.strokeRect(x+3,y+3,size-6,size-6);
     }
@@ -102,6 +106,7 @@ export function drawRegionPreview(ctx,preview,size){
 // Use the existing proof player. A hypothetical region is a transient
 // overlay, never a palette edit or a pen stroke in the player's history.
 export function regionWalk(result){
+  if(result.walks?.length)return {cell:result.group[0],walks:result.walks};
   if(!result.trials?.length)return;
   return {cell:result.group[0],walks:result.trials.map((t,i)=>({
     region:[t.anchor,...t.extra],label:'试拼 '+(i+1),

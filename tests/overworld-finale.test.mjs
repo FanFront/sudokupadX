@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {throneLayouts,square} from '../src/hints/throne-layout.js';
+import {normalizePenLines} from '../src/pen-lines.js';
+import {regionWalk,regionView} from '../src/hints/chaos-marks.js';
 import {throneHint} from '../src/hints/map-throne.js';
 import {finaleHint} from '../src/hints/map-finale.js';
 import {portalSupport} from '../src/hints/map-portal.js';
@@ -21,10 +24,49 @@ test('the throne guide needs the revealed hall and respects a different player l
   g.cells[235].value='1';
   assert.equal(throneHint(p,g),undefined);
   g.cells[235].value=null;
-  const step=throneHint(p,g);
-  assert.equal(step.method,'map_throne');
-  assert.match(step.reason,/分宫指引/);
-  assert.ok(step.remaining[0]>0);
+  g.visible[501]=false;
+  assert.equal(throneHint(p,g),undefined);
+});
+test('throne derives five common boxes and interleaves the remaining outlines with digits',()=>{
+  const layouts=throneLayouts();
+  assert.equal(layouts.length,10);
+  assert.ok(layouts.every(l=>new Set(l.flatMap(square)).size===81));
+  assert.equal(layouts[0].filter((top,i)=>layouts.every(l=>l[i]===top)).length,5);
+  const {p,g}=board();
+  for(const i of [194,284,546])p.cells[i].given='3';
+  const first=throneHint(p,g);
+  assert.deepEqual(first.group,square(390));
+  assert.equal(first.mark.lines.length,12);
+  assert.match(first.explanation,/交点/);
+  const {a,b}=first.mark.lines[0];
+  g.penLines=[{a:b,b:a,color:'#112233'}];
+  assert.equal(throneHint(p,g).mark.lines.length,11);
+  g.penLines=[];
+  const boxes=new Set(),filled=new Set();
+  let mixed=false;
+  for(let n=0;n<90;n++){
+    const h=throneHint(p,g);
+    if(h.status==='region'){
+      assert.ok(regionWalk(h).walks.every(w=>w.steps.length&&w.conclusion));
+      assert.equal(regionView(h,4).target,h.group[4]);
+      boxes.add(h.group[0]);
+      const before=g.penLines;
+      g.penLines=normalizePenLines([...before,...h.mark.lines],40,50);
+      assert.equal(g.penLines.length,before.length+h.mark.lines.length);
+      if(boxes.size===5)assert.equal(throneHint(p,g,0),undefined);
+    }else{
+      assert.equal(h.method,'map_throne');
+      assert.equal(h.remaining.length,1);
+      if(boxes.size<9)mixed=true;
+      g.cells[h.cell].value=String(h.remaining[0]);
+      filled.add(h.cell);
+    }
+  }
+  assert.ok(mixed);
+  assert.equal(boxes.size,9);
+  assert.equal(filled.size,81);
+  assert.deepEqual(filled,new Set([...boxes].flatMap(square)));
+  assert.equal(throneHint(p,g),undefined);
 });
 test('the passage includes a literal zero and waits for the unlocked whisper',()=>{
   const {p,g}=board();
