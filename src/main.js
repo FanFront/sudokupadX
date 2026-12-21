@@ -1,3 +1,4 @@
+import {bindLineageGrid} from './hints/lineage-boss-id.js';
 import {prepareOverworld,mapIssue} from './hints/overworld.js';
 import {originalMap} from './hints/map-crossings.js';
 import {regionView,drawRegionPreview,regionWalk} from './hints/chaos-marks.js';
@@ -942,6 +943,7 @@ async function openBundled(id,push=false,backState=null){
       try {await cacheRemoteLinkedPuzzle(entry.id,input);}
       catch(error){console.warn('无法缓存可选敌人谜题：',error);}
     }
+    bindLineageGrid(id,input,result.puzzle);
     currentEntry=entry;
     mainDictionary={};
     if(entry.kind==='main') {

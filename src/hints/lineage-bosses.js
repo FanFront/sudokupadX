@@ -1,0 +1,378 @@
+import {galaxyLayouts} from './galaxyLayouts.js';
+import {blinkFilter} from './blink.js';
+import {iceRoutes} from './iceRoutes.js';
+
+const range=n=>Array.from({length:n},(_,i)=>i),all=range(81),nine=range(9);
+const bit=d=>1<<(d-1),digits=range(512).map(m=>nine.map(i=>i+1).filter(d=>m&bit(d)));
+const one=m=>m&&!(m&(m-1)),row=i=>Math.floor(i/9),col=i=>i%9,box=i=>Math.floor(i/27)*3+Math.floor(i%9/3);
+const name=i=>'R'+(row(i)+1)+'C'+(col(i)+1);
+const lines=[row,col].flatMap(f=>nine.map(n=>all.filter(i=>f(i)===n)));
+const boxes=nine.map(n=>all.filter(i=>box(i)===n)),classic=[...lines,...boxes];
+
+function propagate(plan,m,events){
+  const fail=(cells,text)=>{
+    events?.push({kind:'conflict',cells,text});
+    return false;
+  };
+  let changed=true;
+  const cut=(i,mask,cells,rule)=>{
+    const before=m[i],after=before&mask;
+    if(before===after)return true;
+    changed=true;
+    m[i]=after;
+    if(events)events.push({kind:after?'deduction':'conflict',cells:[i,...cells.filter(j=>i!==j)],before,after,
+      text:rule+'。'+name(i)+(after?' 从 '+digits[before].join('、')+' 缩小到 '+digits[after].join('、'):' 没有候选')+'。'});
+    return !!after;
+  };
+  while(changed){
+    changed=false;
+    for(const h of plan.houses){
+      let seen=0,multi=0,fixed=0;
+      for(const i of h){
+        const v=m[i];
+        if(!v)return fail([i],name(i)+' 已无候选。');
+        if(one(v)&&fixed&v){
+          const j=h.find(x=>m[x]===v);
+          return fail([j,i],name(j)+' 与 '+name(i)+' 不能同时填 '+digits[v][0]+'。');
+        }
+        if(one(v))fixed|=v;
+        multi|=seen&v;seen|=v;
+      }
+      if(seen!==511)return fail(h,'高亮区域无处放置 '+digits[511^seen].join('、')+'。');
+      for(const i of h){
+        const v=m[i],only=v&~multi;
+        if(one(v))continue;
+        if(only&&!one(only))return fail(h,digits[only].join('、')+' 都只能填入 '+name(i)+'。');
+        if((only||v&fixed)&&!cut(i,only||~fixed,h,events?
+          (lines.includes(h)?(h[0]%9===h[1]%9?'第 '+(col(i)+1)+' 列':'第 '+(row(i)+1)+' 行'):
+            boxes.includes(h)?'第 '+(box(i)+1)+' 宫':plan.group)+' 需要填齐 1～9，'+(only?'只有这里能填 '+digits[only][0]:'排除已有数字'):''))
+          return false;
+      }
+    }
+    for(const rule of plan.rules)if(!rule(m,cut))return false;
+  }
+  return true;
+}
+
+const table=digits.map(ds=>ds.reduce((mask,d)=>mask|(d<=4?bit(2*d):0)|(d%2?0:bit(d/2)),0));
+function pair(a,b){
+  return (m,cut)=>cut(a,table[m[b]],[a,b],'黑点两格数值成倍')&&cut(b,table[m[a]],[a,b],'黑点两格数值成倍');
+}
+
+// A segment may visit the same ice square twice. Distinct cells in
+// a segment belong to one box, so assign each digit at most once.
+function segment(path,total){
+  const cells=[...new Set(path)],weights=cells.map(i=>path.filter(j=>j===i).length);
+  const target=total+path.reduce((s,i)=>s+ice[i],0);
+  const text='跨宫前本段数值和为 '+total+'，加回冰柱后数字和为 '+target+(cells.length<path.length?'，交叉格计两次':'');
+  return (m,cut)=>{
+    const support=cells.map(()=>0);
+    function walk(k,left,used){
+      if(k===cells.length)return left===0;
+      let ok=false;
+      for(const d of digits[m[cells[k]]&~used]){
+        if(d*weights[k]>left)break;
+        if(walk(k+1,left-d*weights[k],used|bit(d))){support[k]|=bit(d);ok=true;}
+      }
+      return ok;
+    }
+    if(!walk(0,target,0))return cut(cells[0],0,cells,text+'，没有可行组合');
+    return cells.every((i,k)=>cut(i,support[k],cells,text));
+  };
+}
+
+const ice='.1..3.2.11.2...131.1.1.12.1.1....111.....3..1.2.111121.1.1....121...1.......111..'.split('').map(x=>+x||0);
+function* freezer(){
+  for(const {segments,total,marks} of iceRoutes){
+    const rules=segments.map(s=>segment(s,total));
+    for(const order of marks)for(const path of [order,order.slice().reverse()]){
+      yield {houses:classic,rules:[(m,cut)=>path.every((i,j)=>cut(i,bit(j+1),path,'路径点按经过顺序填 1～9')),...rules],
+        sources:path,label:'路径点依次为 '+path.map(name).join('、')+'，每段数值和为 '+total};
+    }
+  }
+}
+
+// [arrow tip, direction, tail offset] in the printed 9-column grid.
+const hooks=[[0,9,1],[12,9,-1],[5,1,9],[43,-9,-1],[50,1,-9],[48,9,1],[37,-9,1],[30,-1,9],[32,-9,-1],[66,-1,9],[68,-9,1]];
+const dots=[[48,57],[49,58],[23,32],[6,7],[7,8],[35,44],[44,53]];
+function* copies(path=[12]){
+  if(path.length<9){
+    const r=nine.find(k=>!path.some(i=>row(i)===k));
+    for(const i of lines[r])if(!path.some(j=>col(j)===col(i)||box(j)===box(i)))yield* copies([...path,i]);
+    return;
+  }
+  const at=i=>path.includes(i)?80-i:i;
+  const rules=hooks.map(([i,d,t])=>{
+    const a=at(i),b=at(i+t),targets=[];
+    for(let j=i+d;j>=0&&j<81&&(Math.abs(d)===9||row(i)===row(j));j+=d)targets.push(at(j));
+    const scope=[a,b,...targets],label=name(i)+' 的数值决定抓钩距离，落点与尾格数值相同，模仿格读取中心对称格';
+    return (m,cut)=>{
+      let dist=0,tail=0;
+      for(const n of digits[m[a]]){
+        const j=targets[n-1];
+        if(j==null)continue;
+        if(j!==b&&(row(j)===row(b)||col(j)===col(b)||box(j)===box(b)))continue;
+        const same=m[j]&m[b]&((a===b||a===j)?bit(n):511);
+        if(same){dist|=bit(n);tail|=same;}
+      }
+      return cut(a,dist,scope,label)&&cut(b,tail,scope,label)&&
+        (!one(dist)||cut(targets[digits[dist][0]-1],tail,scope,label));
+    };
+  });
+  yield {priority:hooks.map(([i])=>at(i)),houses:[...classic,path],group:'九个模仿格',rules:[...rules,...dots.map(([i,j])=>pair(at(i),at(j)))],
+    sources:path,label:'每行、列、宫各一个模仿格，且九格数字互异。标记位置为 '+path.map(name).join('、')};
+}
+
+
+// A nine-cell line is a permutation. Enumerate which digits form the
+// interior/prefix, then test that every cell keeps a possible digit.
+function lineRule(cells,total,ends){
+  const patterns=[];
+  if(!ends)for(let mask=1;mask<=511;mask++){
+    const ds=digits[mask],sum=ds.reduce((a,b)=>a+b,0),n=ds.length;
+    if(sum===total&&ds.includes(n)){
+      patterns.push(nine.map(k=>k===0?bit(n):k<n?mask^bit(n):511^mask));
+    }
+  }
+  if(ends){
+    const [a,b]=ends,edge=bit(a)|bit(b);
+    for(let mask=0;mask<=511;mask++){
+      if(mask&edge)continue;
+      const ds=digits[mask],sum=ds.reduce((a,b)=>a+b,0);
+      if(total===null?sum>=20:sum!==total)continue;
+      for(let l=0;l+ds.length+1<9;l++){
+        const r=l+ds.length+1;
+        for(const left of [bit(a),bit(b)])patterns.push(nine.map(k=>k===l?left:k===r?edge^left:k>l&&k<r?mask:511^edge^mask));
+      }
+    }
+  }
+  const text=ends?'食谱 '+ends.join('、')+' 之间的数字和'+(total===null?'小于 20':'为 '+total):
+    '从 '+name(cells[0])+' 数起，首数 X 决定前 X 格的和为 '+total;
+  return (m,cut)=>{
+    const support=nine.map(()=>0);
+    outer:for(const pattern of patterns){
+      for(let k=0;k<9;k++)if(!(pattern[k]&m[cells[k]]))continue outer;
+      for(let k=0;k<9;k++)support[k]|=pattern[k];
+    }
+    return cells.every((i,k)=>cut(i,support[k],cells,text));
+  };
+}
+function* bone(p,rules){
+  const regions=p.regions.map(h=>h.map(([r,c])=>9*r+c));
+  yield {houses:[...lines,...regions],group:'不规则宫',rules:rules.flatMap(r=>r.type==='kropki'?[pair(...r.cells)]:
+    r.type==='x_sums'?[lineRule(r.cells,r.sum)]:[]),label:'按题面九块不规则区域核对行列、黑点和石像鬼首数和',sources:[]};
+}
+// Recipe book order: pizza (twice), cake, doughnut, ice cream,
+// sushi, taco, hamburger. null denotes the strict sushi upper bound.
+function* grace(p,rules){
+  const checks=rules.filter(r=>r.type==='blink').map(r=>{
+    const filter=blinkFilter(r);
+    return (m,cut)=>{
+      const support=filter(m);
+      if(!support)return cut(r.cells[0],0,r.cells,'闪现箭头无法指向唯一最近的 '+r.digit);
+      return r.cells.every((i,k)=>cut(i,support[k],r.cells,'闪现箭头指向唯一最近的 '+r.digit));
+    };
+  });
+  for(const [index,sum,a,b] of [[12,13,2,7],[6,0,2,7],[16,18,1,3],[0,11,6,8],[0,15,1,7],[11,null,3,7],[4,20,5,8],[3,5,4,9]])
+    checks.push(lineRule(lines[index],sum,[a,b]));
+  yield {houses:classic,rules:checks,label:'用大地图食谱书的配料检查八个夹心和及闪现指向',sources:[]};
+}
+
+const galaxyTotals={36:10,44:10,30:15,59:40,15:13,6:28};
+function galaxySum(cells,sum){
+  // Repeated digits in a galaxy are legal. Prefix sums only need the
+  // total, not the set of digits used by earlier cells.
+  return (m,cut)=>{
+    let possible=new Set([0]);
+    const layers=[];
+    for(const i of cells){
+      const next=new Set();
+      layers.push(possible);
+      for(const prefix of possible)for(const d of digits[m[i]])if(prefix+d<=sum)next.add(prefix+d);
+      possible=next;
+    }
+    if(!possible.has(sum))return cut(cells[0],0,cells,'该星系无法凑出 '+sum);
+    possible=new Set([sum]);
+    for(let k=cells.length-1;k>=0;k--){
+      const prev=new Set(),i=cells[k];
+      let support=0;
+      for(const prefix of layers[k])for(const d of digits[m[i]])if(possible.has(prefix+d)){
+        prev.add(prefix);support|=bit(d);
+      }
+      if(!cut(i,support,cells,'旋转对称星系内各格合计 '+sum+'，每格只计一次'))return false;
+      possible=prev;
+    }
+    return true;
+  };
+}
+function* stars(p,rules){
+  const {cells,weights}=rules.find(r=>r.type==='star_count');
+  const weight=i=>weights[cells.indexOf(i)];
+  const comets=rules.filter(r=>r.type==='kropki').map(({cells:[i,j]})=>(m,cut)=>{
+    const neighbors=v=>v<<1|v>>1;
+    return cut(i,neighbors(m[j]),[i,j],'彗星相连两格相差 1')&&cut(j,neighbors(m[i]),[i,j],'彗星相连两格相差 1');
+  });
+  for(const layout of galaxyLayouts){
+    const totals=layout.flatMap(h=>{
+      const t=galaxyTotals[h.find(i=>galaxyTotals[i])];
+      return t?[galaxySum(h,t)]:[];
+    });
+    const groups=layout.map(h=>h.filter(weight));
+    const quotas=groups.map(h=>range(512).filter(mask=>
+      digits[mask].reduce((n,d)=>n+d%3,0)===h.filter(i=>weight(i)===1).length&&
+      digits[mask].reduce((n,d)=>n+Math.floor(d/3),0)===h.filter(i=>weight(i)===3).length));
+    const placed=[];
+    function* assign(k,used){
+      if(k===groups.length){
+        const fixed=placed.slice();
+        yield {houses:classic,sources:cells,label:'同数星格必须同属一个星系。单星格共九个，恰好用完每个数字除以 3 的余数，余下星数由三星格承担',
+          rules:[(m,cut)=>fixed.every(([i,d,h])=>cut(i,bit(d),h,'按星系分组，数字 '+d+' 占 '+d+' 颗星')),...comets,...totals]};
+        return;
+      }
+      const h=groups[k];
+      for(const mask of quotas[k]){
+        if(mask&used)continue;
+        function* fill(j){
+          if(j===h.length){yield* assign(k+1,used|mask);return;}
+          const i=h[j];
+          for(const d of digits[mask]){
+            const n=weight(i)===1?d%3:Math.floor(d/3);
+            if(placed.filter(([a,v])=>v===d&&weight(a)===weight(i)).length>=n)continue;
+            if(placed.some(([a,v])=>v===d&&(row(a)===row(i)||col(a)===col(i)||box(a)===box(i))))continue;
+            placed.push([i,d,h]);yield* fill(j+1);placed.pop();
+          }
+        }
+        yield* fill(0);
+      }
+    }
+    yield* assign(0,0);
+  }
+}
+
+const variants={
+  'stalking-the-freezer':[freezer,'冰上回路','把两块非冰格之间的直冰道看成一步。每块非冰格恰经过一次，跨宫段等和，路径点每行、列、宫各一个。'],
+  'through-the-ringer':[()=>copies(),'模仿格与抓钩','从 R2C4 出发，每行、列、宫各选一格。模仿格的数字互异，抓钩和黑点读取旋转对应格的数字。'],
+  'a-nights-tale':[stars,'螺旋星系','星格按 180° 对称且连通的形状分组，彗星两端必须同组且相差 1。逐组核对星数和标出的总和。'],
+  'bone-constrictor':[bone,'石像鬼与不规则宫','首格数字决定求和长度。先列出能达到石像鬼总和的组合，再用黑点倍数和不规则宫交叉排除。'],
+  'saving-grace':[grace,'食谱与闪现','按食谱书确定配料，夹心不计两端。寿司要求小于 20，闪现箭头的目标必须唯一最近。']
+};
+
+// Search every remaining layout, stopping without a hint if uniqueness
+// is undecided. Track only the successful branch and rejected siblings.
+function solve(plans,start,budget){
+  let nodes=0,layouts=0,live=0,found,aborted=false;
+  function visit(plan,m,path){
+    if(++nodes>budget){aborted=true;return;}
+    if(!propagate(plan,m))return;
+    if(!path.length)live++;
+    let best=-1,size=10;
+    for(const i of plan.order){
+      const n=digits[m[i]].length;
+      if(n>1&&n<size){size=n;best=i;if(n===2)break;}
+    }
+    if(best<0){
+      if(found)aborted=true;
+      else found={plan,path,board:m};
+      return;
+    }
+    for(const d of digits[m[best]]){
+      const next=m.slice();next[best]=bit(d);
+      visit(plan,next,[...path,[best,d]]);
+      if(aborted)return;
+    }
+  }
+  for(const plan of plans){
+    layouts++;
+    plan.order=plan.priority?[...plan.priority,...all]:all;
+    visit(plan,start.slice(),[]);
+    if(aborted)return {status:'search_limit',step:null};
+  }
+  if(!found)return {status:'variant_conflict',step:null,
+    issue:{cells:[],text:'已填数字无法同时满足首领题线索。请先检查最近填入的数字。'}};
+  return {...found,layouts,live};
+}
+
+export function bossHint(key,p,g,rules,focus,budget=150000){
+  if(!variants[key]||g.visible.length!==81||!g.visible.every(v=>v===true))return;
+  if(key==='bone-constrictor'&&(p.regions?.length!==9||p.regions.some(h=>h.length!==9)||
+    new Set(p.regions.flat().map(([r,c])=>9*r+c)).size!==81))return;
+  const count=type=>rules.filter(r=>r.type===type).length;
+  if(key==='a-nights-tale'&&(count('star_count')!==1||count('kropki')!==6))return;
+  if(key==='saving-grace'&&count('blink')!==14)return;
+  if(key==='bone-constrictor'&&(count('kropki')!==6||count('x_sums')!==6))return;
+  const [plans,title,intro]=variants[key];
+  const m=Uint16Array.from(all,i=>{
+    const v=p.cells[i].given??g.cells[i].value;
+    return v==null?511:/^[1-9]$/.test(v)?bit(Number(v)):0;
+  });
+  if(!m.includes(511))return {status:'filled',step:null};
+  if(g.onlyFocus&&m[focus]!==511)return {status:'focus_unproved',step:null};
+  const result=solve(plans(p,rules),m,budget);
+  if(result.status)return result;
+  const {board,plan,path,layouts,live}=result;
+  const history=[],start=m.slice(),branches=[];
+  let target=g.onlyFocus?focus:-1;
+  const summary=layouts>1?'共检查 '+layouts+' 种排法，直接排除 '+(layouts-live)+' 种，联立数字约束后只剩一种。':'';
+  const steps=[{kind:'deduction',cells:plan.sources.length?plan.sources:[0],text:intro+summary}];
+  if(layouts>1)steps.push({kind:'deduction',cells:plan.sources,text:plan.label+'。'});
+  for(let k=0;k<=path.length;k++){
+    const events=[];
+    propagate(plan,m,events);
+    if(target<0)target=events.find(e=>one(e.after))?.cells[0]??-1;
+    if(target<0&&path[k]){
+      // Prefer a two-candidate cell whose other value breaks a clue
+      // directly. Compare full traces before picking a trial.
+      let shortest;
+      for(const i of all){
+        if(digits[m[i]].length!==2)continue;
+        const test=m.slice(),trace=[];
+        test[i]^=board[i];
+        if(propagate(plan,test,trace)||trace.at(-1)?.kind!=='conflict')continue;
+        if(!shortest||trace.length<shortest.trace.length)shortest={i,trace};
+      }
+      if(shortest){
+        const {i,trace}=shortest,d=digits[m[i]^board[i]][0];
+        target=i;
+        history.push(...events);
+        branches.push({region:[i],label:'排除 '+name(i)+'＝'+d,
+          steps:[...steps,...compact(history),{kind:'split',cells:[i],digit:d,depth:0,text:'假设 '+name(i)+' 填 '+d+'。'},...compact(trace)],
+          conclusion:'矛盾，排除 '+d+'。'});
+        history.push({kind:'deduction',cells:[i,...trace.at(-1).cells],before:m[i],after:board[i],
+          text:name(i)+' 只剩 '+digits[m[i]].join('、')+'。若填 '+d+'，'+trace.at(-1).text+'所以只能填 '+digits[board[i]][0]+'。'});
+        break;
+      }
+      target=path[k][0];
+    }
+    const last=events.findIndex(e=>e.cells[0]===target&&one(e.after));
+    if(last>=0){
+      history.push(...events.slice(0,last+1));
+      break;
+    }
+    history.push(...events);
+    if(!path[k])break;
+    const [i,d]=path[k],others=digits[m[i]].filter(v=>v!==d);
+    history.push({kind:'deduction',cells:[i],before:m[i],after:bit(d),
+      text:name(i)+' 还剩 '+digits[m[i]].join('、')+'。分别尝试 '+others.join('、')+'，均无法同时满足'+title+'和行列宫限制，故填 '+d+'。'});
+    m[i]=bit(d);
+    if(i===target)break;
+  }
+  if(target<0||start[target]!==511||!history.length)return {status:'focus_unproved',step:null};
+  const end=history.at(-1),value=digits[board[target]][0];
+  steps.push(...compact(history));
+  const reason=(layouts>1?summary:'')+end.text;
+  return {status:'step',level:4,step:{method:'lineage_boss',level:4,placement:true,adventure:true,
+    cell:target,sources:end.cells.slice(1),before:[],removed:[],remaining:[value],reason,
+    walks:[{region:[target],label:title,steps,conclusion:name(target)+' 填 '+value+'。'},...branches]}};
+}
+
+function compact(history){
+  const steps=[];
+  for(let i=0;i<history.length;){
+    if(history[i].kind!=='deduction'){steps.push(history[i++]);continue;}
+    const batch=[];
+    while(history[i]?.kind==='deduction'&&batch.length<8)batch.push(history[i++]);
+    steps.push(batch.length===1?batch[0]:{kind:'deduction',cells:batch.map(e=>e.cells[0]),batch,
+      text:'连续缩减 '+batch.length+' 次候选，可点「逐格」查看。'+batch.at(-1).text});
+  }
+  return steps;
+}

@@ -1,3 +1,4 @@
+import {lineageBoss,isLineageSpecial} from './lineage-boss-id.js';
 import {typedConstraints} from './constraint-data.js';
 import {adventureLine} from './adventure-lines.js';
 import {blinkFilter,blinkReason} from './blink.js';
@@ -9,7 +10,8 @@ import {adventureHintCoverage} from './coverage.js';
 export function canSearchVariant(puzzle,visible,id){
   return puzzle?.rows===9&&puzzle.cols===9&&visible?.length===81&&
     visible.every(v=>v===true)&&adventureHintCoverage(id)?.status==='certified'&&
-    (id==='boss-mtrhhm8g95'?typedConstraints(puzzle,{visible}).some(r=>r.type==='chaos'):
+    (isLineageSpecial(id)?
+      Boolean(lineageBoss(puzzle,id)):id==='boss-mtrhhm8g95'?typedConstraints(puzzle,{visible}).some(r=>r.type==='chaos'):
       puzzle.hintConstraints?.some(r=>r.type==='classic_sudoku')&&
       (id!=='boss-84lyno986x'||typedConstraints(puzzle,{visible}).some(r=>r.type==='cave')));
 }

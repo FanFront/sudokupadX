@@ -12,6 +12,7 @@ export function mapLocation(rules,index){
 }
 
 const prompts={
+  lineage_boss:'先看首领特有线索，再用行列和区域排除不可能的候选。',
   chaos_joint:'把相连的线索放在一起，先看能满足所有条件的数字范围。',
   chaos_lock:'比较各组可行排列。哪些数字一定会出现？观察这些数字能影响哪些格子。',
   chaos_shape:'每种可能的宫形都要放齐九个不同数字。检查它与行列共用的格子。',
