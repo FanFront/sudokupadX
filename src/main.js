@@ -248,9 +248,13 @@ function showWalk(index=0){
     $('walkJump').dataset.index=String(jump.index);
   }
   const [cell,...sources]=event?.cells||[target];
-  currentHint={preview:replayBoard(path,walk.index),trialRegion:event&&path.region,target:cell,sources:event?.batch?[]:sources,
+  currentHint={preview:replayBoard(path,walk.index),trialRegion:event&&path.region,traces:event?.traces,target:cell,sources:event?.batch?[]:sources,
     concealed:true,affectedCells:event?.batch?sources:[],removed:[],
     conflict:['conflict','closed'].includes(event?.kind),assumptionBased:['assume','split'].includes(event?.kind)};
+  const waypoints=event?.waypoints||(event&&path.steps[0]?.waypoints);
+  waypoints?.forEach((i,k)=>{
+    if(progress.cells[i].value==null)currentHint.preview.set(i,{digit:k+1,trial:true});
+  });
   focusHintTarget(cell);
   requestDraw();
 }
@@ -1397,6 +1401,22 @@ function draw() {
   // Solver-drawn lines, circles and crosses belong beneath *all* cell ink.
   // Keep these marks visible through fog, without allowing them to obscure
   // original givens, player values or corner/center pencil marks.
+  if(currentHint?.traces){
+    ctx.save();
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    currentHint.traces.forEach((line,k)=>{
+      ctx.beginPath();
+      for(const [j,i] of line.entries()){
+        const x=(i%puzzle.cols+.5)*CELL,y=(Math.floor(i/puzzle.cols)+.5)*CELL;
+        if(!j)ctx.moveTo(x,y);
+        else ctx.lineTo(x,y);
+      }
+      ctx.strokeStyle='#ffffffdf';ctx.lineWidth=7;ctx.stroke();
+      ctx.strokeStyle=k%2?'#a43a73':'#007576';ctx.lineWidth=4;ctx.stroke();
+    });
+    ctx.restore();
+  }
   if(currentHint?.trialRegion){
     ctx.save();
     ctx.strokeStyle='#945dc4';ctx.setLineDash([5,3]);ctx.lineWidth=2.5;

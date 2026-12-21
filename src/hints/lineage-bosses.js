@@ -1,3 +1,4 @@
+import {openingHint,iceSurvivors} from './lineage-openings.js';
 import {galaxyLayouts} from './galaxyLayouts.js';
 import {blinkFilter} from './blink.js';
 import {iceRoutes} from './iceRoutes.js';
@@ -38,7 +39,7 @@ function propagate(plan,m,events){
         if(one(v))fixed|=v;
         multi|=seen&v;seen|=v;
       }
-      if(seen!==511)return fail(h,'高亮区域无处放置 '+digits[511^seen].join('、')+'。');
+      if(seen!==511)return fail(h,(lines.includes(h)?(h[0]%9===h[1]%9?'第 '+(col(h[0])+1)+' 列':'第 '+(row(h[0])+1)+' 行'):'高亮区域')+' 无处放置 '+digits[511^seen].join('、')+'。');
       for(const i of h){
         const v=m[i],only=v&~multi;
         if(one(v))continue;
@@ -87,7 +88,7 @@ function* freezer(){
     const rules=segments.map(s=>segment(s,total));
     for(const order of marks)for(const path of [order,order.slice().reverse()]){
       yield {houses:classic,rules:[(m,cut)=>path.every((i,j)=>cut(i,bit(j+1),path,'路径点按经过顺序填 1～9')),...rules],
-        sources:path,label:'路径点依次为 '+path.map(name).join('、')+'，每段数值和为 '+total};
+        sources:path,traces:segments,label:'路径点依次为 '+path.map(name).join('、')+'，每段数值和为 '+total};
     }
   }
 }
@@ -310,11 +311,18 @@ export function bossHint(key,p,g,rules,focus,budget=150000){
   const result=solve(plans(p,rules),m,budget);
   if(result.status)return result;
   const {board,plan,path,layouts,live}=result;
+  const opening=openingHint(key,m,board,g.onlyFocus?focus:-1);
+  if(opening)return opening;
+  if(key==='stalking-the-freezer'&&!g.onlyFocus){
+    const hint=compareIce(m,board,plan.sources);
+    if(hint)return hint;
+  }
   const history=[],start=m.slice(),branches=[];
   let target=g.onlyFocus?focus:-1;
-  const summary=layouts>1?'共检查 '+layouts+' 种排法，直接排除 '+(layouts-live)+' 种，联立数字约束后只剩一种。':'';
+  const resolvedIce=key==='stalking-the-freezer'&&[71,0,25,73,42,plan.sources[1]].every(i=>one(start[i]));
+  const summary=resolvedIce?'沿已确定的冰道检查各段，每段数值和为 15。':layouts>1?'共检查 '+layouts+' 种排法，直接排除 '+(layouts-live)+' 种，联立数字约束后只剩一种。':'';
   const steps=[{kind:'deduction',cells:plan.sources.length?plan.sources:[0],text:intro+summary}];
-  if(layouts>1)steps.push({kind:'deduction',cells:plan.sources,text:plan.label+'。'});
+  if(layouts>1)steps.push({kind:'deduction',cells:plan.sources,text:plan.label+'。',traces:plan.traces});
   for(let k=0;k<=path.length;k++){
     const events=[];
     propagate(plan,m,events);
@@ -375,4 +383,40 @@ function compact(history){
       text:'连续缩减 '+batch.length+' 次候选，可点「逐格」查看。'+batch.at(-1).text});
   }
   return steps;
+}
+
+// After the opening, test each surviving waypoint order with segment
+// sums and singles only. Retain the actual eliminations for replay.
+function compareIce(start,board,order){
+  if(![71,0,25,73].every(i=>one(start[i])))return;
+  const cases=iceSurvivors.filter(({marks})=>marks.every((i,j)=>start[i]&bit(j+1)));
+  if(cases.length<2)return;
+  for(const i of [42,order[1]]){
+    if(start[i]!==511)continue;
+    const position=order.indexOf(i);
+    if(position<0||board[i]!==bit(position+1))continue;
+    const rejected=cases.filter(({marks})=>marks[position]!==i);
+    if(!rejected.length)continue;
+    const walks=[];
+    for(const {route,marks} of rejected){
+      const traces=route.segments.slice().reverse().map(s=>s.slice().reverse());
+      const trial=start.slice(),events=[];
+      marks.forEach((j,k)=>trial[j]=bit(k+1));
+      const rules=traces.map(s=>segment(s,route.total));
+      if(propagate({houses:classic,rules},trial,events)||events.at(-1)?.kind!=='conflict')return;
+      const j=marks.includes(i)?i:marks[position];
+      const label='排法 '+(walks.length+1)+' · '+name(j)+'＝'+(marks.indexOf(j)+1);
+      walks.push({label,region:[i],steps:[{kind:'assume',cells:marks,traces,waypoints:marks,
+        text:label+'。按紫色路径点依次填 1～9，逐段检查数值和 15。'},...compact(events)],
+        conclusion:'这组路径点与数字限制矛盾，排除。'});
+    }
+    const value=digits[board[i]][0],conclusion=name(i)+' 只能填 '+value+'。';
+    const reason='剩余 '+cases.length+' 种路径点排法中，'+walks.length+' 种与目标不符。'+
+      (walks.length===1?walks[0].label+' 会导致 '+walks[0].steps.at(-1).text:'逐段检查后都出现矛盾。')+conclusion;
+    const steps=walks.map(w=>({...w.steps.at(-1),traces:w.steps[0].traces,waypoints:w.steps[0].waypoints,text:w.label+'。'+w.steps.at(-1).text}));
+    return {status:'step',level:4,step:{method:'lineage_boss',level:4,placement:true,adventure:true,
+      guidePrompt:'逐段核对路径点排法，检查段和与行列中已用的数字。',
+      cell:i,sources:[71,0,25,73],before:[],removed:[],remaining:[value],reason,
+      walks:[{label:'对照排法',region:[i],steps,conclusion},...walks]}};
+  }
 }

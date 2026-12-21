@@ -1,3 +1,5 @@
+import {describeHint} from '../src/hints/format.js';
+import {guideView} from '../src/hints/guide.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -99,7 +101,42 @@ test('the five specialised bosses replay to completion at the default tier',()=>
       const [{index,value}]=edits;
       assert.equal(value,answer[index]);
       assert.ok(hint.step.walks[0].steps.every(e=>e.cells.length&&e.text));
+      if((key==='stalking-the-freezer'&&n<6)||(key==='through-the-ringer'&&n<5)){
+        const data=describeHint(hint,9,g.cells);
+        assert.ok(hint.step.guidePrompt);
+        assert.equal(data.description,hint.step.reason);
+        const peek=guideView(data,hint.step.method,9,2);
+        assert.ok(peek.description.endsWith(hint.step.guidePrompt));
+        assert.equal(peek.target,-1);
+      }
+      if(key==='stalking-the-freezer'&&n<6){
+        assert.deepEqual([index,+value],[[71,1],[0,9],[25,8],[73,5],[42,3],[59,2]][n]);
+        const [main,...checks]=hint.step.walks;
+        if(n===0){
+          assert.match(hint.step.reason,/每段恰好是 15/);
+          assert.ok(main.steps.some(e=>e.traces?.length===2));
+        }
+        if(n===2||n===3){
+          const routes=checks.flatMap(w=>w.steps);
+          assert.equal(checks.length,n===2?9:2);
+          assert.equal(routes.length,n===2?36:8);
+          for(const e of routes){
+            assert.equal(e.waypoints.length,9);
+            const path=e.traces.flat();
+            assert.equal(path[0],71);
+            assert.equal(path.at(-1),0);
+            assert.ok(e.waypoints.every((i,k)=>!k||path.indexOf(i)>path.indexOf(e.waypoints[k-1])));
+          }
+        }
+        if(n===4||n===5)assert.equal(checks.length,n===4?3:1);
+      }
+      if(key==='through-the-ringer'&&n<5){
+        assert.deepEqual([index,+value],[[48,3],[57,6],[32,2],[30,1],[66,2]][n]);
+        assert.doesNotMatch(hint.step.reason,/检查.*种排法/);
+        if(n===0)assert.equal(hint.step.walks[0].steps.filter(e=>e.traces).length,2);
+      }
       for(const path of hint.step.walks.slice(1)){
+        if(path.steps.every(e=>e.kind==='assume'&&e.waypoints&&e.traces))continue;
         assert.equal(path.steps.at(-1).kind,'conflict');
         branches++;
       }

@@ -64,7 +64,7 @@ export function guideView(data,method,cols,stage){
   const sources=stage===3?data.sources:[];
   const title=stage===1?'先看哪里':TECHNIQUES[method]||data.title.split(' · ')[0];
   const description=stage===1?'先观察'+area+'附近的空格和线索。':
-    stage===2?area+'。'+(prompts[method]||'试着用这项技巧缩小这一带的候选范围。'):
+    stage===2?area+'。'+(data.guidePrompt||prompts[method]||'试着用这项技巧缩小这一带的候选范围。'):
     method==='map_reward'?'首领格位于 '+(data.location?.label||cellName(data.target,cols))+'。查看奖励后，用提示+填入。':
     '重点看 '+(data.location?.label||cellName(data.target,cols))+'。'+(sources.length?
       '结合绿色依据格 '+sources.slice(0,6).map(i=>cellName(i,cols)).join('、')+
