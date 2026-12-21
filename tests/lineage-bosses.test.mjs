@@ -130,6 +130,26 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         }
         if(n===4||n===5)assert.equal(checks.length,n===4?3:1);
       }
+      if(key==='stalking-the-freezer'&&n>=6){
+        const [walk]=hint.step.walks;
+        assert.ok(hint.step.guidePrompt);
+        assert.ok(walk.steps.length<=6,'unrelated deductions leaked into '+walk.label);
+        assert.ok(walk.steps.every(e=>e.kind==='deduction'&&!e.batch));
+        assert.doesNotMatch(hint.step.reason,/共检查|分别尝试/);
+        if(n<9){
+          assert.equal(walk.label,'沿冰道计数');
+          assert.equal(walk.steps.at(-1).traces[0].at(-1),index);
+        }
+        if(index===39){
+          assert.equal(walk.steps.length,1);
+          assert.deepEqual(hint.step.sources,[30]);
+          assert.match(hint.step.reason,/15－7＝8/);
+        }
+        if(index===74){
+          assert.equal(walk.label,'唯一位置');
+          assert.ok(walk.steps.slice(0,-1).every(e=>e.traces&&e.text.includes('填 2')));
+        }
+      }
       if(key==='through-the-ringer'&&n<5){
         assert.deepEqual([index,+value],[[48,3],[57,6],[32,2],[30,1],[66,2]][n]);
         assert.doesNotMatch(hint.step.reason,/检查.*种排法/);
@@ -145,4 +165,22 @@ test('the five specialised bosses replay to completion at the default tier',()=>
     assert.equal(nextAdventureHint(p,g,4).status,'filled');
     if(key==='saving-grace')assert.ok(branches>0);
   }
+});
+test('ice sums respect focus, re-evaluate after undo and never use a contradicted route',()=>{
+  const {puzzle:p,progress:g}=fixture('stalking-the-freezer');
+  g.onlyFocus=true;
+  for(const [k,i] of [71,59,42,13,73,47,30,25,0].entries())g.cells[i].value=String(k+1);
+  const rules=typedConstraints(p,g);
+  const ask=i=>bossHint('stalking-the-freezer',p,g,rules,i);
+  const before=structuredClone(g);
+  assert.match(ask(39).step.reason,/15－7＝8/);
+  assert.match(ask(38).step.reason,/15－6＝9/);
+  assert.equal(ask(30).status,'focus_unproved');
+  assert.deepEqual(g,before);
+  delete g.cells[30].value;
+  const retrace=ask(30).step;
+  assert.equal(retrace.cell,30);
+  assert.equal(retrace.walks[0].label,'沿冰道计数');
+  g.cells[30].value='8';
+  assert.equal(ask(39).status,'variant_conflict');
 });

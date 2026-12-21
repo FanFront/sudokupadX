@@ -62,17 +62,22 @@ function pair(a,b){
 
 // A segment may visit the same ice square twice. Distinct cells in
 // a segment belong to one box, so assign each digit at most once.
-function segment(path,total){
+function segment(path,total,examples){
   const cells=[...new Set(path)],weights=cells.map(i=>path.filter(j=>j===i).length);
   const target=total+path.reduce((s,i)=>s+ice[i],0);
   const text='跨宫前本段数值和为 '+total+'，加回冰柱后数字和为 '+target+(cells.length<path.length?'，交叉格计两次':'');
   return (m,cut)=>{
     const support=cells.map(()=>0);
+    const tuple=examples?[]:null;
     function walk(k,left,used){
-      if(k===cells.length)return left===0;
+      if(k===cells.length){
+        if(!left&&examples&&examples.length<4)examples.push(tuple.join(''));
+        return left===0;
+      }
       let ok=false;
       for(const d of digits[m[cells[k]]&~used]){
         if(d*weights[k]>left)break;
+        if(tuple)tuple[k]=d;
         if(walk(k+1,left-d*weights[k],used|bit(d))){support[k]|=bit(d);ok=true;}
       }
       return ok;
@@ -313,9 +318,13 @@ export function bossHint(key,p,g,rules,focus,budget=150000){
   const {board,plan,path,layouts,live}=result;
   const opening=openingHint(key,m,board,g.onlyFocus?focus:-1);
   if(opening)return opening;
-  if(key==='stalking-the-freezer'&&!g.onlyFocus){
-    const hint=compareIce(m,board,plan.sources);
-    if(hint)return hint;
+  if(key==='stalking-the-freezer'){
+    if(!g.onlyFocus){
+      const hint=compareIce(m,board,plan.sources);
+      if(hint)return hint;
+    }
+    const local=onIce(m,board,g.onlyFocus?focus:-1);
+    if(local)return local;
   }
   const history=[],start=m.slice(),branches=[];
   let target=g.onlyFocus?focus:-1;
@@ -419,4 +428,143 @@ function compareIce(start,board,order){
       cell:i,sources:[71,0,25,73],before:[],removed:[],remaining:[value],reason,
       walks:[{label:'对照排法',region:[i],steps,conclusion},...walks]}};
   }
+}
+
+// The opening eliminated every other order by segment sums and singles.
+// Re-establish this from the player's placements before using the route.
+function onIce(start,board,focus){
+  if(![71,0,25,73,42].every(i=>one(start[i])))return;
+  const routes=iceSurvivors.filter(({marks})=>marks.every((i,j)=>(start[i]&bit(j+1))&&
+    !classic.some(h=>h.includes(i)&&h.some(k=>k!==i&&start[k]===bit(j+1)))));
+  if(routes.length!==1)return;
+  const {marks,route}=routes[0];
+  const traces=route.segments.slice().reverse().map(s=>s.slice().reverse());
+  function hint(cell,digit,label,guidePrompt,steps){
+    if(board[cell]!==bit(digit)||start[cell]!==511)return;
+    const conclusion=name(cell)+' 填 '+digit+'。';
+    return {status:'step',level:4,step:{method:'lineage_boss',level:4,placement:true,adventure:true,
+      cell,guidePrompt,sources:[...new Set(steps.flatMap(e=>e.cells))].filter(i=>i!==cell),
+      before:[],removed:[],remaining:[digit],reason:steps.at(-1).text,
+      walks:[{region:[cell],label,steps,conclusion}]}};
+  }
+  const next=marks.find(i=>start[i]===511&&(focus<0||focus===i));
+  if(next!=null){
+    const k=marks.indexOf(next),prev=marks.slice(0,k).reverse().find(i=>one(start[i]));
+    const path=traces.flat(),part=path.slice(path.indexOf(prev),path.indexOf(next)+1);
+    return hint(next,k+1,'沿冰道计数','从上一个已填路径点沿冰道前进，数到目标格。',[
+      {kind:'deduction',cells:marks,traces,text:'符合已填数字的路径点排法只剩一种。从 R8C9 出发，每行、列、宫各经过一个路径点。'},
+      {kind:'deduction',cells:[next,prev],traces:[part],text:'从第 '+(marks.indexOf(prev)+1)+' 个路径点 '+name(prev)+' 沿高亮冰道前进，'+name(next)+' 是第 '+(k+1)+' 个路径点，填 '+(k+1)+'。'}
+    ]);
+  }
+  if(!marks.every(i=>one(start[i])))return;
+  const m=start.slice(),history=[];
+  const houseName=h=>lines.includes(h)?(h[0]%9===h[1]%9?'第 '+(col(h[0])+1)+' 列':'第 '+(row(h[0])+1)+' 行'):'第 '+(box(h[0])+1)+' 宫';
+  const choices=[];
+  function offer(i,d,label,prompt,event,deps=[]){
+    if(focus>=0&&focus!==i)return;
+    choices.push({i,d,label,prompt,steps:[...deps,event]});
+  }
+  for(const s of traces){
+    const empty=s.filter(i=>!one(m[i]));
+    if(empty.length!==1)continue;
+    const i=empty[0],fixed=s.filter(j=>j!==i),loss=s.reduce((a,j)=>a+ice[j],0);
+    const values=fixed.map(j=>digits[m[j]][0]),d=route.total+loss-values.reduce((a,b)=>a+b,0);
+    offer(i,d,'冰道补和','找出只缺一格的冰道段，先加回冰柱扣掉的数值。',{
+      kind:'deduction',cells:[i,...fixed],traces:[s],
+      text:'这段只缺 '+name(i)+'。'+(loss?'冰柱共扣 '+loss+'，加回后数字和为 '+route.total+'＋'+loss+'＝'+(route.total+loss)+'。':'段和为 '+route.total+'。')+
+        (route.total+loss)+'－'+values.join('－')+'＝'+d+'。'
+    });
+  }
+  for(const i of all)if(!one(start[i])){
+    const seen=new Map();
+    for(const h of classic)if(h.includes(i))for(const j of h)if(one(start[j]))seen.set(start[j],j);
+    for(const v of seen.keys())m[i]&=~v;
+    const cells=[i,...seen.values()];
+    if(one(m[i]))offer(i,digits[m[i]][0],'唯一候选','看看同行、同列和同宫已经出现了哪些数。',{
+      kind:'deduction',cells,text:name(i)+' 的同行、同列和同宫已有 '+digits[511^m[i]].join('、')+'，只剩 '+digits[m[i]][0]+'。'
+    });
+    else if(seen.size)history.push({kind:'deduction',cells,before:511,after:m[i],
+      text:name(i)+' 排除同行、同列和同宫已有的数字，剩 '+digits[m[i]].join('、')+'。'});
+  }
+  // Each candidate restriction carries only the earlier events that
+  // justify it. A hidden single needs one exclusion per competing cell.
+  const evidence=all.map(()=>[]);
+  for(const e of history)evidence[e.cells[0]].push(e);
+  function collect(cells){
+    return [...new Set(cells.flatMap(i=>evidence[i]))];
+  }
+  // Try the printed sum with ordinary Sudoku candidates first. If the
+  // other one or two cells cannot make the remainder, no earlier cuts
+  // on intersecting segments are needed to explain this exclusion.
+  const basic=m.slice();
+  function exclusion(i,d){
+    for(const s of traces){
+      if(!s.includes(i)||new Set(s).size!==s.length)continue;
+      const rest=s.filter(j=>j!==i&&!one(start[j]));
+      if(!rest.length||rest.length>2)continue;
+      const total=route.total+s.reduce((a,j)=>a+ice[j],0);
+      const known=s.filter(j=>one(start[j])).map(j=>digits[start[j]][0]);
+      const need=total-d-known.reduce((a,b)=>a+b,0);
+      const options=rest.map(j=>digits[basic[j]&~bit(d)]);
+      if(rest.length===1?options[0].includes(need):
+        options[0].some(x=>x!==need-x&&options[1].includes(need-x)))continue;
+      const equation=[total,...known,d].join('－')+'＝'+need;
+      const available=rest.map((j,k)=>name(j)+(options[k].length?' 可取 '+options[k].join('、'):' 无候选')).join('，');
+      return [{kind:'deduction',cells:[i,...s.filter(j=>j!==i)],traces:[s],
+        text:'若 '+name(i)+' 填 '+d+'，加回冰柱后，余下'+(rest.length===1?'一格需填':'两格需合计')+equation+
+          '。排除同行、同列、同宫已有数字和 '+d+' 后，'+available+(rest.length===1?'，不能填 '+need:'，找不到互异的配对')+'。'}];
+    }
+    return evidence[i];
+  }
+  function positions(){
+    for(const h of classic)for(let d=1;d<=9;d++){
+      const possible=h.filter(i=>m[i]&bit(d));
+      if(possible.length!==1||one(start[possible[0]]))continue;
+      const i=possible[0],empty=h.filter(j=>j!==i&&!one(start[j]));
+      const sources=new Set(),restricted=[];
+      for(const j of empty){
+        const blocker=all.find(k=>start[k]===bit(d)&&(row(j)===row(k)||col(j)===col(k)||box(j)===box(k)));
+        if(blocker!=null)sources.add(blocker);
+        else restricted.push(j);
+      }
+      const reason=(sources.size?[...sources].map(name).join('、')+' 的 '+d+' 排除了同行、同列或同宫的空格。':'')+
+        (restricted.length?'冰道段和又排除了 '+restricted.map(name).join('、')+' 中的 '+d+'。':'');
+      offer(i,d,'唯一位置','逐个检查'+houseName(h)+'的空格，找出只有一个落点的数字。',{
+        kind:'deduction',cells:[i,...h.filter(j=>j!==i),...sources],
+        text:reason+houseName(h)+'只有 '+name(i)+' 能填 '+d+'。'
+      },[...new Set(restricted.flatMap(j=>exclusion(j,d)))]);
+    }
+  }
+  positions();
+  let changed=true;
+  while(changed&&!choices.length){
+    changed=false;
+    for(const s of traces){
+      const empty=s.filter(i=>!one(start[i]));
+      if(empty.length<2)continue;
+      const deps=collect(empty),updates=[],examples=[];
+      segment(s,route.total,examples)(m,(i,mask,cells,rule)=>{
+        const before=m[i],after=before&mask;
+        if(before===after||!after)return true;
+        const minimum=cells.length*(cells.length+1)/2;
+        const tight=s.length===cells.length&&route.total+s.reduce((a,j)=>a+ice[j],0)===minimum;
+        const why=examples.length<4?'依次看 '+cells.map(name).join('、')+'，仅有 '+examples.join('、')+'。':
+          tight?'同宫互异，最小和 '+minimum+' 要用齐 1～'+cells.length+'。对照各格候选，':'同宫数字互异，';
+        const event={kind:'deduction',cells:[i,...cells.filter(j=>j!==i)],traces:[s],before,after,
+          text:rule+'。'+why+name(i)+(one(after)?' 只能填 ':' 只可取 ')+digits[after].join('、')+'。'};
+        if(one(after))offer(i,digits[after][0],'冰道配数','把同一段各格的候选与段和对照。',event,deps);
+        updates.push(event);
+        return true;
+      });
+      for(const e of updates){
+        changed=true;
+        const i=e.cells[0];
+        m[i]=e.after;
+        evidence[i]=[...deps,e];
+      }
+    }
+    if(changed)positions();
+  }
+  const best=choices.sort((a,b)=>a.steps.length-b.steps.length||a.steps[0].cells.length-b.steps[0].cells.length)[0];
+  if(best)return hint(best.i,best.d,best.label,best.prompt,best.steps);
 }
