@@ -101,7 +101,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
       const [{index,value}]=edits;
       assert.equal(value,answer[index]);
       assert.ok(hint.step.walks[0].steps.every(e=>e.cells.length&&e.text));
-      if((key==='stalking-the-freezer'&&n<6)||(key==='through-the-ringer'&&n<5)){
+      if((key==='stalking-the-freezer'&&n<6)||key==='through-the-ringer'){
         const data=describeHint(hint,9,g.cells);
         assert.ok(hint.step.guidePrompt);
         assert.equal(data.description,hint.step.reason);
@@ -150,8 +150,18 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           assert.ok(walk.steps.slice(0,-1).every(e=>e.traces&&e.text.includes('填 2')));
         }
       }
-      if(key==='through-the-ringer'&&n<5){
-        assert.deepEqual([index,+value],[[48,3],[57,6],[32,2],[30,1],[66,2]][n]);
+      if(key==='through-the-ringer'){
+        const [main,branch]=hint.step.walks;
+        assert.ok(main.steps.length<=7);
+        assert.doesNotMatch(hint.step.reason,/共检查|分别尝试|联立数字/);
+        assert.ok(main.steps.every(e=>!e.batch&&e.cells.every(i=>i>=0&&i<81)));
+        if(n===5)assert.equal(main.steps[0].traces.length,2);
+        if(index===71){
+          assert.equal(branch.steps[1].kind,'assume');
+          assert.deepEqual(branch.region,[67,62]);
+          assert.match(branch.steps.at(-1).text,/第 6 列重复/);
+        }
+        if(n<5)assert.deepEqual([index,+value],[[48,3],[57,6],[32,2],[30,1],[66,2]][n]);
         assert.doesNotMatch(hint.step.reason,/检查.*种排法/);
         if(n===0)assert.equal(hint.step.walks[0].steps.filter(e=>e.traces).length,2);
       }
