@@ -4,7 +4,7 @@ import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
   chaos_joint:'线索联合推理',chaos_lock:'必含数字锁定',chaos_shape:'宫形与数字匹配',
   cave:'洞穴照明',map_search:'分区联合推理',map_portal:'通道分区',map_mini:'隐藏小盘',map_recipe:'食物配方',
-  map_secret:'城堡外的线索',map_title:'标题谜题',map_throne:'王座厅分宫指引',
+  map_secret:'城堡外的线索',map_title:'标题谜题',map_throne:'王座厅推理',
   factory_chain:'工厂禁马推理',map_whispers:'耳语线联合推理',
   map_arrows:'箭头联合推理',map_reward:'领取首领奖励',map_eye:'眼睛视线',map_book:'书本索引',map_coins:'硬币计数',
   missile:'导弹反弹连续线',hot_arrow:'高温攀墙',hot_sandwich:'高温三明治',recipe_sum:'食谱区间和',

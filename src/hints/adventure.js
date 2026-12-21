@@ -1252,6 +1252,7 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   if(tier>=4&&!trustNotes&&!progress.onlyFocus&&!progress.pathPreview&&!progress.autoProof&&
     map){
     const step=overworldHint(puzzle,progress,map);
+    if(step?.status)return step;
     if(step)return {status:'step',level:step.level,step};
   }
   if(progress.pathPreview){
