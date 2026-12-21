@@ -49,6 +49,19 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
     if(h.status==='region'){
       assert.ok(regionWalk(h).walks.every(w=>w.steps.length&&w.conclusion));
       assert.equal(regionView(h,4).target,h.group[4]);
+      if(h.group[0]===241){
+        // Either alternative now fails by propagation, without nested guesses.
+        assert.equal(h.walks.length,2);
+        for(const w of h.walks){
+          assert.ok(w.steps.length<=15);
+          assert.ok(!w.steps.some(e=>e.kind==='split'));
+          assert.equal(w.steps.at(-1).kind,'conflict');
+          assert.equal(w.steps.at(-1).cells.length,2);
+          assert.ok(h.explanation.includes(w.steps.at(-1).text));
+        }
+        assert.match(h.explanation,/第 8 列.*R4C8.*R10C8.*填 4/);
+        assert.match(h.explanation,/R4C9 起始的宫.*R4C10.*R5C10.*填 9/);
+      }
       boxes.add(h.group[0]);
       const before=g.penLines;
       g.penLines=normalizePenLines([...before,...h.mark.lines],40,50);

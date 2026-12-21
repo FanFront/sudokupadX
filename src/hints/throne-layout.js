@@ -114,7 +114,10 @@ export function nextOutline(layouts,g,proofs=[]){
       ]});
     }
     const conflicts=walks.map(w=>w.steps.find(e=>e.kind==='conflict')?.text).filter(Boolean);
-    const why=steps?.slice(1).join('')||(conflicts.length?
+    const comparisons=walks.length===2&&walks.every(w=>w.steps.at(-1).kind==='conflict'&&
+      !w.steps.some(e=>e.kind==='split'));
+    const why=steps?.slice(1).join('')||(comparisons?
+      walks.map(w=>'若从 '+local(w.region[0])+' 开始，'+w.steps.at(-1).text).join(''):conflicts.length?
       '另外 '+walks.length+' 种排法均产生矛盾。'+
       (new Set(conflicts).size===1?'共同矛盾是':'例如第一种排法有一条分支会导致')+
       conflicts[0]+'可在「看推导」逐一复核。':'');

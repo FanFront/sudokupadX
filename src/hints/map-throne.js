@@ -10,7 +10,14 @@ const bit=d=>1<<(d-1);
 function model(tops){
   const boxes=tops.map(square);
   const cells=boxes.flat(),inBox=i=>cells.includes(i);
-  const houses=[...boxes,...rows,...cols].map(a=>a.filter(inBox)).filter(a=>a.length);
+  const houses=[...boxes,...[...rows,...cols].map(a=>a.filter(inBox)).filter(a=>a.length)];
+  // A complete house must contain each digit. All remaining positions
+  // in the intersection exclude that digit elsewhere in the other house.
+  const houseName=h=>boxes.includes(h)?local(h[0])+' 起始的宫':
+    h[0]%50===h[1]%50?'厅内第 '+(h[0]%50-34)+' 列':'厅内第 '+(Math.floor(h[0]/50)-3)+' 行';
+  const locks=houses.filter(h=>h.length===9).flatMap(h=>houses.filter(t=>t!==h)
+    .map(t=>({h,inside:h.filter(i=>t.includes(i)),outside:t.filter(i=>!h.includes(i))}))
+    .filter(l=>l.inside.length>1&&l.outside.length));
   const links=[];
   function pair(a,b,test,label){
     links.push([a,b,label,range(10).map(d=>digits[511].reduce((m,e)=>test(d,e)?m|bit(e):m,0))]);
@@ -43,7 +50,10 @@ function model(tops){
     while(changed){
       changed=false;
       function narrow(i,v){
-        if(!v)return conflict(local(i)+' 无候选');
+        if(!v){
+          if(!source.includes(i))source=[i,...source];
+          return conflict(local(i)+' 无候选');
+        }
         if(m[i]!==v){
           events?.push({kind:'deduction',cells:[i,...source.filter(j=>j!==i)],before:m[i],after:v,
             text:label+'。'+local(i)+' 从 '+digits[m[i]].join('、')+' 缩小到 '+digits[v].join('、')+'。'});
@@ -53,13 +63,16 @@ function model(tops){
       }
       for(const house of houses){
         source=house;
-        label=local(house[0])+' 开始的'+(boxes.includes(house)?'宫':house[0]%50===house[1]%50?'列':'行')+'不能重复'+(house.length===9?'，且要用齐 1～9':'');
+        label=houseName(house)+'不能重复'+(house.length===9?'，且要用齐 1～9':'');
         let fixed=0,seen=0,multi=0;
         for(const i of house){
           const v=m[i];
           if(!(v&(v-1))){
             if(!v)return conflict(local(i)+' 无候选');
-            if(fixed&v)return conflict('重复出现 '+digits[v][0]);
+            if(fixed&v){
+              source=[house.find(j=>m[j]===v),i];
+              return conflict(source.map(local).join(' 和 ')+' 都只能填 '+digits[v][0]);
+            }
             fixed|=v;
           }
           multi|=seen&v;seen|=v;
@@ -69,8 +82,29 @@ function model(tops){
           const v=m[i];
           if(!(v&(v-1)))continue;
           const only=house.length===9?v&~multi:0;
-          if(only&(only-1))return conflict(digits[only].join('、')+' 都只能放在 '+local(i));
+          if(only&(only-1)){
+            source=house;
+            label=houseName(house)+' 需要填齐 1～9';
+            return conflict(digits[only].join('、')+' 都只能放在 '+local(i));
+          }
+          if(!only&&!(v&fixed))continue;
+          source=only?house:house.filter(j=>(m[j]&v&fixed)&&digits[m[j]].length===1);
+          label=houseName(house)+(only?' 只有 '+local(i)+' 能填 '+digits[only][0]:
+            ' 已有 '+source.map(j=>local(j)+'＝'+digits[m[j]][0]).join('、'));
           if(!narrow(i,only||v&~fixed))return false;
+        }
+      }
+      for(const {h,inside,outside} of locks){
+        let locked=511;
+        for(const i of h)if(!inside.includes(i))locked&=~m[i];
+        if(!locked)continue;
+        for(const i of outside){
+          if(!(m[i]&locked))continue;
+          const excluded=m[i]&locked;
+          source=h.filter(j=>!inside.includes(j));
+          label=houseName(h)+' 中，'+digits[excluded].join('、')+' 只能落在 '+
+            inside.map(local).join('、')+'，'+local(i)+' 能看到这几格';
+          if(!narrow(i,m[i]&~locked))return false;
         }
       }
       for(const [a,b,rule,table] of links){
@@ -185,6 +219,20 @@ function examine(plan,read,limit){
   return {board,solutions,steps,tops};
 }
 
+function relevant(events,targets){
+  // Walk straight-line deductions backwards. Keep previous reductions
+  // of each prerequisite, and never slice across alternative branches.
+  if(events.some(e=>e.kind==='split'))return events;
+  const needed=new Set(targets),result=[];
+  for(let j=events.length-1;j>=0;j--){
+    const e=events[j];
+    if(e.kind!=='conflict'&&(!e.after||!needed.has(e.cells[0])))continue;
+    result.push(e);
+    for(const i of e.cells)needed.add(i);
+  }
+  return result.reverse();
+}
+
 // Collapse successive domain changes for reading. Each individual
 // reduction remains available via the proof player's 逐格 toggle.
 function compact(events){
@@ -234,7 +282,7 @@ function sharedDigit(cases,read){
         values.filter(v=>v!==keep[0]).map(v=>'若填 '+v+'，例如在其中一种排法中，'+paths.find(w=>w.label.startsWith(local(i)+'＝'+v)).steps.at(-1).text).join(''))+
       conclusion;
     const checks=cases.map(x=>({region:[i],label:x.label,steps:[x.intro,
-      ...compact(x.split<0?x.steps:x.steps.slice(0,x.split))]}));
+      ...compact(relevant(x.split<0?x.steps:x.steps.slice(0,x.split),[i]))]}));
     return {method:'map_throne',cell:i,level:4,adventure:true,placement:true,before:[],removed:[],
       sources:[194,284,546],remaining:keep,reason,
       walks:[...checks,...paths].map(w=>({...w,conclusion}))};
@@ -263,7 +311,7 @@ export function throneHint(p,g,limit=100000){
         text:'试放上排三宫及下中宫，左上角依次为 '+label+'。宫外留空，线索只计算有数格。'};
     cases.push({...result,plan,tops,label,intro,split:result.steps.findIndex(e=>e.kind==='split')});
     if(result.solutions.length){valid.push(result);continue;}
-    proofs.push({tops,label,steps:[intro,...compact(result.steps)]});
+    proofs.push({tops,label,steps:[intro,...compact(relevant(result.steps,[]))]});
   }
   if(valid.length!==1)return;
   const [{tops,board,solutions:[solution],steps}]=valid;
@@ -286,7 +334,7 @@ export function throneHint(p,g,limit=100000){
     '。逐一检验这些分支，只有 '+remaining[0]+' 能同时满足宫界、视线与线索。');
   const events=last?direct.slice(0,direct.indexOf(last)+1):steps;
   const walks=[{region:[cell],label:'数字依据',conclusion:local(cell)+' 填 '+remaining[0]+'。',
-    steps:[{kind:'deduction',cells:[cell],text:'从已确定的宫界和已填数字出发，逐步缩减候选。'},...compact(events)]}];
+    steps:[{kind:'deduction',cells:[cell],text:'从已确定的宫界和已填数字出发，逐步缩减候选。'},...compact(relevant(events,[cell]))]}];
   return {method:'map_throne',cell,level:4,adventure:true,placement:true,before:[],removed:[],
     sources:last?.cells.slice(1)??[194,284,546],remaining,reason,walks};
 }
