@@ -110,6 +110,55 @@ function layerCost(layers,must,stars,comets){
 
 const withImages=(anchor,r,cells)=>[...new Set(cells.flatMap(i=>[i,anchor+r.opposite-i]))].sort((a,b)=>a-b);
 
+// If the rotated path must overlap the original in at least two cells,
+// some distinct pair on it swaps places (a half-turn fixes at most one).
+// The midpoint of that pair determines the entire rotation.
+function pathCenters(route,blocked,stars,comets){
+  const anchor=route[0],spare=13-2*4-minimum(route.slice(1,-1));
+  if(route.length-spare<2)return;
+  const pairs=new Map();
+  for(const [k,a] of route.entries())for(const b of route.slice(k+1)){
+    const opposite=mirror(a,b,anchor);
+    if(opposite<0)return;
+    const images=route.map(i=>mirror(a,b,i));
+    const conflict=images.find(i=>i<0||blocked.includes(i));
+    const cost=minimum([...new Set([...route,...images])].filter(i=>!stars.includes(i)));
+    pairs.set(opposite,{opposite,images,conflict,cost});
+  }
+  const viable=[...pairs.values()].filter(p=>p.conflict==null&&p.cost<=5);
+  if(viable.length!==1||![...pairs.values()].some(p=>p.conflict==null&&p.cost>5))return;
+  const area=all.filter(i=>!blocked.includes(i));
+  const result=atCenter(anchor,viable[0].opposite,area,stars,comets);
+  if(!result||result.area.length!==route.length||!route.every(i=>result.area.includes(i)))return;
+  return {pairs:[...pairs.values()],result};
+}
+
+// Before testing a center for 15, bound the passage into box six.
+// Each cell beyond the comet requires the whole corridor plus another
+// blank in that box. The printed 3 is unavailable to the central box.
+function exitCenters(blocked,stars,comets){
+  const free=all.filter(i=>!blocked.includes(i));
+  const pair=comets.find(h=>h.includes(42)&&h.includes(43));
+  if(!pair)return;
+  const edge=[...new Set(pair.flatMap(i=>adj[i]))].filter(i=>
+    free.includes(i)&&!pair.includes(i)&&box(i)===box(42));
+  // A connector is compulsory if deleting it disconnects the
+  // printed sum from the comet and all its onward exits.
+  const gates=free.filter(g=>{
+    if(g===30||pair.includes(g)||edge.includes(g))return false;
+    const near=connected(30,new Set(free.filter(i=>i!==g)));
+    return pair.every(i=>!near.has(i))&&edge.every(i=>!near.has(i));
+  });
+  if(!edge.length||!gates.includes(40))return;
+  const cost=Math.min(...edge.map(i=>minimum([...gates,...pair,i],[30],3)));
+  if(cost<=15-3)return;
+  const area=[...connected(30,new Set(free.filter(i=>!edge.includes(i))))].sort((a,b)=>a-b);
+  const ends=area.filter(i=>area.includes(mirror(30,i,31)));
+  const possible=ends.filter(i=>!pair.includes(i)||area.includes(mirror(30,i,40)));
+  const room=possible.map(i=>atCenter(30,i,area,stars,comets)).filter(r=>r?.area.includes(31));
+  return {room,ends,area,cost};
+}
+
 // A Night's Tale, after assigning the two tens, 3 and 4.
 // Only 5+6 could mix two remaining digits in 28. That leaves one
 // connector, reaching at most R1C5, with no exit to the other stars.
@@ -126,11 +175,12 @@ export function opening(stars,triples,comets){
   if(routes.length!==1)return;
   const route=routes[0].required;
   if(connected(15,new Set(route)).size!==route.length)return;
-  const centers=reach(15,[...corridor,...exits,...stars.filter(i=>!route.includes(i))],stars,comets,route);
-  const viable=centers.filter(r=>minimum(withImages(15,r,route).filter(i=>!stars.includes(i)))<=5);
-  if(viable.length!==1||viable[0].area.length!==route.length)return;
-  const thirteen=viable[0].area;
-  const room=reach(30,[...corridor,...thirteen,...stars.filter(i=>i!==30)],stars,comets,exits);
+  const centers=pathCenters(route,[...corridor,...exits,...stars.filter(i=>!route.includes(i))],stars,comets);
+  if(!centers)return;
+  const thirteen=centers.result.area;
+  const passage=exitCenters([...corridor,...thirteen,...stars.filter(i=>i!==30)],stars,comets);
+  if(!passage)return;
+  const {room}=passage;
   // Two cells total at most 3+9. The other center forces both images.
   const large=room.filter(r=>r.area.length>=3);
   if(large.length!==1||large[0].area.length!==4||withImages(30,large[0],[30,...exits]).length!==4)return;
@@ -158,7 +208,7 @@ export function opening(stars,triples,comets){
   // optional pair remains, so no search over subsets is needed.
   const upperArea=six[0].area.filter(i=>i!==3&&i!==6+six[0].opposite-3);
   if(upperArea.length!==core.length+2||!core.every(i=>upperArea.includes(i)))return;
-  return {corridor,detour,route,centers,room,fives,first,six:six[0],thirteen,fifteen,upper:[core,upperArea]};
+  return {corridor,detour,route,centers,room,passage,fives,first,six:six[0],thirteen,fifteen,upper:[core,upperArea]};
 }
 
 // Set iteration also visits the newly forced partners.

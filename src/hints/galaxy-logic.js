@@ -94,6 +94,34 @@ function groupedStar(start,proof){
   ]];
 }
 
+function pathWalk(route,{pairs,result}){
+  const conflicts=pairs.filter(p=>p.conflict!=null);
+  const over=pairs.find(p=>p.conflict==null&&p.cost>5);
+  return {region:[15],label:'核对 13 的旋转中心',steps:[
+    page(route,'旋转后，两格 4 和两个相邻连接格至少用去 8＋3＝11。只剩 2，最多再加两格。四格中至少两格要转回原路径。'),
+    page(route,'半圈旋转最多只有一个格子原地不动，所以路径里必须有两格互换。任取两格的中点，六对里有两对共用中点，共 '+pairs.length+' 个中心。'),
+    ...conflicts.map(({opposite,images,conflict})=>{
+      const source=route[images.indexOf(conflict)];
+      const why=conflict===31?'是和为 15 的唯一出口':conflict===33?'有三颗星，两个 4 已用完星数':'要留给和为 28 的星系';
+      return page([15,opposite,source,conflict],'若 R2C7 转到 '+name(opposite)+'，'+name(source)+' 就要转到 '+name(conflict)+'。该格'+why+'，排除。');
+    }),
+    page([...route,...over.images.filter(i=>!route.includes(i))],'若 R2C7 转到 '+name(over.opposite)+'，还要加入 R1C8、R2C8。右上宫三个连接格最少为 6，加上 R3C6 至少为 '+over.cost+'，超过 5。'),
+    extent(15,result,'剩下的中心让两端的 4 互换，两个连接格也互换。四格外再向任何方向延伸，对面都会越界或碰到已占格。')
+  ],conclusion:'这四格正好组成和为 13 的星系。'};
+}
+
+function exitWalk({area,ends,room,cost}){
+  return {region:[30],label:'核对 15 的出口',steps:[
+    page([30,31,40,41,42,43],'从 3 的右邻往上走，到 R2C5 就被星格和 28 挡住。往下要进入右中宫，必须经过 R5C5、R5C6，再带上彗星两端。'),
+    page([31,40,41,42,43,34,51,52],'中央宫已有 3，三个连接格至少用 1＋2＋4＝7。再走出彗星，右中宫就有三格，至少用 6。合计 '+cost+'，超过 15－3＝12。'),
+    page(area,'高亮的是还能用的格子。3 的右邻旋转后在左边，因此 3 只能转到左侧也有空位的格子。'),
+    page(ends,'只有 '+list(ends)+' 左边有空位。若转到彗星任一端，连接它必经的 R5C5 也要旋转。'),
+    page([40,42,43,32,33],'转到 R5C7 时，R5C5 的对应格是已归入 13 的 R4C6。转到 R5C8 时，对应格是另一个星格 R4C7。两个位置都排除。'),
+    ...room.map(r=>extent(30,r,r.area.length===2?'若与右邻互换，上下两侧都无法成对延伸。两格最多 3＋9＝12，不够 15。':
+      '将 3 转到 R5C6，出口转到 R5C5。四格全部需要，且无法继续扩展。'))
+  ],conclusion:'和为 15 的星系只能向右再向下延伸。'};
+}
+
 function detourWalk({layers,cost}){
   const top=layers.slice(0,4).flat(),middle=layers.slice(4).flat();
   return {region:[6],label:'右侧绕行要花多少',steps:[
@@ -116,7 +144,7 @@ function starMove(start,cells,weights,proof){
   if(start[30]===511)return [30,3,'三星格的下限','检查和为 15 的三星格能否容纳另一个同数星格。',[
     page([30,15],'三星格至少填 3。4 的星格已归入和为 13 的星系。5 要占三格，已用满 15，三个同数格不能相邻，无法连通。7 及以上更会超出总和。'),
     page([30,...triples.filter(i=>!peers[30].has(i)&&i!==30)],'6 需要两个三星格。排除同行、同列、同宫后，最近也要走四步。至少三个连接格中相邻数字不同，和至少 4，超过 15－12＝3。只剩 3。')]];
-  const {corridor,detour,route,centers,room,fives,first,six,thirteen,fifteen,upper}=proof.start;
+  const {corridor,detour,route,centers,passage,fives,first,six,thirteen,fifteen,upper}=proof.start;
   if(start[32]===511)return [32,4,'给 4 找同伴','先看和为 15 的出口，再检查和为 28 的星系必须经过哪里。',[
     page([30,21,29,39,31],'和为 15 的星系已有 3，剩余 12 放不下另一组星格。上、左、下都有星，只能向右占用 R4C5。'),
     page([6,15,4,5],'和为 28 的星系还可用 5～9。若混用两个数字，最省的 6 和 5 也要 12＋15，只剩一个连接格。经 R1C6 最多接到 R1C5，接不到所需的五个星格。'),
@@ -125,11 +153,7 @@ function starMove(start,cells,weights,proof){
     page(corridor,'所以只能从 R1C7 向左，再向下。R1C6 和 R2C6 都要留给和为 28 的星系。'),
     page([15,14,31,32],'回到 13。两个 4 用去 8，连接格只能合计 5。连续四格分成两对，每对至少为 3，所以最多走过三个连接格。'),
     page(route,'左边已封住，向右绕行太远。R4C7 同列、R2C4 同行，不能填 4。经 R3C7、R3C6，只有 R4C6 能及时接上。')
-  ],[{region:[15],label:'核对 13 的旋转中心',steps:centers.map(r=>extent(15,r,
-    r.opposite===24?'旋转后还要加入 R1C8、R2C8。这一对与原来的两个连接格各至少为 3，合计超过 5。':
-    r.opposite===43?'原路径旋转后要另加四格，连同原来的两格，至少需要 6。':
-    '两端的 4 互换，两个连接格也互换。蓝色范围恰好只有这四格。')),
-    conclusion:'其余中心无法同时保留这条路径和它的旋转对应格。'},detourWalk(detour)]];
+  ],[pathWalk(route,centers),detourWalk(detour)]];
   if(start[6]===511)return [6,6,'连接格的最小和','比较 5、6、7 各需要哪些同伴，留意连接格能用多少。',[
     outline(thirteen,'两个 4 之间的路径旋转半圈后正好重合。其余可连通的中心会让连接格之和超过 5。'),
     outline(fifteen,'R4C4 和 R4C5 只有两格时最多合计 12。能继续扩展的旋转中心只有一个，两格分别对应 R5C6、R5C5。'),
@@ -138,10 +162,7 @@ function starMove(start,cells,weights,proof){
     page(first,'若填 7，三格用去 21，只剩 7。沿必经路到 R2C6 后，只能再向左到 R2C5。上中宫这三格至少用去 6，先碰到的星格只能是 R2C4。'),
     page([12,21,19,11,20],'还差一个单星格。R3C4 和 R2C4 同宫，最近能用的 R3C2 也要再加两个连接格。只剩 1，无法接通。'),
     page([6],'排除 5 和 7 后，只剩 6。两个三星格用去 12，余下 16 可以用来连接。')
-  ],[{region:[30],label:'核对 15 的出口',steps:room.map(r=>extent(30,r,
-    r.area.length===2?'将 3 转到右邻，其他方向都被星格或已占用格挡住。即使右邻填 9 也不够。':
-    '将 3 转到 R5C6，出口转到 R5C5。四格全部需要，且无法继续扩展。')),
-    conclusion:'其余中心不能同时保留 3 和右侧出口。'}]];
+  ],[exitWalk(passage)]];
   if(start[12]===511)return [12,6,'补齐六颗星','从 R1C7 出发，找出还能接到的三星格。',[
     extent(6,six,'避开单星格和已占区域，保留必经的 R1C6、R2C6。只有这个中心能接到另一个三星格。'),
     page([3,4,5,13,16],'R1C6 和 R2C5 已被占用。再取 R1C4 会孤立 R1C5，单独的三星格只能填已用过的 3。因此 R1C4 和对应的 R2C8 都要去掉。'),

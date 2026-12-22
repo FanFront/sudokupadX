@@ -172,13 +172,17 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         assert.doesNotMatch(hint.step.reason,/共检查|分别尝试|联立数字/);
         if(n===2){
           assert.equal(index,32);
-          assert.deepEqual(checks[0].steps.map(e=>e.traces[0][1]),[24,32,43]);
+          assert.equal(checks[0].steps.at(-1).traces[0][1],32);
+          assert.match(checks[0].steps[1].text,/共 5 个中心/);
+          assert.match(checks[0].steps.at(-2).text,/至少为 7/);
           assert.match(main.steps[3].text,/超过 28/);
           assert.match(checks[1].steps[0].text,/只需算一格/);
           assert.match(checks[1].steps.at(-1).text,/至少 20/);
         }
         if(n===3){
           assert.equal(index,6);
+          assert.match(checks[0].steps[1].text,/合计 13/);
+          assert.deepEqual(checks[0].steps[3].cells,[31,41,42,43]);
           assert.match(main.steps[3].text,/不能都是 5/);
           assert.match(main.steps[5].text,/只剩 1/);
         }
@@ -275,6 +279,8 @@ test('local galaxy deductions preserve all independently checked footprints',()=
   assert.deepEqual(proof.bottom.nine.map(r=>r.opposite),[64,65,66]);
   assert.deepEqual(proof.cut.map(c=>c.i).sort(),[19,55]);
   assert.deepEqual(proof.start.corridor,[6,5,14]);
+  assert.deepEqual(proof.start.centers.pairs.map(p=>p.conflict).filter(i=>i!=null).sort(),[14,31,33]);
+  assert.equal(proof.start.passage.cost,13);
   assert.deepEqual(proof.start.route,[15,24,23,32]);
   assert.deepEqual(proof.start.first,[6,5,14,13,12]);
   assert.deepEqual(proof.start.fives.map(r=>r.stars.slice().sort((a,b)=>a-b)),[[6,19,21]]);
@@ -304,4 +310,25 @@ test('screening rotation centers preserves all ranges containing the mandatory c
     assert.deepEqual(reach(13,walls,stars,pairs,required),
       ranges.filter(r=>required.every(i=>r.area.includes(i))));
   }
+});
+
+test('opening center shortcuts preserve the feasible rotations from unrestricted reach',()=>{
+  const {puzzle:p,progress:g}=fixture('a-nights-tale');
+  const rules=typedConstraints(p,g),{cells,weights}=rules.find(r=>r.type==='star_count');
+  const comets=rules.filter(r=>r.type==='kropki').map(r=>r.cells);
+  const {start}=grouping(cells,cells.filter((_,i)=>weights[i]===3),comets);
+  const {route,corridor,thirteen,centers,room}=start;
+  const old13=reach(15,[...corridor,31,...cells.filter(i=>!route.includes(i))],cells,comets,route);
+  // The two connectors cost at least 3. At most two new cells fit,
+  // and if two are needed they cannot share a row, column or box.
+  const feasible=old13.filter(({opposite})=>{
+    const extra=route.map(i=>15+opposite-i).filter(i=>!route.includes(i));
+    if(extra.length!==2)return extra.length<2;
+    const [a,b]=extra;
+    const box=i=>Math.floor(i/27)*3+Math.floor(i%9/3);
+    return Math.floor(a/9)!==Math.floor(b/9)&&a%9!==b%9&&box(a)!==box(b);
+  });
+  assert.deepEqual(feasible,[centers.result]);
+  const old15=reach(30,[...corridor,...thirteen,...cells.filter(i=>i!==30)],cells,comets,[31]);
+  assert.deepEqual(room,old15);
 });
