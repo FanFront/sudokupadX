@@ -105,7 +105,8 @@ function sharedFreezerOrders(orders){
     route.segments.some(t=>s.length===t.length&&s.every((i,k)=>t[k]===i))));
   if(!propagate({houses:classic,rules:common.map(s=>segment(s,total))},m))return orders;
   const kept=orders.filter(({marks})=>marks.every((i,k)=>m[i]&bit(k+1)));
-  return kept.length?kept:orders;
+  // A smaller set can expose new shared ranks and whole segments.
+  return kept.length&&kept.length<orders.length?sharedFreezerOrders(kept):orders;
 }
 const freezerOrders=sharedFreezerOrders(iceSurvivors);
 
@@ -354,12 +355,10 @@ export function bossHint(key,p,g,rules,focus,budget=150000){
     if(move)return move;
   }
   if(key==='stalking-the-freezer'){
-    if(!g.onlyFocus){
-      const hint=compareIce(m,board,plan.sources);
-      if(hint)return hint;
-    }
     const local=onIce(m,board,g.onlyFocus?focus:-1);
     if(local)return local;
+    // A completed solver plan is not evidence for a still ambiguous waypoint.
+    if(g.onlyFocus&&!plan.sources.every(i=>one(m[i])))return {status:'focus_unproved',step:null};
   }
   const history=[],start=m.slice(),branches=[];
   let target=g.onlyFocus?focus:-1;
@@ -429,49 +428,13 @@ function compact(history){
   return steps;
 }
 
-// After the opening, test each surviving waypoint order with segment
-// sums and singles only. Retain the actual eliminations for replay.
-function compareIce(start,board,order){
-  if(![71,0,25,73].every(i=>one(start[i])))return;
-  const cases=iceSurvivors.filter(({marks})=>marks.every((i,j)=>start[i]&bit(j+1)));
-  if(cases.length<2)return;
-  for(const i of [42,order[1]]){
-    if(start[i]!==511)continue;
-    const position=order.indexOf(i);
-    if(position<0||board[i]!==bit(position+1))continue;
-    const rejected=cases.filter(({marks})=>marks[position]!==i);
-    if(!rejected.length)continue;
-    const walks=[];
-    for(const {route,marks} of rejected){
-      const traces=route.segments.slice().reverse().map(s=>s.slice().reverse());
-      const trial=start.slice(),events=[];
-      marks.forEach((j,k)=>trial[j]=bit(k+1));
-      const rules=traces.map(s=>segment(s,route.total));
-      if(propagate({houses:classic,rules},trial,events)||events.at(-1)?.kind!=='conflict')return;
-      const j=marks.includes(i)?i:marks[position];
-      const label='排法 '+(walks.length+1)+' · '+name(j)+'＝'+(marks.indexOf(j)+1);
-      walks.push({label,region:[i],steps:[{kind:'assume',cells:marks,traces,waypoints:marks,
-        text:label+'。按紫色路径点依次填 1～9，逐段检查数值和 15。'},...compact(events)],
-        conclusion:'这组路径点与数字限制矛盾，排除。'});
-    }
-    const value=digits[board[i]][0],conclusion=name(i)+' 只能填 '+value+'。';
-    const reason='剩余 '+cases.length+' 种路径点排法中，'+walks.length+' 种与目标不符。'+
-      (walks.length===1?walks[0].label+' 会导致 '+walks[0].steps.at(-1).text:'逐段检查后都出现矛盾。')+conclusion;
-    const steps=walks.map(w=>({...w.steps.at(-1),traces:w.steps[0].traces,waypoints:w.steps[0].waypoints,text:w.label+'。'+w.steps.at(-1).text}));
-    return {status:'step',level:4,step:{method:'lineage_boss',level:4,placement:true,adventure:true,
-      guidePrompt:'逐段核对路径点排法，检查段和与行列中已用的数字。',
-      cell:i,sources:[71,0,25,73],before:[],removed:[],remaining:[value],reason,
-      walks:[{label:'对照排法',region:[i],steps,conclusion},...walks]}};
-  }
-}
-
-// The opening eliminated every other order by segment sums and singles.
-// Re-establish this from the player's placements before using the route.
+// Rebuild the player's route from visible placements. The path may
+// already be fixed even when the second and fourth marks are not.
 function onIce(start,board,focus){
   if(![71,0,25,73,42].every(i=>one(start[i])))return;
   const routes=iceSurvivors.filter(({marks})=>marks.every((i,j)=>(start[i]&bit(j+1))&&
     !classic.some(h=>h.includes(i)&&h.some(k=>k!==i&&start[k]===bit(j+1)))));
-  if(routes.length!==1)return;
+  if(!routes.length||routes.some(p=>p.route!==routes[0].route))return;
   const {marks,route}=routes[0];
   const traces=route.segments.slice().reverse().map(s=>s.slice().reverse());
   function hint(cell,digit,label,guidePrompt,steps){
@@ -482,16 +445,35 @@ function onIce(start,board,focus){
       before:[],removed:[],remaining:[digit],reason:steps.at(-1).text,
       walks:[{region:[cell],label,steps,conclusion}]}};
   }
-  const next=marks.find(i=>start[i]===511&&(focus<0||focus===i));
-  if(next!=null){
-    const k=marks.indexOf(next),prev=marks.slice(0,k).reverse().find(i=>one(start[i]));
-    const path=traces.flat(),part=path.slice(path.indexOf(prev),path.indexOf(next)+1);
-    return hint(next,k+1,'沿冰道计数','从上一个已填路径点沿冰道前进，数到目标格。',[
-      {kind:'deduction',cells:marks,traces,text:'符合已填数字的路径点排法只剩一种。从 R8C9 出发，每行、列、宫各经过一个路径点。'},
-      {kind:'deduction',cells:[next,prev],traces:[part],text:'从第 '+(marks.indexOf(prev)+1)+' 个路径点 '+name(prev)+' 沿高亮冰道前进，'+name(next)+' 是第 '+(k+1)+' 个路径点，填 '+(k+1)+'。'}
+  const wanted=i=>start[i]===511&&(focus<0||focus===i);
+  const path=traces.flat();
+  const part=(a,b)=>path.slice(path.indexOf(a),path.indexOf(b)+1);
+  const page=(cells,text,trace)=>({kind:'deduction',cells,text,traces:trace?[trace]:undefined});
+  if(wanted(30)&&one(start[47])&&routes.every(p=>p.marks[6]===30)){
+    return hint(30,7,'沿冰道计数','第 6 和第 8 个点之间，哪一格能当第四行的路径点？',[
+      page([42,58,59,71],'R5C7 是第 3 个点。先经过它再到第七行的走法会让它排第 2，所以从起点先走到第七行。',part(71,42)),
+      page([47,25,30,31,32],'第 6 和第 8 个点之间还缺第四行的点。它在中央宫，但 R4C5、R4C6 都在第 6 个点之前经过。',part(42,47)),
+      page([47,30,25],'从 R6C3 到 R3C8，第四行在中央宫只经过 R4C4，所以 R4C4 填 7。',part(47,25))
     ]);
   }
-  if(!marks.every(i=>one(start[i])))return;
+  if(one(start[30])&&routes.length===1){
+    // The two rows must use different columns. Show the actual blocker,
+    // including the case where the player resolved the upper row first.
+    for(const [rank,other] of [[2,4],[4,2]]){
+      const i=marks[rank-1],j=marks[other-1];
+      if(!wanted(i))continue;
+      const alt=i+col(j)-col(i),opposite=j+col(i)-col(j);
+      const blocker=(cell,d)=>all.find(k=>start[k]===bit(d)&&
+        (row(k)===row(cell)||col(k)===col(cell)||box(k)===box(cell)));
+      const direct=blocker(alt,rank),cross=blocker(opposite,other);
+      const steps=[page([30,13,14,58,59],'第四列已有路径点 R4C4。第 2 个点是 R7C5 或 R7C6，第 4 个是 R2C5 或 R2C6，两行必须分用第 5、6 列。')];
+      if(one(start[j]))steps.push(page([j,i],name(j)+' 已填 '+other+'，占用第 '+(col(j)+1)+' 列的路径点。'+name(i)+' 填 '+rank+'。'));
+      else if(direct!=null)steps.push(page([direct,alt,i],name(direct)+' 已填 '+rank+'，'+name(alt)+' 不能再填 '+rank+'，所以 '+name(i)+' 填 '+rank+'。'));
+      else if(cross!=null)steps.push(page([cross,opposite,j,i],name(cross)+' 的 '+other+' 排除 '+name(opposite)+'，第 '+other+' 个点只能在 '+name(j)+'。另一列的 '+name(i)+' 填 '+rank+'。'));
+      else continue;
+      return hint(i,rank,'路径点分列','第 5、6 列各有一个路径点。哪一列已经出现了目标数字？',steps);
+    }
+  }
   const m=start.slice(),history=[];
   const houseName=h=>lines.includes(h)?(h[0]%9===h[1]%9?'第 '+(col(h[0])+1)+' 列':'第 '+(row(h[0])+1)+' 行'):'第 '+(box(h[0])+1)+' 宫';
   const choices=[];

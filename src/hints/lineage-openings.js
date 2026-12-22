@@ -253,7 +253,13 @@ const prompts={
 };
 
 export function openingHint(key,start,board,focus){
-  const first=openings[key]?.find(o=>start[o.cell]===511);
+  let first=openings[key]?.find(o=>start[o.cell]===511);
+  // The endpoint is also provable from an empty grid. Include the
+  // start proof without asking the player to enter the start first.
+  if(key==='stalking-the-freezer'&&focus===0&&first?.cell===71&&board[71]===1){
+    const end=openings[key][1];
+    first={...end,steps:[...first.steps,...end.steps]};
+  }
   if(!first||focus>=0&&focus!==first.cell)return;
   const {cell,digit,label,steps,checks=[]}=first;
   if(board[cell]!==1<<(digit-1))return;

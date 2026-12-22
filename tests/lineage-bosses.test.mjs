@@ -94,20 +94,20 @@ test('ice waypoint bounds agree with every generated order before digit solving'
   assert.equal(expected.length,5);
   assert.deepEqual(iceSurvivors,expected);
 });
-test('two route checks suffice for the complete freezer replay',()=>{
+test('one propagation node suffices for the complete freezer replay',()=>{
   const key='stalking-the-freezer';
   const {input,puzzle:p,progress:g}=fixture(key);
   const answer=readScl(input.trim()).data.metadata.solution;
   const rules=typedConstraints(p,g);
-  assert.equal(bossHint(key,p,g,rules,-1,1).status,'search_limit');
+  assert.equal(bossHint(key,p,g,rules,-1,0).status,'search_limit');
   for(let i=0;i<81;i++){
-    const hint=bossHint(key,p,g,rules,-1,2);
+    const hint=bossHint(key,p,g,rules,-1,1);
     assert.equal(hint.status,'step');
     const [{index,value}]=verifiedUpdates(p,g,hint);
     assert.equal(value,answer[index]);
     g.cells[index].value=value;
   }
-  assert.equal(bossHint(key,p,g,rules,-1,2).status,'filled');
+  assert.equal(bossHint(key,p,g,rules,-1,1).status,'filled');
 });
 test('galaxy candidates cover each star once and preserve labelled symmetry',()=>{
   const {puzzle:p,input}=fixture('a-nights-tale');
@@ -145,7 +145,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         assert.equal(peek.target,-1);
       }
       if(key==='stalking-the-freezer'&&n<22){
-        assert.deepEqual([index,+value],[[71,1],[0,9],[25,8],[73,5],[47,6],[38,9],[74,2],[2,1],[1,6],[20,4],[19,7],[18,5],[10,8],[11,3],[9,2],[29,5],[28,3],[27,8],[46,1],[37,2],[42,3],[59,2]][n]);
+        assert.deepEqual([index,+value],[[71,1],[0,9],[25,8],[73,5],[47,6],[38,9],[74,2],[2,1],[1,6],[20,4],[19,7],[18,5],[10,8],[11,3],[9,2],[29,5],[28,3],[27,8],[46,1],[37,2],[42,3],[30,7]][n]);
         const [main,...checks]=hint.step.walks;
         if(n===0){
           assert.match(hint.step.reason,/每段恰好是 15/);
@@ -174,7 +174,12 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           if(n===18)assert.match(hint.step.reason,/45－16－8－5－9－6＝1/);
           if(n===20)assert.match(hint.step.reason,/R5C2 已填 2/);
         }
-        if(n===21)assert.equal(checks.length,1);
+        if(n===21){
+          assert.equal(checks.length,0);
+          assert.equal(main.label,'沿冰道计数');
+          assert.deepEqual(main.steps.at(-1).traces[0].filter(i=>[30,31,32].includes(i)),[30]);
+          assert.ok(main.steps.every(e=>e.kind==='deduction'&&!e.waypoints));
+        }
       }
       if(key==='stalking-the-freezer'&&n>=22){
         const [walk]=hint.step.walks;
@@ -182,9 +187,10 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         assert.ok(walk.steps.length<=6,'unrelated deductions leaked into '+walk.label);
         assert.ok(walk.steps.every(e=>e.kind==='deduction'&&!e.batch));
         assert.doesNotMatch(hint.step.reason,/共检查|分别尝试/);
-        if(n<24){
-          assert.equal(walk.label,'沿冰道计数');
-          assert.equal(walk.steps.at(-1).traces[0].at(-1),index);
+        assert.equal(hint.step.walks.length,1);
+        if(index===59||index===13){
+          assert.equal(walk.label,'路径点分列');
+          assert.match(hint.step.reason,index===59?/R4C5 已填 2.*R7C5.*R7C6 填 2/:/R7C6 已填 2.*R2C5 填 4/);
         }
         if(index===39){
           assert.equal(walk.steps.length,1);
@@ -307,7 +313,7 @@ test('freezer row lock depends on the left box and is reversible',()=>{
   const key='stalking-the-freezer';
   const {puzzle:p,progress:g}=fixture(key);
   const rules=typedConstraints(p,g);
-  const next=()=>bossHint(key,p,g,rules,-1,2);
+  const next=()=>bossHint(key,p,g,rules,-1,1);
   for(let n=0;n<19;n++){
     const {cell,remaining}=next().step;
     g.cells[cell].value=String(remaining[0]);
@@ -321,6 +327,31 @@ test('freezer row lock depends on the left box and is reversible',()=>{
   delete g.cells[37].value;
   assert.equal(next().step.cell,37);
   assert.deepEqual(before,g);
+});
+
+test('freezer waits for visible column evidence and forgets it after undo',()=>{
+  const key='stalking-the-freezer';
+  const {puzzle:p,progress:g}=fixture(key);
+  const rules=typedConstraints(p,g);
+  const endpoint=bossHint(key,p,{...g,onlyFocus:true},rules,0,1).step;
+  assert.equal(endpoint.cell,0);
+  assert.ok(endpoint.walks[0].steps.some(e=>e.text.includes('每段恰好是 15')));
+  assert.ok(endpoint.walks[0].steps.every(e=>e.kind==='deduction'&&!e.waypoints));
+  for(let n=0;n<22;n++){
+    const {cell,remaining}=bossHint(key,p,g,rules,-1,1).step;
+    g.cells[cell].value=String(remaining[0]);
+  }
+  g.onlyFocus=true;
+  const ask=i=>bossHint(key,p,g,rules,i,1);
+  assert.equal(ask(59).status,'focus_unproved');
+  assert.equal(ask(13).status,'focus_unproved');
+  g.cells[31].value='2';
+  assert.match(ask(59).step.reason,/R4C5 已填 2/);
+  assert.match(ask(13).step.reason,/R4C5 的 2/);
+  delete g.cells[31].value;
+  assert.equal(ask(59).status,'focus_unproved');
+  g.cells[13].value='4';
+  assert.match(ask(59).step.reason,/R2C5 已填 4/);
 });
 
 test('ice sums respect focus, re-evaluate after undo and never use a contradicted route',()=>{
