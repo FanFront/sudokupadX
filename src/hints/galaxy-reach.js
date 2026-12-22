@@ -423,6 +423,53 @@ function forty(blocked,stars,triples,comets){
   return {layers,near,lone,seven,nine,excluded};
 }
 
+// The only route to the right crosses four consecutive bottom cells.
+// Their images must fit in row one. The resulting column sum bounds
+// the whole galaxy, without choosing a rotation center first.
+function northernGroup(blocked,required,stars,comets){
+  const free=all.filter(i=>!blocked.includes(i));
+  const bridge=[73,74,75,76];
+  if(!bridge.every(x=>{
+    const part=connected(4,new Set(free.filter(i=>i!==x)));
+    return [...part].every(i=>col(i)<6);
+  }))return;
+  const starts=free.filter(i=>i<=5&&bridge.every((_,k)=>free.includes(i+k)));
+  if(!starts.length)return;
+  const maxCol=Math.max(...starts)+bridge.length-1+col(bridge[0]);
+  if(maxCol>=6)return;
+  const part=connected(4,new Set(free.filter(i=>col(i)<=maxCol)));
+  const ends=[...part].filter(j=>required.every(i=>part.has(mirror(4,j,i)))).sort((a,b)=>a-b);
+  const choices=ends.map(j=>{
+    const paired=new Set([...part].filter(i=>part.has(mirror(4,j,i))));
+    const near=connected(4,paired);
+    return {j,stars:stars.filter(i=>near.has(i)),reachesBridge:near.has(29)};
+  });
+  const possible=choices.filter(c=>c.reachesBridge&&c.stars.length>=6);
+  if(possible.length!==1)return;
+  const north=atCenter(4,possible[0].j,[...part],stars,comets);
+  if(!north||!required.every(i=>north.area.includes(i))||north.stars.length!==7)return;
+  return {north,bridge,starts,ends,choices};
+}
+
+// Three different digits are left in row three. Two already occur in
+// the north, so the two peers of the outside star must both be north.
+function splitStars(remaining,triples,north){
+  const single=remaining.filter(i=>!triples.includes(i));
+  const rowThree=single.filter(i=>Math.floor(i/9)===2);
+  const outside=rowThree.filter(i=>!north.area.includes(i));
+  if(rowThree.length!==3||outside.length!==1)return;
+  const forced=[...new Set([...rowThree.filter(i=>!outside.includes(i)),29,mirror(4,north.opposite,3)])];
+  if(forced.length!==4||!forced.every(i=>single.includes(i)&&north.stars.includes(i)))return;
+  const digits=[5,7,8];
+  const groups=digits.filter(d=>digits.filter(x=>x!==d).reduce((n,x)=>n+x%3,0)===forced.length);
+  if(groups.length!==1||groups[0]!==7)return;
+  const left=north.stars;
+  const right=remaining.filter(i=>!left.includes(i));
+  if(!left.every(i=>remaining.includes(i))||right.length!==3||!right.includes(outside[0])||
+     right.filter(i=>triples.includes(i)).length!==2||right.some(i=>right.some(j=>i!==j&&sees(i,j))))return;
+  return {forced,rowThree,left,right,digit:groups[0]};
+}
+
 export function grouping(stars,triples,comets){
   const start=opening(stars,triples,comets);
   if(!start)return;
@@ -442,28 +489,33 @@ export function grouping(stars,triples,comets){
   // Four triples exceed the 5+8 quota, so that galaxy must contain 9.
   const joined=north(sevenWall,[29,49,50]);
   if(joined.length!==1||canHoldNine(joined[0].stars.filter(i=>triples.includes(i))))return;
-  const viable=north(nineWall).filter(r=>r.stars.length>=6);
-  if(viable.length!==1||viable[0].stars.includes(25))return;
+  const geometry=northernGroup([...fixed,...nineWall],reservedNorth,stars,comets);
+  if(!geometry)return;
+  const upperGroup=geometry.north;
   const walls=a=>[...fixed.filter(i=>i!==a&&(a!==44||i!==53)),...reservedNorth,...nineWall];
   const targets=stars.filter(i=>!triples.includes(i)&&!fixed.includes(i)&&!reservedNorth.includes(i));
   const partners=a=>[...new Set(approaches(a,walls(a),stars,targets,comets,6).contacts.map(c=>c.target))];
   const left=partners(36),right=partners(44);
-  const cut=left.map(i=>({i,best:north([...nineWall,i])[0]}));
-  if(!cut.length||cut.some(c=>!c.best||c.best.stars.length>=6))return;
+  const cut=left.map(i=>{
+    const image=mirror(4,upperGroup.opposite,i);
+    const kept=upperGroup.stars.filter(j=>j!==i&&j!==image);
+    return {i,image,kept};
+  });
+  if(!cut.length||cut.some(c=>!reservedNorth.includes(c.image)&&c.kept.length>=6))return;
   const eastRooms=right.flatMap(i=>tenRooms(44,[44,i],walls(44),stars,comets));
   const east=borders(44,eastRooms,2,10,comets);
   if(east.length!==1||!east[0].includes(61))return;
-  const reserved=[...fixed,...nineWall,...east[0],2,3,4,29,38];
-  const small=reach(25,reserved,stars,comets).filter(r=>r.stars.length>=3);
-  if(small.length!==1||small[0].stars.length!==3||![25,33,50].every(i=>small[0].stars.includes(i)))return;
-  // R3C8 must retain its opposite. In the north all seven available
-  // stars are needed for 5 and 8, so their images are mandatory too.
+  const taken=[...fixed,...nineWall,...east[0]];
+  const split=splitStars(stars.filter(i=>!taken.includes(i)),triples,upperGroup);
+  if(!split||!split.right.includes(50))return;
+  const exits=adj[50].filter(i=>!taken.includes(i));
+  if(exits.length!==1)return;
   const nines=borders(59,bottom.nine,9,40,comets);
-  const south=nines.filter(h=>!h.includes(small[0].opposite));
-  const required=viable[0].stars.flatMap(i=>[i,4+viable[0].opposite-i]);
+  const south=nines.filter(h=>!h.includes(exits[0]));
+  const required=withImages(4,upperGroup,split.left);
   const westRooms=tenRooms(36,[36],[...fixed.filter(i=>i!==36),...required,...nineWall],stars,comets);
   const west=borders(36,westRooms,1,10,comets);
   if(!south.length||!west.length)return;
-  return {start,right,eastRooms,westRooms,withoutBridge,north:viable[0],joined:joined[0],bottom,nines,cut,small:small[0],
+  return {start,right,eastRooms,westRooms,withoutBridge,geometry,north:upperGroup,joined:joined[0],bottom,nines,cut,split,exit:exits[0],
     areas:{6:upper,15:[thirteen],30:[fifteen],36:west,44:east,59:south}};
 }

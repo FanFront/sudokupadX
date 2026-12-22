@@ -195,7 +195,15 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         if(index===49)assert.equal(checks[0].steps.length,4);
         if(index===61)assert.match(checks[0].steps.at(-1).text,/合计 8/);
         if(index===2)assert.match(checks[0].steps.at(-1).text,/第一列/);
-        if(index===44)assert.equal(main.steps.filter(e=>e.text.includes('不足六个')).length,2);
+        if(index===44){
+          assert.match(main.steps[3].text,/不足六个/);
+          assert.match(checks[0].steps[3].text,/2＋5＝7/);
+        }
+        if(index===25){
+          assert.match(checks[0].steps[4].text,/四个单星格/);
+          assert.deepEqual(main.steps[3].starGroups.map(h=>h.length),[7,3]);
+          assert.deepEqual(main.steps[3].starGroups,checks[0].steps.at(-1).starGroups);
+        }
         if(index===25)assert.match(main.steps.at(-2).text,/余下三种/);
         if(index===45){
           assert.equal(main.label,'沿列补和');
@@ -294,9 +302,14 @@ test('local galaxy deductions preserve all independently checked footprints',()=
   assert.deepEqual(proof.start.five.cells,[5,6,13,14,20,21,22,29,38]);
   assert.deepEqual(proof.start.starts,[5,6,9,10,11,12]);
   assert.deepEqual(proof.withoutBridge.map(r=>r.stars.length),[3,2]);
-  assert.deepEqual(proof.cut.map(c=>c.best.stars.length).sort(),[5,5]);
+  assert.deepEqual(proof.cut.map(c=>c.image).sort((a,b)=>a-b),[3,39]);
+  assert.deepEqual(proof.geometry.ends,[45,54,72,73]);
+  assert.deepEqual(proof.geometry.starts,[0,1]);
+  assert.deepEqual(proof.split.forced,[19,21,29,55]);
+  assert.deepEqual(proof.split.rowThree,[19,21,25]);
+  assert.equal(proof.exit,51);
   assert.deepEqual(proof.joined.stars.filter(i=>weights[cells.indexOf(i)]===3),[2,4,39,49,50]);
-  assert.deepEqual(proof.small.stars,[25,33,50]);
+  assert.deepEqual(proof.split.right,[25,33,50]);
   for(const [key,areas] of Object.entries(proof.areas)){
     const expected=new Set(galaxyLayouts.map(l=>l.find(h=>h.includes(+key)).join()));
     assert.deepEqual(new Set(areas.map(h=>h.join())),expected);
@@ -345,4 +358,22 @@ test('opening center shortcuts preserve the feasible rotations from unrestricted
   assert.deepEqual(start.upper[0],[5,6,7,12,13,14]);
   assert.equal(start.five.missing,39);
   assert.ok(!start.five.cells.includes(start.five.missing));
+});
+
+test('row-three quota groups agree with every independent tiling and all-center reach',()=>{
+  const {puzzle:p,progress:g}=fixture('a-nights-tale');
+  const rules=typedConstraints(p,g),{cells,weights}=rules.find(r=>r.type==='star_count');
+  const comets=rules.filter(r=>r.type==='kropki').map(r=>r.cells);
+  const {start,split,north,geometry}=grouping(cells,cells.filter((_,i)=>weights[i]===3),comets);
+  const fixed=[...start.fifteen,...start.thirteen,...start.upper[0],36,44,53,49,58,59,65,66];
+  const candidates=reach(4,fixed,cells,comets,[2]).filter(r=>r.stars.length>=6);
+  assert.deepEqual(candidates,[north]);
+  assert.deepEqual(geometry.choices.filter(c=>!c.reachesBridge).map(c=>c.j),[72,73]);
+  assert.equal(split.digit,7);
+  for(const layout of galaxyLayouts){
+    for(const group of [split.left,split.right]){
+      const footprint=layout.find(h=>h.includes(group[0]));
+      assert.deepEqual(new Set(footprint.filter(i=>cells.includes(i))),new Set(group));
+    }
+  }
 });

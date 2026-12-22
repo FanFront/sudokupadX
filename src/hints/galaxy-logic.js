@@ -80,8 +80,32 @@ function westWalk({westRooms}){
   ],conclusion:'先保留第一列的连续区间，等数字足够再补和。'};
 }
 
+function northWalk({bridge,ends,north}){
+  return {region:[4],label:'上方为什么到不了右侧',steps:[
+    page([5,14,23,32,41,49,58,66,65],'从 R1C6 到 R8C3，高亮格已被 28、13、15 和 40 占用。星系不能斜走，要去右侧只能绕过下端。'),
+    page(bridge,'绕行必须连续经过 R9C2 至 R9C5。碰到第九行后，第一行与第九行旋转互换。'),
+    page([0,1,2,3,4,5,6,7],'第一行的 R1C6 至 R1C8 属于 28。四个连续对应格只能放在前五列，R9C2 最远转到 R1C5。'),
+    page([73,4,25],'同一中心下，对应列号之和固定，最多是 2＋5＝7。第七列及更右的格子都找不到对应列，所以上方不可能绕过去。'),
+    page([2,3,4,29,38],'把第一行的三连格旋转后，R1C5 在左端。还要在左端右两列、向上三行和四行，给 R4C3、R5C3 留出位置。'),
+    page(ends,'同时放得下这五格的左端只有 '+list(ends)+'。若落在第九行，通向 R4C3 的路会断开。'),
+    page([10,11,18,19,58,59,65,66],'转到 R9C1 时，R2C2、R2C3、R3C1 的对应格都属于 40。转到 R9C2 时，被挡住的是 R2C3、R3C1、R3C2。两种都走不出左上宫。'),
+    extent(4,north,'转到 R6C1 时，R3C2 对应已占的 R4C4，第七行也够不到，最多五个星格。只有转到 R7C1 才够六个。')
+  ],conclusion:'上方的最大范围里有七个星格，R3C8 在范围外。'};
+}
+
+function quotaWalk({forced,rowThree,left,right}){
+  return {region:[25],label:'四个单星格如何分配',steps:[
+    page(rowThree,'第三行三个单星格互不相同，只能分别用 5、7、8。'),
+    page([2,4,25],'上方第一行的两个三星格已经用了两个不同数字。R3C8 在外面，同数星格不能拆开，所以外面只剩一种数字。'),
+    page(rowThree,'R3C2、R3C4 都不能和 R3C8 相同，必须在上方。'),
+    page([29,3,55],'前面已确定上方必经 R4C3。R1C4 旋转到 R7C2，又锁定一个单星格。'),
+    page(forced,'上方合计四个单星格。5 和 8 各需要两个，7 只需要一个。只有 5 与 8 合起来够四个。'),
+    {...page([...left,...right],'蓝色的七个星格正好容纳 5 和 8。橙色的一单星、两三星共七颗星，都填 7。颜色只标归属。'),starGroups:[left,right]}
+  ],conclusion:'先确定星格的数字归属，再判断边界。'};
+}
+
 function groupedStar(start,proof){
-  const {areas,joined,north,small}=proof;
+  const {areas,joined,north,split}=proof;
   const next=h=>h.find(i=>start[i]===511);
   const nine=next([59,49,65]);
   if(nine!=null){
@@ -101,10 +125,10 @@ function groupedStar(start,proof){
   if(start[44]===511)return [44,2,'左侧星数不足','先假设左侧 10 的单星格填 2。它的另一颗星能放在哪里？',[
     extent(4,north,'40 占用了三个三星格。上方要容纳至少六个星格，只剩图示旋转中心。蓝色是可用范围，包含 '+north.stars.length+' 个星格。'),
     page([36,19,55],'两个 10 分配 1 和 2。若左侧填 2，两个 2 后只剩 6，五个连续连接格至少要 7。四格以内，第二颗星只能在 R3C2 或 R7C2。'),
-    page([3,55,19,39],'R1C5 与 R7C1 配对，紧邻的 R1C4 必须配到 R7C2。若让出 R3C2，它的对称格 R5C4 也必须让出，七个星格就只剩五个。'),
-    ...proof.cut.map(({i,best})=>extent(4,best,'若把 '+name(i)+' 留给左侧的 2，上方最大范围只剩 '+best.stars.length+' 个星格，不足六个。')),
+    page([3,55],'上方的 R1C4 必须旋转到 R7C2。这颗星不能借给左侧。'),
+    page([19,39],'若让出 R3C2，它的对应格 R5C4 也要让出。七个星格只剩五个，不足六个。'),
     page([36,44],'左侧接不到第二颗星，因此 2 必须在右侧。')
-  ]];
+  ],[northWalk(proof.geometry)]];
   if(start[61]===511)return [61,2,'配成两颗星','先给右侧彗星留位置，再比较两个能接到的单星格。',[
     page([44,53,25,61],'从 R5C9 出发，最多经过四个连接格，只能碰到 R3C8 和 R7C8。两个 2 用去 4，只剩 6，彗星另一端 R6C9 必须保留。'),
     page([44,53,42,43],'若向左走，彗星让 R5C7、R5C8 一起加入。它们和 R6C9 同宫，不能用 2，至少为 1＋3＋4＝8。'),
@@ -112,13 +136,15 @@ function groupedStar(start,proof){
     outline(areas[44][0],'所以另一颗星在 R7C8。两颗星旋转互换，R6C9 与 R6C8 互换。')],[eastWalk(proof)]];
   if(start[36]===511)return [36,1,'两个 10 分配余数','右侧星系已经用掉了哪个数字？',[
     page([36,44,61],'右边的两个单星格占用了 2。左侧标记只能填 1，边界留待补和。')]];
-  const seven=next(small.stars);
-  if(seven!=null)return [seven,7,'右侧旋转配对','从 R3C8 出发，在其余区域外寻找能容纳三颗星格的旋转中心。',[
-    extent(4,north,'R3C8 在上方星系的最大范围之外，不能和 R1C5 同组。'),
-    extent(25,small,'剩下 5、7、8 各至少占三个星格。只有把 R3C8 转到 '+name(small.opposite)+' 才能连到三个。蓝色是最大范围。'),
-    page([25,51,59],'R6C7 必须留给 R3C8。和为 40 的四种边界中，占用 R6C7 的这一种需要排除，余下三种。',[proof.nines.find(h=>h.includes(51))]),
-    page(small.stars,'这里只有一个单星格和两个三星格，正好是 7 的全部星格。5 和 8 各需要两个单星格。')
-  ]];
+  const seven=next(split.right);
+  if(seven!=null)return [seven,split.digit,'第三行的三颗单星','比较第三行的单星格。上方已有两个不同数字，外面还能用几种？',[
+    extent(4,north,'上方已有两个不同数字，R3C8 又在范围外。外面只能用第三种数字。'),
+    page(split.rowThree,'第三行三颗单星互不相同，R3C2、R3C4 都必须在上方。'),
+    page(split.forced,'再加上必经的 R4C3 和 R1C4 的对应格 R7C2，四个单星格只能由 5 和 8 各占两个。'),
+    {...page([...split.left,...split.right],'蓝色七格归 5 和 8，橙色三格归 7。R6C6 左、上、下都已被占，只能向右连接。'),starGroups:[split.left,split.right]},
+    page([50,proof.exit,59],'R6C7 必须留给 7。和为 40 的四种边界中，占用它的这一种排除，余下三种。',[proof.nines.find(h=>h.includes(proof.exit))]),
+    page(split.right,'外面的一个单星格与两个三星格正好凑齐七颗星。')
+  ],[quotaWalk(split),northWalk(proof.geometry)]];
 }
 
 function pathWalk(route,{pairs,result}){
@@ -220,7 +246,7 @@ function starMove(start,cells,weights,proof){
     ...upper.map((h,j)=>outline(h,(j?'加上最后一对 R1C9、R2C3。':'只保留必需的三对格子。')+'只有 R2C4 能补足另外三颗星。'))],[sixWalk(starts,six)]];
   const grouped=groupedStar(start,proof);
   if(grouped)return grouped;
-  const left=proof.north.stars,cell=left.find(i=>start[i]===511);
+  const left=proof.split.left,cell=left.find(i=>start[i]===511);
   if(cell==null)return;
   // R3C4 sees both R1C5 and R5C4, forcing equal digits there.
   // Only 8 uses two triples. The other singles seeing R1C3 cannot be 5.
