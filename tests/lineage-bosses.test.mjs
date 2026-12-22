@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readScl} from '../scripts/read-scl.mjs';
 import {iceRoutes} from '../src/hints/iceRoutes.js';
-import {grouping,reach} from '../src/hints/galaxy-reach.js';
+import {approaches,grouping,reach} from '../src/hints/galaxy-reach.js';
 import {galaxyLayouts} from '../src/hints/galaxyLayouts.js';
 import {bindLineageGrid,lineageBoss} from '../src/hints/lineage-boss-id.js';
 import {bossHint} from '../src/hints/lineage-bosses.js';
@@ -174,6 +174,8 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           assert.equal(index,32);
           assert.deepEqual(checks[0].steps.map(e=>e.traces[0][1]),[24,32,43]);
           assert.match(main.steps[3].text,/超过 28/);
+          assert.match(checks[1].steps[0].text,/只需算一格/);
+          assert.match(checks[1].steps.at(-1).text,/至少 20/);
         }
         if(n===3){
           assert.equal(index,6);
@@ -283,5 +285,23 @@ test('local galaxy deductions preserve all independently checked footprints',()=
   for(const [key,areas] of Object.entries(proof.areas)){
     const expected=new Set(galaxyLayouts.map(l=>l.find(h=>h.includes(+key)).join()));
     assert.deepEqual(new Set(areas.map(h=>h.join())),expected);
+  }
+});
+
+test('distance layers charge one cell at a fork and count an external comet partner once',()=>{
+  const blocked=Array.from({length:81},(_,i)=>i).filter(i=>![0,1,2,10,11,20].includes(i));
+  const check=(pairs,budget)=>approaches(0,blocked,[0,20],[20],pairs,budget);
+  assert.deepEqual(check([],6).contacts,[{target:20,required:[0,1,11,20]}]);
+  assert.deepEqual(check([[1,11]],6).contacts,check([],6).contacts);
+  assert.equal(check([[11,12]],6).cuts[0].cost,7);
+  assert.equal(check([],5).contacts.length,0);
+});
+
+test('screening rotation centers preserves all ranges containing the mandatory cells',()=>{
+  const walls=[3,5,9,21,29,36,53,66],stars=[0,2,13,23],pairs=[[12,13]];
+  const ranges=reach(13,walls,stars,pairs);
+  for(const required of [[12],[0,2],[21],[23,32],[14,22]]){
+    assert.deepEqual(reach(13,walls,stars,pairs,required),
+      ranges.filter(r=>required.every(i=>r.area.includes(i))));
   }
 });

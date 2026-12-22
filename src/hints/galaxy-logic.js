@@ -94,6 +94,17 @@ function groupedStar(start,proof){
   ]];
 }
 
+function detourWalk({layers,cost}){
+  const top=layers.slice(0,4).flat(),middle=layers.slice(4).flat();
+  return {region:[6],label:'右侧绕行要花多少',steps:[
+    page([6,...layers[0],...layers[1]],'从 R1C7 向右到 R1C8。接下来可以向右到 R1C9，也可以向下到 R2C8。这两格只需算一格。'),
+    page(top,'两条路都要经过 R2C9、R3C9。右上宫至少用四个不同的连接数，最少为 1＋2＋3＋4＝10。'),
+    page([...middle,33,44],'R4C7 与起点同列，R5C9 属于右侧的 10。要继续往外走，只能依次经过 '+list(middle)+'。'),
+    page([...middle,42],'R5C8 和 R5C7 是一对彗星，必须一起纳入。右中宫也至少需要四个不同数字，最少又是 10。'),
+    page([...top,...middle,42],'两宫合计至少 '+cost+'。就算星格只用两个 6，留给连接格的也只有 28－12＝16。')
+  ],conclusion:'右侧无法接到同数星格，先向左，再向下。'};
+}
+
 function starMove(start,cells,weights,proof){
   const singles=cells.filter((_,j)=>weights[j]===1);
   const triples=cells.filter((_,j)=>weights[j]===3);
@@ -105,12 +116,12 @@ function starMove(start,cells,weights,proof){
   if(start[30]===511)return [30,3,'三星格的下限','检查和为 15 的三星格能否容纳另一个同数星格。',[
     page([30,15],'三星格至少填 3。4 的星格已归入和为 13 的星系。5 要占三格，已用满 15，三个同数格不能相邻，无法连通。7 及以上更会超出总和。'),
     page([30,...triples.filter(i=>!peers[30].has(i)&&i!==30)],'6 需要两个三星格。排除同行、同列、同宫后，最近也要走四步。至少三个连接格中相邻数字不同，和至少 4，超过 15－12＝3。只剩 3。')]];
-  const {corridor,route,centers,room,fives,first,six,thirteen,fifteen,upper}=proof.start;
+  const {corridor,detour,route,centers,room,fives,first,six,thirteen,fifteen,upper}=proof.start;
   if(start[32]===511)return [32,4,'给 4 找同伴','先看和为 15 的出口，再检查和为 28 的星系必须经过哪里。',[
     page([30,21,29,39,31],'和为 15 的星系已有 3，剩余 12 放不下另一组星格。上、左、下都有星，只能向右占用 R4C5。'),
     page([6,15,4,5],'和为 28 的星系还可用 5～9。若混用两个数字，最省的 6 和 5 也要 12＋15，只剩一个连接格。经 R1C6 最多接到 R1C5，接不到所需的五个星格。'),
     page([6,4,15,25,33],'因此其中的星格必须同数。R1C5 同行、R3C8 同宫、R4C7 同列，都不能接入。R2C7 属于另一个星系。'),
-    page([7,8,16,17,26,35,34,43,42],'从右侧绕行，右上宫至少经过四个无星格，右中宫还要经过 R4C9、R4C8、R5C8 和彗星另一端 R5C7。两宫各至少花 10，超过 28－6×2＝16。'),
+    page([...detour.layers.flat(),42],'右侧绕行要穿过两宫，各至少用四个不同数字。合计至少 '+detour.cost+'，超过 28－6×2＝16。可切换到「右侧绕行要花多少」查看。'),
     page(corridor,'所以只能从 R1C7 向左，再向下。R1C6 和 R2C6 都要留给和为 28 的星系。'),
     page([15,14,31,32],'回到 13。两个 4 用去 8，连接格只能合计 5。连续四格分成两对，每对至少为 3，所以最多走过三个连接格。'),
     page(route,'左边已封住，向右绕行太远。R4C7 同列、R2C4 同行，不能填 4。经 R3C7、R3C6，只有 R4C6 能及时接上。')
@@ -118,7 +129,7 @@ function starMove(start,cells,weights,proof){
     r.opposite===24?'旋转后还要加入 R1C8、R2C8。这一对与原来的两个连接格各至少为 3，合计超过 5。':
     r.opposite===43?'原路径旋转后要另加四格，连同原来的两格，至少需要 6。':
     '两端的 4 互换，两个连接格也互换。蓝色范围恰好只有这四格。')),
-    conclusion:'其余中心无法同时保留这条路径和它的旋转对应格。'}]];
+    conclusion:'其余中心无法同时保留这条路径和它的旋转对应格。'},detourWalk(detour)]];
   if(start[6]===511)return [6,6,'连接格的最小和','比较 5、6、7 各需要哪些同伴，留意连接格能用多少。',[
     outline(thirteen,'两个 4 之间的路径旋转半圈后正好重合。其余可连通的中心会让连接格之和超过 5。'),
     outline(fifteen,'R4C4 和 R4C5 只有两格时最多合计 12。能继续扩展的旋转中心只有一个，两格分别对应 R5C6、R5C5。'),

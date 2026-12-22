@@ -12,6 +12,11 @@ function connected(anchor,free){
   return seen;
 }
 
+function mirror(anchor,opposite,i){
+  const j=anchor+opposite-i;
+  return j>=0&&j<81&&col(i)+col(j)===col(anchor)+col(opposite)?j:-1;
+}
+
 function atCenter(anchor,opposite,area,stars,comets){
   const mate=[];
   for(const [i,j] of comets){mate[i]=j;mate[j]=i;}
@@ -19,8 +24,7 @@ function atCenter(anchor,opposite,area,stars,comets){
   while(free.has(anchor)){
     const part=connected(anchor,free);
     const keep=new Set([...part].filter(i=>{
-      const j=anchor+opposite-i;
-      return part.has(j)&&col(i)+col(j)===col(anchor)+col(opposite)&&
+      return part.has(mirror(anchor,opposite,i))&&
         (mate[i]==null||part.has(mate[i]));
     }));
     if(keep.size===free.size)return {opposite,area:[...free].sort((a,b)=>a-b),stars:stars.filter(i=>free.has(i))};
@@ -28,9 +32,17 @@ function atCenter(anchor,opposite,area,stars,comets){
   }
 }
 
-export function reach(anchor,blocked,stars,comets){
-  const stop=new Set(blocked),area=all.filter(i=>!stop.has(i));
-  return area.map(i=>atCenter(anchor,i,area,stars,comets)).filter(Boolean)
+export function reach(anchor,blocked,stars,comets,required=[]){
+  const free=new Set(all.filter(i=>!blocked.includes(i)));
+  if(!free.has(anchor))return [];
+  const part=connected(anchor,free);
+  if(required.some(i=>!part.has(i)))return [];
+  // An image outside the anchor component can never be restored by
+  // pruning. Discard these centers before refining any boundary.
+  const area=[...part].sort((a,b)=>a-b);
+  const images=area.filter(j=>required.every(i=>part.has(mirror(anchor,j,i))));
+  return images.map(j=>atCenter(anchor,j,area,stars,comets))
+    .filter(r=>r&&required.every(i=>r.area.includes(i)))
     .sort((a,b)=>b.stars.length-a.stars.length);
 }
 
@@ -50,27 +62,50 @@ function minimum(cells,stars=[],digit=10){
   }));
 }
 
-// Stop at the first star. Any connection contains a simple path;
-// a comet partner counts towards the budget even off that path.
-function links(anchor,blocked,stars,targets,comets,budget){
-  const paths=[];
-  function visit(path){
-    for(const j of adj[path.at(-1)]){
-      if(blocked.includes(j)||path.includes(j))continue;
-      if(stars.includes(j)){
-        if(targets.includes(j))paths.push([...path,j]);
-        continue;
+// Flood each exit separately, stopping at stars. Any path to a first
+// star crosses every intervening distance layer, even if it detours.
+// A singleton layer is mandatory. A wider layer does not fix a cell.
+export function approaches(anchor,blocked,stars,targets,comets,budget){
+  const contacts=[],cuts=[];
+  for(const exit of adj[anchor]){
+    if(blocked.includes(exit))continue;
+    const seen=new Set([anchor]),layers=[],must=[];
+    let front=[exit];
+    while(front.length){
+      for(const i of front){
+        seen.add(i);
+        if(targets.includes(i))contacts.push({target:i,required:[anchor,...must,i]});
       }
-      const blanks=new Set([...path.slice(1),j]);
-      for(const [a,b] of comets){
-        if(blanks.has(a))blanks.add(b);
-        if(blanks.has(b))blanks.add(a);
+      const blanks=front.filter(i=>!stars.includes(i));
+      if(!blanks.length)break;
+      layers.push(blanks);
+      if(blanks.length===1)must.push(blanks[0]);
+      const cost=layerCost(layers,must,stars,comets);
+      if(cost>budget){
+        cuts.push({exit,layers,cost});
+        break;
       }
-      if(minimum([...blanks].filter(i=>!stars.includes(i)))<=budget)visit([...path,j]);
+      front=[...new Set(blanks.flatMap(i=>adj[i]))].filter(i=>!seen.has(i)&&!blocked.includes(i));
     }
   }
-  visit([anchor]);
-  return paths;
+  return {contacts,cuts};
+}
+
+function layerCost(layers,must,stars,comets){
+  // A mandatory comet end may force a cell outside the traversed
+  // layers. Never count its mate twice if it is already in a layer.
+  const extra=[];
+  for(const pair of comets)if(pair.some(i=>must.includes(i))){
+    for(const i of pair)if(!stars.includes(i)&&!layers.some(h=>h.includes(i)))extra.push([i]);
+  }
+  const counts=Array(9).fill(0);
+  let sum=0;
+  for(const h of [...layers,...extra]){
+    const b=box(h[0]);
+    sum+=h.every(i=>box(i)===b)?++counts[b]:1;
+  }
+  // Each disjoint adjacent pair along the path costs at least 1+2.
+  return Math.max(sum,layers.length+Math.floor(layers.length/2));
 }
 
 const withImages=(anchor,r,cells)=>[...new Set(cells.flatMap(i=>[i,anchor+r.opposite-i]))].sort((a,b)=>a-b);
@@ -82,36 +117,36 @@ export function opening(stars,triples,comets){
   const exits=adj[30].filter(i=>!stars.includes(i));
   if(exits.length!==1)return;
   const blocked=[15,30,...exits,36,44,59,...stars.filter(i=>i!==6&&sees(6,i))];
-  const paths=links(6,blocked,stars,stars,comets,16);
-  if(!paths.length)return;
-  const corridor=common(paths);
+  const {contacts,cuts}=approaches(6,blocked,stars,stars,comets,16);
+  const detour=cuts.find(c=>c.exit===7);
+  if(!contacts.length||!detour)return;
+  const corridor=common(contacts.map(c=>c.required));
   if(![5,14].every(i=>corridor.includes(i)))return;
-  const routes=links(15,[...corridor,...exits,30,59],stars,triples.filter(i=>!sees(15,i)),comets,5);
+  const routes=approaches(15,[...corridor,...exits,30,59],stars,triples.filter(i=>!sees(15,i)),comets,5).contacts;
   if(routes.length!==1)return;
-  const route=routes[0];
-  const centers=reach(15,[...corridor,...exits,...stars.filter(i=>!route.includes(i))],stars,comets)
-    .filter(r=>route.every(i=>r.area.includes(i)));
+  const route=routes[0].required;
+  if(connected(15,new Set(route)).size!==route.length)return;
+  const centers=reach(15,[...corridor,...exits,...stars.filter(i=>!route.includes(i))],stars,comets,route);
   const viable=centers.filter(r=>minimum(withImages(15,r,route).filter(i=>!stars.includes(i)))<=5);
   if(viable.length!==1||viable[0].area.length!==route.length)return;
   const thirteen=viable[0].area;
-  const room=reach(30,[...corridor,...thirteen,...stars.filter(i=>i!==30)],stars,comets)
-    .filter(r=>exits.every(i=>r.area.includes(i)));
+  const room=reach(30,[...corridor,...thirteen,...stars.filter(i=>i!==30)],stars,comets,exits);
   // Two cells total at most 3+9. The other center forces both images.
   const large=room.filter(r=>r.area.length>=3);
   if(large.length!==1||large[0].area.length!==4||withImages(30,large[0],[30,...exits]).length!==4)return;
   const fifteen=large[0].area;
   const walls=[...blocked,...thirteen,...fifteen];
-  const options=extra=>reach(6,[...walls,...extra],stars,comets)
-    .filter(r=>corridor.every(i=>r.area.includes(i)));
+  const options=extra=>reach(6,[...walls,...extra],stars,comets,corridor);
   const fives=options(triples.filter(i=>i!==6)).filter(r=>r.stars.length>=3);
   if(fives.length!==1)return;
   const pair=fives[0].stars.filter(i=>i!==6);
   if(pair.length!==2||!sees(...pair))return;
   // A seven needs a single. Check the first contact with just 7
   // left over, then the distance to any compatible single.
-  const short=links(6,walls,stars,stars,comets,7);
-  if(short.length!==1||!triples.includes(short[0].at(-1)))return;
-  const first=short[0],partner=first.at(-1);
+  const short=approaches(6,walls,stars,stars,comets,7).contacts;
+  if(short.length!==1||!triples.includes(short[0].target))return;
+  const first=short[0].required,partner=short[0].target;
+  if(connected(6,new Set(first)).size!==first.length)return;
   const singles=stars.filter(i=>!triples.includes(i)&&!walls.includes(i)&&!sees(i,partner));
   const distance=(a,b)=>Math.abs(col(a)-col(b))+Math.abs(Math.floor(a/9)-Math.floor(b/9));
   if(singles.some(i=>minimum(first.slice(1,-1))+Math.min(...first.map(j=>distance(i,j)))-1<=7))return;
@@ -123,7 +158,7 @@ export function opening(stars,triples,comets){
   // optional pair remains, so no search over subsets is needed.
   const upperArea=six[0].area.filter(i=>i!==3&&i!==6+six[0].opposite-3);
   if(upperArea.length!==core.length+2||!core.every(i=>upperArea.includes(i)))return;
-  return {corridor,route,centers,room,fives,first,six:six[0],thirteen,fifteen,upper:[core,upperArea]};
+  return {corridor,detour,route,centers,room,fives,first,six:six[0],thirteen,fifteen,upper:[core,upperArea]};
 }
 
 // Set iteration also visits the newly forced partners.
@@ -190,7 +225,7 @@ function borders(anchor,rooms,digit,total,comets){
 
 function roomsFor(anchor,seed,blocked,stars,comets){
   const walls=[...blocked,...stars.filter(i=>!seed.includes(i))];
-  return reach(anchor,walls,stars,comets).filter(r=>r.stars.length===seed.length)
+  return reach(anchor,walls,stars,comets,seed)
     .map(r=>({...r,core:mandatory(anchor,r,seed,comets)}));
 }
 
@@ -241,7 +276,7 @@ export function grouping(stars,triples,comets){
   if(!start)return;
   const {thirteen,fifteen,upper}=start;
   const fixed=[...fifteen,...thirteen,...common(upper),36,44,53,59];
-  const north=extra=>reach(4,[...fixed,...extra],stars,comets).filter(r=>r.area.includes(2));
+  const north=(extra,required=[])=>reach(4,[...fixed,...extra],stars,comets,[2,...required]);
   // R1C5 and R1C3 are different. Among 5,7,8,9 even the two
   // smallest multiplicities require six starred cells in this galaxy.
   const withoutBridge=north([29]);
@@ -253,7 +288,7 @@ export function grouping(stars,triples,comets){
   if(![25,33,51].every(i=>sevenWall.includes(i))||![49,59,65].every(i=>nineWall.includes(i)))return;
   // A 7 at the bottom would force two unequal pairs into one galaxy.
   // Four triples exceed the 5+8 quota, so that galaxy must contain 9.
-  const joined=north(sevenWall).filter(r=>[29,49,50].every(i=>r.area.includes(i)));
+  const joined=north(sevenWall,[29,49,50]);
   if(joined.length!==1||canHoldNine(joined[0].stars.filter(i=>triples.includes(i))))return;
   const viable=north(nineWall).filter(r=>r.stars.length>=6);
   if(viable.length!==1||viable[0].stars.includes(25))return;
