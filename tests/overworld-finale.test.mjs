@@ -2,7 +2,7 @@ import {describeHint} from '../src/hints/format.js';
 import {guideView} from '../src/hints/guide.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {throneLayouts,square} from '../src/hints/throne-layout.js';
+import {throneDomains,throneCandidates,blockedUpper,throneLayouts,square} from '../src/hints/throne-layout.js';
 import {normalizePenLines} from '../src/pen-lines.js';
 import {regionWalk,regionView} from '../src/hints/chaos-marks.js';
 import {throneHint} from '../src/hints/map-throne.js';
@@ -46,6 +46,24 @@ test('early throne outlines pause for contradictory entries and resume after und
   g.cells[235].value='1';
   assert.equal(throneHint(p,g),undefined);
 });
+test('local geometry keeps the ten original offsets and checks both owners of R2C7',()=>{
+  const domains=throneDomains();
+  assert.deepEqual(domains.map(d=>d.length),[2,2,3,1,1,1,1,2,1]);
+  const offsets=throneLayouts().map(t=>[t[0],t[1],t[2],t[7]]);
+  const upper=[[285,238,241],[285,238,242],[285,238,243],[286,239,242],[286,239,243]];
+  assert.deepEqual(offsets,upper.flatMap(t=>[589,639].map(b=>[...t,b])));
+  const candidates=throneCandidates();
+  const values={},active=()=>candidates.filter(t=>!blockedUpper(t,i=>values[i])).map(t=>t.slice(0,3));
+  assert.deepEqual(active(),[upper[0],upper[1],upper[3],upper[4]]);
+  Object.assign(values,{439:'8',490:'8',591:'8'});
+  assert.deepEqual(active(),upper.slice(0,2));
+  Object.assign(values,{387:'1',386:'2',493:'3',594:'3',692:'4'});
+  assert.deepEqual(active(),[upper[0]]);
+  delete values[692];
+  assert.deepEqual(active(),upper.slice(0,2));
+  delete values[591];
+  assert.equal(active().length,4);
+});
 test('throne derives five common boxes and interleaves the remaining outlines with digits',()=>{
   const layouts=throneLayouts();
   assert.equal(layouts.length,10);
@@ -65,6 +83,13 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
   let mixed=false,shortMoves=0;
   for(let n=0;n<90;n++){
     const h=throneHint(p,g,1);
+    if(n<5){
+      const pages=h.walks[0].steps;
+      assert.equal(new Set(pages.map(e=>e.cells.join())).size,pages.length);
+      for(const page of pages)for(const [,r,c] of page.text.matchAll(/R(\d+)C(\d+)/g)){
+        assert.ok(page.cells.includes(235+(r-1)*50+(c-1)),page.text);
+      }
+    }
     if(n>=5){
       assert.equal(h.walks.length,1);
       const [walk]=h.walks;

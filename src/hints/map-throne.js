@@ -1,5 +1,5 @@
 import {lowerTurn,upperTurn,rightTurn,whisperDigit,cornerDigit,lookoutDigit} from './throne-whisper.js';
-import {throneLayouts,local,nextOutline,square,sums,dots} from './throne-layout.js';
+import {throneCandidates,blockedUpper,local,nextOutline,square,sums,dots} from './throne-layout.js';
 const range=n=>Array.from({length:n},(_,i)=>i);
 const rows=range(11).map(r=>range(11).map(c=>235+50*r+c));
 const cols=range(11).map(c=>rows.map(r=>r[c]));
@@ -339,7 +339,8 @@ export function throneHint(p,g,limit=1){
     ![194,284,546].every(i=>g.visible[i]&&Number(read(i))===3))return;
   // R7C4 and R9C6 cannot be whisper neighbours. Derive the
   // common outlines independently of the player's entries and ink.
-  plans??=throneLayouts().filter(t=>square(t[7]).includes(589)).map(model);
+  plans??=throneCandidates().map(model);
+  if(!plans.length)return;
   const first=nextOutline(plans.map(x=>x.tops),g,{7:lowerTurn});
   const written=rows.flat().filter(i=>read(i)!=null);
   if(first&&!written.length)return first;
@@ -347,7 +348,7 @@ export function throneHint(p,g,limit=1){
   if(limit<1)return;
   const valid=[];
   for(const plan of plans){
-    if(written.some(i=>!plan.initial[i]))continue;
+    if(blockedUpper(plan.tops,read)||written.some(i=>!plan.initial[i]))continue;
     const result=examine(plan,read);
     if(result===null)return;
     if(result)valid.push(result);
