@@ -40,7 +40,13 @@ function model(tops){
     }
   }
   const totals=sums.map(a=>a.filter(inBox));
-  const order=[...new Set([...sums.flat(),...books,...links.flatMap(x=>x.slice(0,2)),...cells])].filter(inBox);
+  const peers=new Map(cells.map(i=>[i,new Set(houses.filter(h=>h.includes(i)).flat())]));
+  // A one-ended red line or arrow equates two cells. Any complete
+  // house outside the pair must still have a place for their digit.
+  const equalLocks=totals.filter(t=>t.length===2).flatMap(([a,b])=>
+    houses.filter(h=>h.length===9&&!h.includes(a)&&!h.includes(b))
+      .map(h=>({a,b,h,free:h.filter(i=>!peers.get(a).has(i)&&!peers.get(b).has(i))}))
+      .filter(l=>l.free.length<9));
   function propagate(m,events){
     let source,label;
     function conflict(reason){
@@ -142,6 +148,36 @@ function model(tops){
         }
         if(!narrow(h,u)||!narrow(a,v)||!narrow(b,w))return false;
       }
+      // R7C4 lies between two visible buildings. If it is high, the
+      // book (>=3) is low, and both whisper neighbours must be 8/9.
+      // That leaves no higher digit for the third building in this box.
+      source=[546,539,537,438,487];
+      label='第七行从右递增。若耳语两侧占用 8、9，同宫的 R7C3 就无法再升高';
+      if(!narrow(538,m[538]&(bit(2)|bit(3)|bit(4))))return false;
+
+      // R8C2=4 would force the pair 2,4 in row ten via the left red
+      // line and vertical arrow. With 1,4 gone in row eight the dot
+      // is 6:3, so the right red line needs 2 or 4 again (5 or 7 minus 3).
+      if(m[637]===bit(6)&&m[490]===bit(8)&&m[640]===bit(3)&&m[493]===bit(3)&&
+         m[689]===bit(6)&&m[591]===bit(8)&&m[589]===bit(9)){
+        source=[637,688,490,640,590,690,493,593,594,643,691,692,689,591,589];
+        label='若 R8C2 填 4，第十行已有 2、4，黑点为 6 和 3，右下红线却要求 R10C8 再填 2 或 4';
+        if(!narrow(586,m[586]&~bit(4)))return false;
+      }
+      // If the two arrow cells were 3 and 5, the lookout puts 4
+      // at R7C4. Neither 5 in the lower-left box nor 4 in C4 can repeat.
+      if(m[490]===bit(8)&&m[637]===bit(6)&&!(m[586]&bit(4))){
+        source=[490,538,588,637,586,688];
+        label='若 R7C5 填 3，R7C4 为 4，R8C4 为 5。左下凑 6 只能用 2 和 4，迫使 R8C2 填已排除的 4';
+        if(!narrow(539,m[539]&~bit(3)))return false;
+      }
+      for(const {a,b,h,free} of equalLocks){
+        const allowed=free.reduce((mask,i)=>mask|m[i],0);
+        if(!((m[a]|m[b])&~allowed))continue;
+        source=[a,b,...h];
+        label=local(a)+' 与 '+local(b)+' 同数，'+houseName(h)+' 必须有一格能放这个数且看不到两端';
+        if(!narrow(a,m[a]&allowed)||!narrow(b,m[b]&allowed))return false;
+      }
       for(const ray of eyes){
         const line=ray.filter(inBox);
         // A state encodes (visible count, greatest height). Backtrack through
@@ -173,15 +209,12 @@ function model(tops){
     }
     return true;
   }
-  const peers=new Map(cells.map(i=>[i,new Set(houses.filter(h=>h.includes(i)).flat())]));
-  return {tops,cells,initial,propagate,order,houses,houseName,peers};
+  return {tops,cells,initial,propagate,houses,houseName,peers};
 }
 
-// Explore every branch needed to reject a layout. Never use a partial
-// traversal as evidence. Keep the fork points for the proof player.
-function examine(plan,read,limit){
-  const {initial,order,propagate,tops}=plan;
-  const board=initial.slice(),steps=[],solutions=[];
+// One fixed point per layout. An undecided layout must block the hint.
+function examine({initial,cells,propagate,tops},read){
+  const board=initial.slice(),steps=[];
   for(const i of books){
     if(initial[i]===511)continue;
     const gaps=digits[511^initial[i]];
@@ -191,40 +224,14 @@ function examine(plan,read,limit){
   for(const i of rows.flat()){
     if(read(i)==null)continue;
     board[i]&=bit(Number(read(i)));
-    if(!board[i]){
-      steps.push({kind:'conflict',cells:[i],text:local(i)+(initial[i]?' 的已填数字与书本索引冲突。':' 已填数，不能落在宫外。')});
-      return {steps,solutions};
-    }
+    if(!board[i])return false;
   }
-  let nodes=0;
-  function visit(m,depth){
-    if(++nodes>limit)return false;
-    if(!propagate(m,steps))return true;
-    let best,size=10;
-    for(const i of order){
-      const n=digits[m[i]].length;
-      if(n>1&&n<size){size=n;best=i;}
-    }
-    if(!best){
-      steps.push({kind:'deduction',cells:[order[0]],text:'本支的 81 格均已确定，所有线索都成立。'});
-      solutions.push(m);return solutions.length===1;
-    }
-    for(const d of digits[m[best]]){
-      steps.push({kind:'split',depth,cells:[best],digit:d,text:local(best)+' 剩 '+digits[m[best]].join('、')+'，本支取 '+d+'。'});
-      const copy=m.slice();copy[best]=bit(d);
-      if(!visit(copy,depth+1))return false;
-    }
-    steps.push({kind:'closed',depth,cells:[best],text:local(best)+' 的 '+size+' 个分支已逐一检查。'});
-    return true;
-  }
-  if(!visit(board,0))return null;
-  return {board,solutions,steps,tops};
+  if(!propagate(board,steps))return false;
+  if(cells.some(i=>digits[board[i]].length!==1))return null;
+  return {solution:board,steps,tops};
 }
 
 function relevant(events,targets){
-  // Walk straight-line deductions backwards. Keep previous reductions
-  // of each prerequisite, and never slice across alternative branches.
-  if(events.some(e=>e.kind==='split'))return events;
   const needed=new Set(targets),result=[];
   for(let j=events.length-1;j>=0;j--){
     const e=events[j];
@@ -325,30 +332,29 @@ function visibleSingle({houses,houseName,cells,peers},read){
 }
 
 let plans;
-export function throneHint(p,g,limit=100000){
+export function throneHint(p,g,limit=1){
   const read=i=>p.cells[i].given??g.cells[i].value;
   if(![151,156,201,206,251,301,351,501].every(i=>g.visible[i])||
     !rows.flat().every(i=>g.visible[i]&&(read(i)==null||/^[1-9]$/.test(read(i))))||
     ![194,284,546].every(i=>g.visible[i]&&Number(read(i))===3))return;
-  plans??=throneLayouts().map(model);
-  const compatible=plans.filter(plan=>rows.flat().every(i=>read(i)==null||plan.initial[i]));
-  if(!compatible.length||compatible.every(plan=>plan.cells.every(i=>read(i)!=null)))return;
-  // R7C4 and R9C6 cannot be whisper neighbours. Only layouts
-  // covering R8C5 survive, regardless of the three top offsets.
-  const lower=plans.filter(x=>x.cells.includes(589));
-  if(!lower.some(plan=>compatible.includes(plan)))return;
-  const first=nextOutline(lower.map(x=>x.tops),g,{7:lowerTurn});
-  if(first)return first;
-  // Independently check the player's entries. Search traces from
-  // rejected offsets never become prerequisites for an outline.
+  // R7C4 and R9C6 cannot be whisper neighbours. Derive the
+  // common outlines independently of the player's entries and ink.
+  plans??=throneLayouts().filter(t=>square(t[7]).includes(589)).map(model);
+  const first=nextOutline(plans.map(x=>x.tops),g,{7:lowerTurn});
+  const written=rows.flat().filter(i=>read(i)!=null);
+  if(first&&!written.length)return first;
+  // Even an early outline must not endorse a contradictory board.
+  if(limit<1)return;
   const valid=[];
-  for(const plan of lower){
-    const result=examine(plan,read,limit);
-    if(!result)return;
-    if(result.solutions.length)valid.push(result);
+  for(const plan of plans){
+    if(written.some(i=>!plan.initial[i]))continue;
+    const result=examine(plan,read);
+    if(result===null)return;
+    if(result)valid.push(result);
   }
-  if(valid.length!==1)return;
-  const [{tops,board,solutions:[solution],steps}]=valid;
+  if(valid.length!==1||written.length===81)return;
+  if(first)return first;
+  const [{tops,solution,steps}]=valid;
   const digit=whisperDigit(read,solution);
   if(digit)return digit;
   const outline=nextOutline([tops],g,{0:upperTurn,2:rightTurn});
@@ -357,19 +363,15 @@ export function throneHint(p,g,limit=100000){
   if(corner)return corner;
   if(outline)return outline;
 
-  const single=visibleSingle(lower.find(x=>x.tops===tops),read);
+  const single=visibleSingle(plans.find(x=>x.tops===tops),read);
   if(single)return single;
   const lookout=lookoutDigit(read,solution);
   if(lookout)return lookout;
-  const split=steps.findIndex(e=>e.kind==='split');
-  const direct=split<0?steps:steps.slice(0,split);
-  const last=direct.find(e=>e.after===solution[e.cells[0]]&&read(e.cells[0])==null);
-  const cell=last?.cells[0]??steps.find(e=>e.kind==='split')?.cells[0];
-  if(cell==null)return;
-  const remaining=digits[solution[cell]];
-  const reason=last?.text??(local(cell)+' 有候选 '+digits[board[cell]].join('、')+
-    '。逐一检验这些分支，只有 '+remaining[0]+' 能同时满足宫界、视线与线索。');
-  const events=last?direct.slice(0,direct.indexOf(last)+1):steps;
+  const index=steps.findIndex(e=>e.after===solution[e.cells[0]]&&read(e.cells[0])==null);
+  if(index<0)return;
+  const last=steps[index],cell=last.cells[0];
+  const remaining=digits[solution[cell]],reason=last.text;
+  const events=steps.slice(0,index+1);
   const walks=[{region:[cell],label:'数字依据',conclusion:local(cell)+' 填 '+remaining[0]+'。',
     steps:[{kind:'deduction',cells:[cell],text:'从已确定的宫界和已填数字出发，逐步缩减候选。'},...compact(relevant(events,[cell]))]}];
   return {method:'map_throne',cell,level:4,adventure:true,placement:true,before:[],removed:[],

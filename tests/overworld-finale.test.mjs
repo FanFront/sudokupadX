@@ -29,6 +29,23 @@ test('the throne guide needs the revealed hall and respects a different player l
   g.visible[501]=false;
   assert.equal(throneHint(p,g),undefined);
 });
+test('early throne outlines pause for contradictory entries and resume after undo',()=>{
+  const {p,g}=board();
+  for(const i of [194,284,546])p.cells[i].given='3';
+  const first=throneHint(p,g);
+  for(const [i,correct] of [[538,2],[586,1],[337,3],[539,1],[394,6]]){
+    for(let d=1;d<=9;d++){
+      g.cells[i].value=String(d);
+      const hint=throneHint(p,g,1);
+      if(d===correct)assert.deepEqual(hint,first);
+      else assert.equal(hint,undefined,'unexpected outline for '+i+'='+d);
+    }
+    delete g.cells[i].value;
+    assert.deepEqual(throneHint(p,g),first);
+  }
+  g.cells[235].value='1';
+  assert.equal(throneHint(p,g),undefined);
+});
 test('throne derives five common boxes and interleaves the remaining outlines with digits',()=>{
   const layouts=throneLayouts();
   assert.equal(layouts.length,10);
@@ -47,7 +64,7 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
   const boxes=new Set(),filled=new Set();
   let mixed=false,shortMoves=0;
   for(let n=0;n<90;n++){
-    const h=throneHint(p,g);
+    const h=throneHint(p,g,1);
     if(n>=5){
       assert.equal(h.walks.length,1);
       const [walk]=h.walks;
