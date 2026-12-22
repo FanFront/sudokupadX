@@ -133,6 +133,29 @@ function detourWalk({layers,cost}){
   ],conclusion:'右侧无法接到同数星格，先向左，再向下。'};
 }
 
+function fiveWalk({path,cost,cells,missing}){
+  return {region:[6],label:'为什么不能填 5',steps:[
+    page([6,5,14,13,12,22],'三个 5 用去 15，只剩 13。沿必经格到 R2C5 后，R2C4 是三星格，不能再用。只能向下走到 R3C5。'),
+    page(path,'向左接到第一颗单星 R3C4。上中宫四个连接格互异，至少用去 1＋2＋3＋4＝'+cost+'，只剩 3。'),
+    page([21,20,19,11,10,29],'从 R3C3 继续，R3C2 同行不能填 5。向上再向左要在左上宫连用三格，至少用 6。只剩向下接 R4C3。'),
+    page([20,29,38],'R4C3 带上彗星另一端 R5C3。它与 R3C3 同列，至少用去 1＋2＝3。不能再加格了。'),
+    page(cells,'这九格横跨第 3 至 7 列、纵跨第 1 至 5 行。旋转要让最左与最右、最上与最下互换，中心只能是 R3C5。'),
+    page([5,22,missing],'绕 R3C5 旋转，R1C6 必须对应 '+name(missing)+'。它不在这九格里，也没有余量把它加进来。')
+  ],conclusion:'九格无法旋转重合，排除 5。'};
+}
+
+function sixWalk(starts,six){
+  return {region:[6,12],label:'找 6 的旋转中心',steps:[
+    page([5,6,14,13,12],'两个 6 用去 12。上中宫三个连接格至少用去 6，其余格最多合计 10。'),
+    page([7,8,16,17,26,35],'右侧到第四行之前，要经过右上宫至少四格，最少正好为 10，不能再向下。'),
+    page([11,10,1,9,18,27,20],'左侧的 R3C3 是死路。要向下只能经过 R2C3、R2C2、R2C1、R3C1，四格至少为 10，也到不了第四行。'),
+    page([12,13,14,5,6],'把第二行连续三格转半圈，仍是横着三格。原来右端上方的两格，转后应在左端下方，且向左多伸一格。'),
+    page(starts,'高亮的是横排三格可能的左端。若在第二行，下方的两格要在第三行相邻，但 R3C2、R3C4 是单星格，无法放下。'),
+    page([5,6,7,8,13,14,15],'第一行只能从 R1C6 或 R1C7 开始。从 R1C7 开始，下方就要占用已属于 13 的 R2C7。'),
+    extent(6,six,'所以横排三格从 R1C6 开始。R2C4 对应 R1C8，R1C7 对应 R2C5，中心随之确定。')
+  ],conclusion:'六格必须保留，最外一对可以暂时不定。'};
+}
+
 function starMove(start,cells,weights,proof){
   const singles=cells.filter((_,j)=>weights[j]===1);
   const triples=cells.filter((_,j)=>weights[j]===3);
@@ -144,7 +167,7 @@ function starMove(start,cells,weights,proof){
   if(start[30]===511)return [30,3,'三星格的下限','检查和为 15 的三星格能否容纳另一个同数星格。',[
     page([30,15],'三星格至少填 3。4 的星格已归入和为 13 的星系。5 要占三格，已用满 15，三个同数格不能相邻，无法连通。7 及以上更会超出总和。'),
     page([30,...triples.filter(i=>!peers[30].has(i)&&i!==30)],'6 需要两个三星格。排除同行、同列、同宫后，最近也要走四步。至少三个连接格中相邻数字不同，和至少 4，超过 15－12＝3。只剩 3。')]];
-  const {corridor,detour,route,centers,passage,fives,first,six,thirteen,fifteen,upper}=proof.start;
+  const {corridor,detour,route,centers,passage,five:fiveProof,starts,first,six,thirteen,fifteen,upper}=proof.start;
   if(start[32]===511)return [32,4,'给 4 找同伴','先看和为 15 的出口，再检查和为 28 的星系必须经过哪里。',[
     page([30,21,29,39,31],'和为 15 的星系已有 3，剩余 12 放不下另一组星格。上、左、下都有星，只能向右占用 R4C5。'),
     page([6,15,4,5],'和为 28 的星系还可用 5～9。若混用两个数字，最省的 6 和 5 也要 12＋15，只剩一个连接格。经 R1C6 最多接到 R1C5，接不到所需的五个星格。'),
@@ -158,15 +181,16 @@ function starMove(start,cells,weights,proof){
     outline(thirteen,'两个 4 之间的路径旋转半圈后正好重合。其余可连通的中心会让连接格之和超过 5。'),
     outline(fifteen,'R4C4 和 R4C5 只有两格时最多合计 12。能继续扩展的旋转中心只有一个，两格分别对应 R5C6、R5C5。'),
     page([6,5,7,15],'8 至少要四格，合计 32。三个 9 只剩一个连接格，三格若都与它相邻，必有两个 9 同行或同列。'),
-    extent(6,fives[0],'若填 5，还要两个单星格。只有这个旋转中心能接到两个，但 R3C2 和 R3C4 同行，不能都是 5。'),
-    page(first,'若填 7，三格用去 21，只剩 7。沿必经路到 R2C6 后，只能再向左到 R2C5。上中宫这三格至少用去 6，先碰到的星格只能是 R2C4。'),
+    page(fiveProof.cells,'若填 5，两个单星格只能接到 R3C4 和 R4C3。这九格已用完 28，但旋转后还缺 R5C4。可切换分支查看。'),
+    page(first,'若填 7，三格用去 21，只剩 7。沿必经路到 R2C6 后，只能再向左到 R2C5。上中宫三格至少用去 6。若往下再走一格，四格至少为 10，超出 7，只能向左接 R2C4。'),
     page([12,21,19,11,20],'还差一个单星格。R3C4 和 R2C4 同宫，最近能用的 R3C2 也要再加两个连接格。只剩 1，无法接通。'),
     page([6],'排除 5 和 7 后，只剩 6。两个三星格用去 12，余下 16 可以用来连接。')
-  ],[exitWalk(passage)]];
+  ],[exitWalk(passage),fiveWalk(fiveProof)]];
   if(start[12]===511)return [12,6,'补齐六颗星','从 R1C7 出发，找出还能接到的三星格。',[
-    extent(6,six,'避开单星格和已占区域，保留必经的 R1C6、R2C6。只有这个中心能接到另一个三星格。'),
-    page([3,4,5,13,16],'R1C6 和 R2C5 已被占用。再取 R1C4 会孤立 R1C5，单独的三星格只能填已用过的 3。因此 R1C4 和对应的 R2C8 都要去掉。'),
-    ...upper.map((h,j)=>outline(h,(j?'加上最后一对 R1C9、R2C3。':'只保留必需的三对格子。')+'只有 R2C4 能补足另外三颗星。'))]];
+    page(first,'6 只需再接一个三星格。右侧绕行至少要 20，走不通。从 R2C5 往下只能碰到单星格 R3C4，所以只能向左接 R2C4。'),
+    page([3,4,5,13],'R1C6 和 R2C5 已被占用。再取 R1C4 会孤立 R1C5，单独的三星格只能填已用过的 3。因此 R1C4 必须留在外面。'),
+    extent(6,six,'第二行连续三格只能旋转到 R1C6 至 R1C8。切换「找 6 的旋转中心」可核对位置。'),
+    ...upper.map((h,j)=>outline(h,(j?'加上最后一对 R1C9、R2C3。':'只保留必需的三对格子。')+'只有 R2C4 能补足另外三颗星。'))],[sixWalk(starts,six)]];
   const grouped=groupedStar(start,proof);
   if(grouped)return grouped;
   const left=proof.north.stars,cell=left.find(i=>start[i]===511);

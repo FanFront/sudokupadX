@@ -159,6 +159,61 @@ function exitCenters(blocked,stars,comets){
   return {room,ends,area,cost};
 }
 
+// A five needs two single stars. The first consumes four connectors
+// in one box. Only three points remain to leave that box.
+function fiveLimit(walls,stars,triples,comets){
+  const singles=stars.filter(i=>!triples.includes(i));
+  const first=approaches(6,walls,stars,singles,comets,13).contacts;
+  if(first.length!==1||first[0].target!==21)return;
+  const path=first[0].required;
+  const cost=minimum(path.slice(1,-1));
+  // The second single cannot branch off before the first: it would
+  // itself be another possible first contact from the anchor.
+  const other=singles.filter(i=>!sees(i,21));
+  const next=approaches(21,[...walls,...path],stars,other,comets,13-cost).contacts;
+  if(next.length!==1||next[0].target!==29)return;
+  const cells=new Set([...path,...next[0].required]);
+  for(const pair of comets)if(pair.some(i=>cells.has(i)))for(const i of pair)cells.add(i);
+  const blanks=[...cells].filter(i=>!stars.includes(i));
+  if(cost+minimum(blanks.filter(i=>!path.includes(i)))!==13)return;
+  // A half-turn swaps the extremes of the bounding rectangle.
+  const h=[...cells].sort((a,b)=>a-b);
+  const columns=h.map(col);
+  const sum=9*(Math.floor(h[0]/9)+Math.floor(h.at(-1)/9))+Math.min(...columns)+Math.max(...columns);
+  const missing=sum-5;
+  if(cells.has(missing))return;
+  return {path,cost,cells:h,missing};
+}
+
+// The first two rows contain a mandatory pair above a horizontal
+// triple. Locate the rotated triple, then check the offset pair below.
+function sixLimit(walls,stars,triples,comets){
+  const hits=approaches(6,walls,stars,triples,comets,16).contacts;
+  if(hits.length!==1||hits[0].target!==12)return;
+  const path=hits[0].required;
+  if(path.length!==5||path[1]!==path[0]-1||path[2]!==path[1]+9||path[3]!==path[2]-1||path[4]!==path[3]-1)return;
+  // R1C4 must remain free or R1C5 would be isolated.
+  const blocked=[...walls,3,...stars.filter(i=>!path.includes(i))];
+  const fourth=all.slice(27,36);
+  const spare=16-minimum(path.slice(1,-1));
+  // Pay at least one for the first cell in row four. Start from
+  // any cell on the required path, counting only new connectors.
+  for(const i of path){
+    const outside=approaches(i,[...blocked,...path],[...stars,...fourth],fourth,comets,spare-1);
+    if(outside.contacts.length)return;
+  }
+  const free=all.filter(i=>i<27&&!blocked.includes(i));
+  const area=[...connected(6,new Set(free))].sort((a,b)=>a-b);
+  const starts=area.filter(i=>col(i)<=6&&area.includes(i+1)&&area.includes(i+2));
+  const ends=starts.filter(i=>col(i)>0&&area.includes(i+8)&&area.includes(i+9));
+  if(ends.length!==1)return;
+  const six=atCenter(6,ends[0]+8,area,stars,comets);
+  if(!six||!path.every(i=>six.area.includes(i)))return;
+  const core=withImages(6,six,path);
+  if(six.area.length!==core.length+2)return;
+  return {six,starts,upper:[core,six.area]};
+}
+
 // A Night's Tale, after assigning the two tens, 3 and 4.
 // Only 5+6 could mix two remaining digits in 28. That leaves one
 // connector, reaching at most R1C5, with no exit to the other stars.
@@ -186,11 +241,8 @@ export function opening(stars,triples,comets){
   if(large.length!==1||large[0].area.length!==4||withImages(30,large[0],[30,...exits]).length!==4)return;
   const fifteen=large[0].area;
   const walls=[...blocked,...thirteen,...fifteen];
-  const options=extra=>reach(6,[...walls,...extra],stars,comets,corridor);
-  const fives=options(triples.filter(i=>i!==6)).filter(r=>r.stars.length>=3);
-  if(fives.length!==1)return;
-  const pair=fives[0].stars.filter(i=>i!==6);
-  if(pair.length!==2||!sees(...pair))return;
+  const five=fiveLimit(walls,stars,triples,comets);
+  if(!five)return;
   // A seven needs a single. Check the first contact with just 7
   // left over, then the distance to any compatible single.
   const short=approaches(6,walls,stars,stars,comets,7).contacts;
@@ -200,15 +252,9 @@ export function opening(stars,triples,comets){
   const singles=stars.filter(i=>!triples.includes(i)&&!walls.includes(i)&&!sees(i,partner));
   const distance=(a,b)=>Math.abs(col(a)-col(b))+Math.abs(Math.floor(a/9)-Math.floor(b/9));
   if(singles.some(i=>minimum(first.slice(1,-1))+Math.min(...first.map(j=>distance(i,j)))-1<=7))return;
-  const six=options(stars.filter(i=>!triples.includes(i))).filter(r=>r.stars.length>=2);
-  if(six.length!==1||six[0].stars.length!==2||!six[0].stars.includes(partner))return;
-  const core=withImages(6,six[0],[...corridor,partner]);
-  if(![5,13].every(i=>core.includes(i)))return;
-  // Taking R1C4 would isolate the triple at R1C5. Only one
-  // optional pair remains, so no search over subsets is needed.
-  const upperArea=six[0].area.filter(i=>i!==3&&i!==6+six[0].opposite-3);
-  if(upperArea.length!==core.length+2||!core.every(i=>upperArea.includes(i)))return;
-  return {corridor,detour,route,centers,room,passage,fives,first,six:six[0],thirteen,fifteen,upper:[core,upperArea]};
+  const top=sixLimit(walls,stars,triples,comets);
+  if(!top)return;
+  return {corridor,detour,route,centers,room,passage,five,first,thirteen,fifteen,...top};
 }
 
 // Set iteration also visits the newly forced partners.

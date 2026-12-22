@@ -183,9 +183,11 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           assert.equal(index,6);
           assert.match(checks[0].steps[1].text,/合计 13/);
           assert.deepEqual(checks[0].steps[3].cells,[31,41,42,43]);
-          assert.match(main.steps[3].text,/不能都是 5/);
+          assert.match(main.steps[3].text,/还缺 R5C4/);
+          assert.match(checks[1].steps.at(-1).text,/对应 R5C4/);
           assert.match(main.steps[5].text,/只剩 1/);
         }
+        if(index===12)assert.deepEqual(checks[0].steps.at(-1).traces,[[6,13]]);
         if(index===59){
           assert.deepEqual(checks.map(w=>w.steps.length),[5,4,4,4]);
           assert.match(main.steps.at(-1).text,/放不下三个 9/);
@@ -283,7 +285,9 @@ test('local galaxy deductions preserve all independently checked footprints',()=
   assert.equal(proof.start.passage.cost,13);
   assert.deepEqual(proof.start.route,[15,24,23,32]);
   assert.deepEqual(proof.start.first,[6,5,14,13,12]);
-  assert.deepEqual(proof.start.fives.map(r=>r.stars.slice().sort((a,b)=>a-b)),[[6,19,21]]);
+  assert.equal(proof.start.five.cost,10);
+  assert.deepEqual(proof.start.five.cells,[5,6,13,14,20,21,22,29,38]);
+  assert.deepEqual(proof.start.starts,[5,6,9,10,11,12]);
   assert.deepEqual(proof.withoutBridge.map(r=>r.stars.length),[3,2]);
   assert.deepEqual(proof.cut.map(c=>c.best.stars.length).sort(),[5,5]);
   assert.deepEqual(proof.joined.stars.filter(i=>weights[cells.indexOf(i)]===3),[2,4,39,49,50]);
@@ -331,4 +335,9 @@ test('opening center shortcuts preserve the feasible rotations from unrestricted
   assert.deepEqual(feasible,[centers.result]);
   const old15=reach(30,[...corridor,...thirteen,...cells.filter(i=>i!==30)],cells,comets,[31]);
   assert.deepEqual(room,old15);
+  const old28=reach(6,[3,...thirteen,...start.fifteen,...cells.filter(i=>i!==6&&i!==12)],cells,comets,start.first);
+  assert.deepEqual(old28,[start.six]);
+  assert.deepEqual(start.upper[0],[5,6,7,12,13,14]);
+  assert.equal(start.five.missing,39);
+  assert.ok(!start.five.cells.includes(start.five.missing));
 });
