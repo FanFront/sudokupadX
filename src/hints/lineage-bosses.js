@@ -89,13 +89,33 @@ function segment(path,total,examples){
   };
 }
 
+// Intersect geometry before considering a particular order. A rank
+// confined to one house excludes that digit from its other cells.
+function sharedFreezerOrders(orders){
+  if(!orders.length)return orders;
+  const m=all.map(()=>511);
+  for(const k of nine){
+    const spots=new Set(orders.map(p=>p.marks[k]));
+    if(spots.size===1)m[orders[0].marks[k]]=bit(k+1);
+    for(const h of classic)if([...spots].every(i=>h.includes(i)))
+      for(const i of h)if(!spots.has(i))m[i]&=~bit(k+1);
+  }
+  const {segments,total}=orders[0].route;
+  const common=segments.filter(s=>orders.every(({route})=>route.total===total&&
+    route.segments.some(t=>s.length===t.length&&s.every((i,k)=>t[k]===i))));
+  if(!propagate({houses:classic,rules:common.map(s=>segment(s,total))},m))return orders;
+  const kept=orders.filter(({marks})=>marks.every((i,k)=>m[i]&bit(k+1)));
+  return kept.length?kept:orders;
+}
+const freezerOrders=sharedFreezerOrders(iceSurvivors);
+
 function* freezer(){
   // The opening proves the direction, segment sum and waypoint ranks
   // from geometry alone. Retain the full search if those premises change.
-  const routes=iceSurvivors.length?[...new Set(iceSurvivors.map(p=>p.route))]:iceRoutes;
+  const routes=freezerOrders.length?[...new Set(freezerOrders.map(p=>p.route))]:iceRoutes;
   for(const route of routes){
     const {segments,total,marks}=route;
-    const paths=iceSurvivors.length?iceSurvivors.filter(p=>p.route===route).map(p=>p.marks):
+    const paths=freezerOrders.length?freezerOrders.filter(p=>p.route===route).map(p=>p.marks):
       marks.flatMap(order=>[order,order.slice().reverse()]);
     const rules=segments.map(s=>segment(s,total));
     for(const path of paths){

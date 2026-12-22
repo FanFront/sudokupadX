@@ -119,8 +119,80 @@ function iceOpening(){
       page([56,65,73,47],'R7C3 与 R8C3 同段和为 15，只能是 6＋9 或 7＋8。左下宫已有 6，第 3 列已有 7，两种都不行。',[pairColumn[1]]),
       page([73],'所以 R9C2 只能是第 5 个路径点。')
     ]});
-  if(result.length===4)result[3].survivors=last;
+  if(result.length===4){
+    result.push(...sharedIceSteps(last));
+    result.at(-1).survivors=last;
+  }
   return result;
+}
+
+// Both paths share these segments. Use only their common ranks, never
+// the final orientation of a waypoint pair, to work down the left band.
+function sharedIceSteps(last){
+  const link=[73,74,75,66,65,56,47];
+  function sharesLink(route){
+    const path=tracesFor(route).flat(),start=path.indexOf(link[0]);
+    return link.every((i,k)=>path[start+k]===i);
+  }
+  const top=[2,1,0],elbow=[11,10,19],third=[18,19,20],fourth=[29,28,27],bend=[28,37,36,45];
+  if(!last.length||!last.every(({route,marks})=>route.total===15&&
+    [top,elbow,third,fourth,bend,...pairColumn].every(s=>contains(route,s))&&
+    sharesLink(route)&&
+    marks[5]===47&&[30,31].includes(marks[6])&&[12,13,14].includes(marks[3])&&
+    [2,3].includes(ordered(marks,42))))return [];
+  const lock=()=>page([47,30,31,32,25],'第 6 个点在 R6C3，第 8 个点在 R3C8。只剩第四行的点还没数到，它在中央宫，必须填 7。');
+  const high=()=>page([38,47,56,65],'第 3 列两段已经用完 6～9。每段要凑 15，再加回经过的冰柱数值。',pairColumn);
+  const step=(cell,digit,label,prompt,...steps)=>({cell,digit,label,prompt,steps});
+  return [
+    step(47,6,'相邻路径点','从第 5 个点往前走，下一处能放路径点的是哪里？',
+      page([73,47],'两条路线从 R9C2 到 R6C3 走法相同，中间没有别的路径点。第 5 个点之后就是第 6 个。',[link])),
+    step(38,9,'冰道补和','看第 3 列刚填过的两格段。',
+      page([38,47],'两格间没有冰柱，15－6＝9。',[pairColumn[0]])),
+    step(74,2,'唯一位置','第 3 列哪些格填 2 后，同段的其余格凑不出所需的和？',
+      high(),
+      page([2,1,0,73],'R1C3 填 2 会让 R1C2＝16－9－2＝5，与 R9C2 重复。',[top]),
+      page([11,10,19,0],'R2C3 填 2，余下两格要凑 16，只能用 7、9，宫内已有 9。',[elbow]),
+      page([20,19,18,0,25],'R3C3 填 2，余下两格要凑 14。宫内已有 9，行内已有 8，排除 5＋9 和 6＋8。',[third]),
+      page([29,28,27,38,47],'R4C3 填 2 也要凑 14，但同宫已有 9 和 6。',[fourth]),
+      page([74],'第 3 列只有 R9C3 能填 2。')),
+    step(2,1,'唯一位置','第 3 列的 1 能放在第 2～4 行吗？',
+      high(),lock(),
+      page([11,10,19,0],'R2C3 填 1，余下要凑 17，宫内已有 9。',[elbow]),
+      page([20,19,18,0,25],'R3C3 填 1，余下要凑 15。6＋9 和 7＋8 都被挡住。',[third]),
+      page([29,28,27,38,30,31],'R4C3 填 1 也要凑 15，宫内已有 9，行内的 7 留给路径点。',[fourth]),
+      page([2,74],'R9C3 已填 2，第 3 列只剩 R1C3 能放 1。')),
+    step(1,6,'冰道补和','第一行的冰柱扣了几？',
+      page(top,'加回冰柱的 1，R1C2＝16－9－1＝6。',[top])),
+    step(20,4,'路径点锁行','第 2、4 行的路径点会怎样限制第 3 列的 4？',
+      high(),lock(),
+      page([12,13,14,73,11],'第 2 行的路径点在 R9C2 之前，前面已有起点和第 5、7 行的点。它排第 4，所以 R2C3 不能填 4。'),
+      page([29,28,27,38,30,31],'R4C3 若填 4，另两格要凑 12。3＋9 被同宫的 9 排除，4＋8 重复，5＋7 占了路径点的 7。',[fourth]),
+      page([20,2,74],'第 3 列只剩 R3C3 能填 4。')),
+    step(19,7,'两格配对','第 3 行左端还差 12，哪一格不能填 5？',
+      page([...third,0,25],'16－4＝12。同宫已有 9，同行已有 8，只剩 5＋7。',[third]),
+      page([19,73],'第 2 列已有 5，所以 R3C2 取 7。')),
+    step(18,5,'冰道补和','补齐第三行左端的段和。',
+      page(third,'R3C1＝16－7－4＝5。',[third])),
+    step(10,8,'两格配对','从 R3C2 沿转弯段回看第二行。',
+      page([...elbow,0,20,18],'加回两处冰柱共 3，18－7＝11。宫内已有 9、4、5，排除 2＋9、4＋7、5＋6，只剩 3＋8。',[elbow]),
+      page([10,11,56,65],'第 3 列的 7、8 在下方两格段，所以 8 在 R2C2。',[pairColumn[1]])),
+    step(11,3,'冰道补和','补齐左上宫的转弯段。',page(elbow,'R2C3＝18－7－8＝3。',[elbow])),
+    step(9,2,'宫内缺数','左上宫还缺哪个数字？',page([0,1,2,9,10,11,18,19,20],'左上宫仅剩 R2C1，缺 2。')),
+    step(29,5,'列内缺数','第 3 列的两格段已占用哪两个大数？',high(),
+      page([2,11,20,29,74],'其余五格已有 1、3、4、2，只缺 5。')),
+    step(28,3,'两格配对','第四行左端还差 11，先看第 2 列。',
+      page([...fourth,38,47],'16－5＝11。宫内已有 9、6，且 4＋7 会占用第四行路径点的 7，只能是 3＋8。',[fourth]),
+      page([28,10],'第 2 列已有 8，所以 R4C2 为 3。')),
+    step(27,8,'冰道补和','补齐第四行左端的段和。',page(fourth,'R4C1＝16－5－3＝8。',[fourth])),
+    step(46,1,'宫内余和','左中宫扣掉已填数字和整段后，还剩哪格？',
+      page([27,29,38,47,...bend],'左中宫这四格合计 16，R4C2 已经算在里面。另四个已知数是 8、5、9、6。',[bend]),
+      page([46,27,29,38,47,...bend],'九格总和是 45。R6C2＝45－16－8－5－9－6＝1。')),
+    step(37,2,'宫内定位','左中宫的 2 能进第一列吗？',
+      page([36,45,9,37],'左中宫只剩 R5C1、R6C1、R5C2。第一列已有 2，只能放在 R5C2。')),
+    step(42,3,'路径点锁行','第五行刚填的数字排除了哪种先后顺序？',
+      page([71,42,58,59,12,13,14],'从起点到第二行的第 4 个点，中间只有第五行和第七行的路径点。两点分用 2、3。'),
+      page([37,42],'R5C2 已填 2，所以第五行路径点 R5C7 只能取 3。'))
+  ];
 }
 
 // Project the four short hooks onto their three possible distances.
@@ -186,12 +258,12 @@ export function openingHint(key,start,board,focus){
   const {cell,digit,label,steps,checks=[]}=first;
   if(board[cell]!==1<<(digit-1))return;
   const conclusion=name(cell)+' 填 '+digit+'。';
-  const reason=cell===48?'中央宫三个普通短抓钩用完 1～3，尾格至少为 4。走一格会落在 2，走两格会落在 1～3，只能走三格。':
+  const reason=first.prompt?steps.at(-1).text:cell===48?'中央宫三个普通短抓钩用完 1～3，尾格至少为 4。走一格会落在 2，走两格会落在 1～3，只能走三格。':
     cell===32?'尾格至少为 4。走一格落在 2，走三格落在最多为 3 的短抓钩上。'+steps.at(-1).text:
     cell===25?'R5C7 若在两格段里就要填 7 或 9，却最晚排第 6。再排除过早经过 R6C3 的路线。'+steps.at(-1).text:
     (steps.length>1?steps.at(-2).text:'')+steps.at(-1).text;
   return {status:'step',level:4,step:{method:'lineage_boss',level:4,placement:true,adventure:true,
-    cell,guidePrompt:prompts[cell],sources:[...new Set(steps.flatMap(e=>e.cells))].filter(i=>i!==cell),
+    cell,guidePrompt:first.prompt||prompts[cell],sources:[...new Set(steps.flatMap(e=>e.cells))].filter(i=>i!==cell),
     before:[],removed:[],remaining:[digit],reason:reason+conclusion,
     walks:[{region:[cell],label,steps,conclusion},...checks]}};
 }

@@ -94,20 +94,20 @@ test('ice waypoint bounds agree with every generated order before digit solving'
   assert.equal(expected.length,5);
   assert.deepEqual(iceSurvivors,expected);
 });
-test('five route checks suffice for the complete freezer replay',()=>{
+test('two route checks suffice for the complete freezer replay',()=>{
   const key='stalking-the-freezer';
   const {input,puzzle:p,progress:g}=fixture(key);
   const answer=readScl(input.trim()).data.metadata.solution;
   const rules=typedConstraints(p,g);
-  assert.equal(bossHint(key,p,g,rules,-1,4).status,'search_limit');
+  assert.equal(bossHint(key,p,g,rules,-1,1).status,'search_limit');
   for(let i=0;i<81;i++){
-    const hint=bossHint(key,p,g,rules,-1,5);
+    const hint=bossHint(key,p,g,rules,-1,2);
     assert.equal(hint.status,'step');
     const [{index,value}]=verifiedUpdates(p,g,hint);
     assert.equal(value,answer[index]);
     g.cells[index].value=value;
   }
-  assert.equal(bossHint(key,p,g,rules,-1,5).status,'filled');
+  assert.equal(bossHint(key,p,g,rules,-1,2).status,'filled');
 });
 test('galaxy candidates cover each star once and preserve labelled symmetry',()=>{
   const {puzzle:p,input}=fixture('a-nights-tale');
@@ -136,7 +136,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
       const [{index,value}]=edits;
       assert.equal(value,answer[index]);
       assert.ok(hint.step.walks[0].steps.every(e=>e.cells.length&&e.text));
-      if((key==='stalking-the-freezer'&&n<6)||key==='through-the-ringer'||key==='a-nights-tale'){
+      if((key==='stalking-the-freezer'&&n<22)||key==='through-the-ringer'||key==='a-nights-tale'){
         const data=describeHint(hint,9,g.cells);
         assert.ok(hint.step.guidePrompt);
         assert.equal(data.description,hint.step.reason);
@@ -144,8 +144,8 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         assert.ok(peek.description.endsWith(hint.step.guidePrompt));
         assert.equal(peek.target,-1);
       }
-      if(key==='stalking-the-freezer'&&n<6){
-        assert.deepEqual([index,+value],[[71,1],[0,9],[25,8],[73,5],[42,3],[59,2]][n]);
+      if(key==='stalking-the-freezer'&&n<22){
+        assert.deepEqual([index,+value],[[71,1],[0,9],[25,8],[73,5],[47,6],[38,9],[74,2],[2,1],[1,6],[20,4],[19,7],[18,5],[10,8],[11,3],[9,2],[29,5],[28,3],[27,8],[46,1],[37,2],[42,3],[59,2]][n]);
         const [main,...checks]=hint.step.walks;
         if(n===0){
           assert.match(hint.step.reason,/每段恰好是 15/);
@@ -162,15 +162,27 @@ test('the five specialised bosses replay to completion at the default tier',()=>
             assert.ok(e.cells.every(i=>path.includes(i)));
           }
         }
-        if(n===4||n===5)assert.equal(checks.length,n===4?3:1);
+        if(n>=4&&n<=20){
+          assert.equal(checks.length,0);
+          assert.ok(main.steps.length<=6);
+          assert.ok(main.steps.every(e=>e.kind==='deduction'&&!e.batch&&!e.waypoints));
+          for(const e of main.steps)for(const trace of e.traces||[])
+            assert.ok(iceSurvivors.every(({route})=>{
+              const path=route.segments.flat();
+              return path.some((i,j)=>i===trace[0]&&[1,-1].some(dir=>trace.every((v,k)=>path[j+dir*k]===v)));
+            }));
+          if(n===18)assert.match(hint.step.reason,/45－16－8－5－9－6＝1/);
+          if(n===20)assert.match(hint.step.reason,/R5C2 已填 2/);
+        }
+        if(n===21)assert.equal(checks.length,1);
       }
-      if(key==='stalking-the-freezer'&&n>=6){
+      if(key==='stalking-the-freezer'&&n>=22){
         const [walk]=hint.step.walks;
         assert.ok(hint.step.guidePrompt);
         assert.ok(walk.steps.length<=6,'unrelated deductions leaked into '+walk.label);
         assert.ok(walk.steps.every(e=>e.kind==='deduction'&&!e.batch));
         assert.doesNotMatch(hint.step.reason,/共检查|分别尝试/);
-        if(n<9){
+        if(n<24){
           assert.equal(walk.label,'沿冰道计数');
           assert.equal(walk.steps.at(-1).traces[0].at(-1),index);
         }
@@ -291,6 +303,26 @@ test('the five specialised bosses replay to completion at the default tier',()=>
     if(key==='saving-grace')assert.ok(branches>0);
   }
 });
+test('freezer row lock depends on the left box and is reversible',()=>{
+  const key='stalking-the-freezer';
+  const {puzzle:p,progress:g}=fixture(key);
+  const rules=typedConstraints(p,g);
+  const next=()=>bossHint(key,p,g,rules,-1,2);
+  for(let n=0;n<19;n++){
+    const {cell,remaining}=next().step;
+    g.cells[cell].value=String(remaining[0]);
+  }
+  const before=structuredClone(g);
+  assert.equal(next().step.cell,37);
+  g.cells[37].value='2';
+  assert.equal(next().step.cell,42);
+  g.cells[37].value='3';
+  assert.equal(next().status,'variant_conflict');
+  delete g.cells[37].value;
+  assert.equal(next().step.cell,37);
+  assert.deepEqual(before,g);
+});
+
 test('ice sums respect focus, re-evaluate after undo and never use a contradicted route',()=>{
   const {puzzle:p,progress:g}=fixture('stalking-the-freezer');
   g.onlyFocus=true;
