@@ -150,6 +150,48 @@ function starMove(start,cells,weights,proof){
   return [cell,five.includes(cell)?5:8,'星格染色','从同一行的两个三星格出发，找一个能同时看到另两格的单星格。',steps];
 }
 
+// When all surviving shapes lie on the same column, the first
+// over-budget prefix also rules out every longer extension.
+function columnSum(anchor,total,options,start,m){
+  const up=anchor-9,stop=anchor-18,down=anchor+9;
+  if(!options.every(h=>h.every(i=>col(i)===col(anchor)&&i<=down))||
+     ![anchor,up,stop].every(i=>single(start[i]))||start[down]!==511)return;
+  const [a,b,c]=[anchor,up,stop].map(i=>ds[start[i]][0]);
+  const max=ds[m[down]].at(-1),digit=total-a-b;
+  if(a+b+c<=total||a+max>=total||digit<1||digit>9||!(m[down]&bit(digit)))return;
+  const h=options.find(h=>h.length===3&&h.includes(up)&&h.includes(down));
+  if(!h)return;
+  return [down,digit,'沿列补和','从标记向上累加，哪一格会让总和超出限制？',[
+    page([...new Set(options.flat())],'可用边界都在第 '+(col(anchor)+1)+' 列，向下最远到 '+name(down)+'。星系必须连续。'),
+    page([anchor,up,stop],'向上两格就有 '+a+'＋'+b+'＋'+c+'＝'+(a+b+c)+'，超过 '+total+'。所以到 '+name(up)+' 就得停。'),
+    page([anchor,down],name(down)+' 只剩 '+ds[m[down]].join('、')+'。只向下最多合计 '+a+'＋'+max+'＝'+(a+max)+'，必须同时向上。'),
+    outline(h,'取上方一格后仍差 '+total+'－'+a+'－'+b+'＝'+digit+'，只能由下方一格补足。')
+  ]];
+}
+
+// If a comet must use a particular pair, a common peer loses both
+// digits even when neither endpoint has a known value yet.
+function cometLocks(empty,need,m,comets,forced){
+  for(const [a,b] of comets){
+    if(!empty.includes(a)||!empty.includes(b))continue;
+    const rest=empty.filter(i=>i!==a&&i!==b);
+    const min=rest.reduce((s,i)=>s+ds[m[i]][0],0);
+    // Consecutive digits x,x+1 cost 2x+1. Intersect the two
+    // orientations as unordered pairs, without trying assignments.
+    const lower=(m[a]&(m[b]>>1))|(m[b]&(m[a]>>1));
+    const allowed=ds[lower].filter(x=>2*x+1<=need-min);
+    if(allowed.length!==1)continue;
+    const x=allowed[0],pair=bit(x)|bit(x+1);
+    for(const i of rest)if(peers[i].has(a)&&peers[i].has(b)&&single(m[i]&~pair)){
+      const digit=ds[m[i]&~pair][0];
+      const shared=groups.findIndex(h=>[a,b,i].every(j=>h.includes(j)));
+      const rule=shared<0?'与这两格都不能重复': '在同一'+groupName(shared).at(-1)+'，不能再填这两个数';
+      forced.set(i,{digit,reason:list([a,b])+' 必占 '+x+' 和 '+(x+1)+'。'+name(i)+rule+'，只剩 '+digit+'。',
+        detail:page(empty,list(rest)+' 至少用去 '+rest.map(j=>ds[m[j]][0]).join('＋')+'＝'+min+'。彗星两端最多合计 '+need+'－'+min+'＝'+(need-min)+'，相邻数中只有 '+x+' 和 '+(x+1)+' 符合。')});
+    }
+  }
+}
+
 function localMove(start,comets,totals,areas){
   const m=start.slice(),why=all.map(()=>[]),offers=[];
   function offer(i,label,prompt,steps){
@@ -179,6 +221,7 @@ function localMove(start,comets,totals,areas){
   }
   positions();
   if(offers.length)return best();
+  const beforeComets=m.slice(),cometSteps=new Set();
   let changed=true;
   while(changed){
     changed=false;
@@ -187,50 +230,73 @@ function localMove(start,comets,totals,areas){
       if(after===m[i])continue;
       changed=true;
       why[i]=[...deps(pair),page([i,j],name(j)+' 可取 '+ds[m[j]].join('、')+'。彗星两端相差 1，'+name(i)+' 只剩 '+ds[after].join('、')+'。')];
+      cometSteps.add(why[i].at(-1));
       m[i]=after;
       offer(i,'彗星连续数','比较彗星两端，哪些候选能相差 1？',why[i]);
     }
     positions();
     if(offers.length)return best();
   }
-  // Check each footprint locally, without selecting the solver's layout.
+  // A boundary may only be dropped by an explicit contradiction. An
+  // inconclusive boundary stays live and blocks non-unanimous moves.
   for(const [key,total] of Object.entries(totals)){
     const options=areas[key],survive=[],rejected=[];
+    const straight=columnSum(+key,total,options,start,m);
+    if(straight){offers.push(straight);continue;}
     for(const h of options){
       const empty=h.filter(i=>start[i]===511),filled=h.filter(i=>single(start[i]));
       const used=filled.reduce((n,i)=>n+ds[start[i]][0],0),need=total-used;
       const lo=empty.reduce((n,i)=>n+ds[m[i]][0],0),hi=empty.reduce((n,i)=>n+ds[m[i]].at(-1),0);
-      const prefix='已填合计 '+used+'，余下 '+empty.length+' 格需合计 '+total+'－'+used+'＝'+need+'。';
-      if(need<lo||need>hi){
-        rejected.push(outline(h,prefix+(need<lo?'至少为 '+lo:'至多为 '+hi)+'，排除。'));continue;
+      const prefix='星系总和 '+total+'，已填合计 '+used+'。';
+      if(used>total||!empty.length&&need){
+        rejected.push(outline(h,prefix+(used>total?'已超出总和。':'没有空格能补足差额。')));continue;
       }
-      const tuples=[],values=[];
-      const match=(i,j)=>comets.some(pair=>pair.includes(i)&&pair.includes(j));
-      function visit(k,left){
-        if(k===empty.length){if(left===0)tuples.push(values.slice());return;}
-        const i=empty[k];
-        for(const d of ds[m[i]]){
-          if(d>left)break;
-          if(values.some((v,j)=>v===d&&peers[i].has(empty[j])||match(i,empty[j])&&Math.abs(v-d)!==1))continue;
-          values.push(d);visit(k+1,left-d);values.pop();
+      const sum=prefix+'余下 '+empty.length+' 格需合计 '+total+'－'+used+'＝'+need+'。';
+      if(empty.length===1){
+        const i=empty[0];
+        if(need>9||need<1||!(m[i]&bit(need))){
+          rejected.push(outline(h,sum+name(i)+' 只有 '+ds[m[i]].join('、')+'，不能补足。'));continue;
         }
+        survive.push({h,empty,sum,forced:new Map([[i,{digit:need}]])});
+        continue;
       }
-      visit(0,need);
-      if(!tuples.length){rejected.push(outline(h,prefix+'代入行列宫候选及彗星，没有可行组合。'));continue;}
-      survive.push({h,empty,tuples,prefix});
+      if(need<lo||need>hi){
+        const low=need<lo;
+        rejected.push(outline(h,sum+(low?'最少':'最多')+'为 '+empty.map(i=>ds[m[i]].at(low?0:-1)).join('＋')+'＝'+(low?lo:hi)+'，排除。'));continue;
+      }
+      const forced=new Map();
+      if(empty.length&&(need===lo||need===hi)){
+        const low=need===lo,values=empty.map(i=>ds[m[i]].at(low?0:-1));
+        const bound=(low?'最小':'最大')+'和恰好为 '+values.join('＋')+'＝'+need+'，每格都要取'+(low?'最小':'最大')+'值。';
+        const k=empty.findIndex((i,j)=>empty.some((x,y)=>y<j&&peers[i].has(x)&&values[j]===values[y]));
+        if(k>=0){
+          const other=empty.find((x,y)=>peers[empty[k]].has(x)&&values[y]===values[k]);
+          rejected.push(outline(h,sum+bound+name(other)+' 和 '+name(empty[k])+' 都要填 '+values[k]+'，违反互异规则。'));continue;
+        }
+        empty.forEach((i,j)=>forced.set(i,{digit:values[j],reason:bound}));
+      }
+      cometLocks(empty,need,m,comets,forced);
+      survive.push({h,empty,sum,forced});
     }
     if(!survive.length)continue;
-    for(const i of survive[0].empty){
-      const values=new Set(survive.flatMap(({tuples,empty})=>tuples.map(t=>t[empty.indexOf(i)])));
-      if(values.size!==1||values.has(undefined))continue;
-      const d=[...values][0],steps=[];
+    for(const [i,{digit}] of survive[0].forced){
+      if(!survive.every(s=>s.forced.get(i)?.digit===digit))continue;
+      const steps=[];
       if(rejected.length)steps.push(page([+key],'和为 '+total+' 的星系有 '+options.length+' 种候选边界。按当前数字排除 '+rejected.length+' 种，可切换「排除边界」核对。'));
-      for(const {h,empty,tuples,prefix} of survive){
-        steps.push(outline(h,'星系总和 '+total+'。'+prefix));
-        if(empty.length>1)steps.push(...deps(empty));
-        if(empty.length>1)steps.push(outline(h,(tuples.length<=5?'按 '+list(empty)+' 的顺序，可填 '+tuples.map(t=>t.join('')).join('、'):'共有 '+tuples.length+' 种配数')+'。'+name(i)+' 都是 '+d+'。'));
+      for(const {h,empty,sum,forced} of survive){
+        steps.push(outline(h,sum));
+        const {detail,reason}=forced.get(i);
+        if(detail){
+          steps.push(page(empty,'按行、列、宫排除后，'+empty.map(j=>name(j)+' 可填 '+ds[beforeComets[j]].join('、')).join('。')+'。'),
+            ...deps(empty).filter(e=>cometSteps.has(e)),detail);
+        }
+        else if(reason)steps.push(...deps(empty));
+        if(reason)steps.push(outline(h,reason));
       }
-      offers.push([i,d,'旋转星系补和','先扣除和为 '+total+' 的星系内已填数字，再对照可行边界。',steps,
+      const prompt=survive[0].forced.get(i).detail?
+        '先给彗星以外的空格留出最小和，彗星两端还能用多少？':
+        '先扣除和为 '+total+' 的星系内已填数字，再对照可行边界。';
+      offers.push([i,digit,'旋转星系补和',prompt,steps,
         rejected.length?[{region:[+key],label:'排除边界',steps:rejected,conclusion:'这些形状都无法凑出标记总和。'}]:[]]);
     }
   }

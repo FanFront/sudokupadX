@@ -187,7 +187,22 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         if(index===49)assert.equal(checks[0].steps.length,4);
         if(index===44)assert.equal(main.steps.filter(e=>e.text.includes('不足六个')).length,2);
         if(index===25)assert.match(main.steps.at(-2).text,/余下三种/);
-        if(index===58)assert.match(hint.step.reason,/6123、6132/);
+        if(index===45){
+          assert.equal(main.label,'沿列补和');
+          assert.equal(checks.length,0);
+          assert.match(main.steps[1].text,/1＋5＋6＝12/);
+          assert.match(main.steps.at(-1).text,/10－1－5＝4/);
+        }
+        if(index===58){
+          assert.match(hint.step.guidePrompt,/最小和/);
+          assert.match(main.steps[2].text,/R9C5 可填 2、3、5、6/);
+          assert.match(main.steps[3].text,/R9C5 只剩 2、3、5/);
+          assert.match(main.steps.at(-2).text,/12－4＝8/);
+          assert.match(hint.step.reason,/必占 2 和 3.*只剩 6/);
+          assert.match(checks[0].steps[0].text,/R8C2 和 R8C4 都要填 1/);
+          assert.match(checks[0].steps[1].text,/＝15/);
+          assert.doesNotMatch(JSON.stringify(hint.step.walks),/6123|6132|没有可行组合/);
+        }
         for(const path of hint.step.walks)for(const event of path.steps){
           assert.equal(event.kind,'deduction');
           const regions=event.regions;

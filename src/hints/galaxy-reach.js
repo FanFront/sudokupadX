@@ -6,28 +6,32 @@ const col=i=>i%9;
 const box=i=>3*Math.floor(i/27)+Math.floor(col(i)/3);
 const sees=(a,b)=>col(a)===col(b)||Math.floor(a/9)===Math.floor(b/9)||box(a)===box(b);
 
-export function reach(anchor,blocked,stars,comets){
-  const stop=new Set(blocked),mate=[];
+function connected(anchor,free){
+  const seen=new Set([anchor]);
+  for(const i of seen)for(const j of adj[i])if(free.has(j))seen.add(j);
+  return seen;
+}
+
+function atCenter(anchor,opposite,area,stars,comets){
+  const mate=[];
   for(const [i,j] of comets){mate[i]=j;mate[j]=i;}
-  const results=[];
-  for(const opposite of all){
-    if(stop.has(opposite))continue;
-    const flip=all.map(i=>{
+  let free=new Set(area);
+  while(free.has(anchor)){
+    const part=connected(anchor,free);
+    const keep=new Set([...part].filter(i=>{
       const j=anchor+opposite-i;
-      return j>=0&&j<81&&col(j)+col(i)===col(anchor)+col(opposite)?j:-1;
-    });
-    let free=new Set(all.filter(i=>!stop.has(i)));
-    while(free.has(anchor)){
-      const connected=new Set([anchor]);
-      for(const i of connected)for(const j of adj[i])if(free.has(j))connected.add(j);
-      const keep=new Set([...connected].filter(i=>connected.has(flip[i])&&
-        (mate[i]==null||connected.has(mate[i]))));
-      if(keep.size===free.size)break;
-      free=keep;
-    }
-    if(free.has(anchor))results.push({opposite,area:[...free].sort((a,b)=>a-b),stars:stars.filter(i=>free.has(i))});
+      return part.has(j)&&col(i)+col(j)===col(anchor)+col(opposite)&&
+        (mate[i]==null||part.has(mate[i]));
+    }));
+    if(keep.size===free.size)return {opposite,area:[...free].sort((a,b)=>a-b),stars:stars.filter(i=>free.has(i))};
+    free=keep;
   }
-  return results.sort((a,b)=>b.stars.length-a.stars.length);
+}
+
+export function reach(anchor,blocked,stars,comets){
+  const stop=new Set(blocked),area=all.filter(i=>!stop.has(i));
+  return area.map(i=>atCenter(anchor,i,area,stars,comets)).filter(Boolean)
+    .sort((a,b)=>b.stars.length-a.stars.length);
 }
 
 const common=options=>options[0].filter(i=>options.every(h=>h.includes(i)));
@@ -141,37 +145,45 @@ function mandatory(anchor,r,seed,comets){
     const n=must.size;
     closePairs(anchor,r,must,comets);
     for(const x of r.area)if(!must.has(x)){
-      const seen=new Set([anchor]);
-      for(const i of seen)for(const j of adj[i])if(j!==x&&r.area.includes(j))seen.add(j);
+      const free=new Set(r.area);
+      free.delete(x);
+      const seen=connected(anchor,free);
       if([...must].some(i=>!seen.has(i)))must.add(x);
     }
     if(n===must.size)return [...must].sort((a,b)=>a-b);
   }
 }
 
-// Once the star group is fixed, only sums used for later arithmetic
-// need exact boundaries. Extend by adjacent mirror pairs within budget.
+// Within one center, discard a cell if its required partners and
+// connecting cells already exceed the sum. Recompute bottlenecks after
+// each cut. No branching over subsets of optional cells.
+function tighten(anchor,r,digit,total,comets){
+  const budget=total-r.stars.length*digit;
+  const fits=h=>minimum(h.filter(i=>!r.stars.includes(i)),r.stars,digit)<=budget;
+  for(;;){
+    if(!fits(r.core))return;
+    const area=r.area.filter(i=>r.core.includes(i)||
+      fits(mandatory(anchor,r,[...r.core,i],comets)));
+    if(area.length===r.area.length)return r;
+    const next=atCenter(anchor,r.opposite,area,r.stars,comets);
+    if(!next||next.stars.length!==r.stars.length)return;
+    r={...next,core:mandatory(anchor,next,r.stars,comets)};
+  }
+}
+
 function borders(anchor,rooms,digit,total,comets){
   const results=[];
-  for(const r of rooms){
-    const budget=total-r.stars.length*digit,seen=new Set();
-    function extend(seed){
-      const cells=new Set(seed);
-      closePairs(anchor,r,cells,comets);
-      const h=[...cells].sort((a,b)=>a-b),key=h.join();
-      if(seen.has(key))return;
-      seen.add(key);
-      const blanks=h.filter(i=>!r.stars.includes(i));
-      if(minimum(blanks,r.stars,digit)>budget)return;
-      const reached=new Set([anchor]),edge=new Set();
-      for(const i of reached)for(const j of adj[i]){
-        if(cells.has(j))reached.add(j);
-        else if(r.area.includes(j))edge.add(j);
-      }
-      if(reached.size===cells.size&&9*blanks.length>=budget)results.push(h);
-      for(const j of edge)extend([...h,j]);
+  for(const room of rooms){
+    const r=tighten(anchor,room,digit,total,comets);
+    if(!r)continue;
+    const extra=r.area.filter(i=>!r.core.includes(i));
+    // The core and the maximum are exhaustive only when the entire
+    // difference is one orbit. Fail closed on a less constrained puzzle.
+    if(extra.length>1&&(extra.length!==2||extra[0]+extra[1]!==anchor+r.opposite))return [];
+    for(const h of extra.length?[r.core,r.area]:[r.core]){
+      if(9*(h.length-r.stars.length)+digit*r.stars.length<total)continue;
+      if(connected(anchor,new Set(h)).size===h.length)results.push(h);
     }
-    extend(r.core);
   }
   return results;
 }
