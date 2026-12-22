@@ -1,5 +1,6 @@
 // Generate candidate geometries from public clues alone. No puzzle input,
 // stored solution or player progress is available to this script.
+import { opening } from "../src/hints/galaxy-reach.js";
 import { writeFileSync } from "node:fs";
 function save(name, rows) {
   const file = new URL("../src/hints/" + name + ".js", import.meta.url);
@@ -242,7 +243,8 @@ function save(name, rows) {
     if (old === done.length) memo.add(key);
   };
   const one = [15, 19, 21, 25, 29, 36, 44, 55, 61], three = [2, 4, 6, 12, 30, 32, 33, 39, 49, 50, 59, 65], ca = { 36: 10, 44: 10, 30: 15, 59: 40, 15: 13, 6: 28 }, twins = [];
-  for (const [a, b] of [[42, 43], [29, 38], [67, 76], [1, 10], [55, 56], [44, 53]]) {
+  const comets = [[42, 43], [29, 38], [67, 76], [1, 10], [55, 56], [44, 53]];
+  for (const [a, b] of comets) {
     twins[a] = b;
     twins[b] = a;
   }
@@ -281,21 +283,17 @@ function save(name, rows) {
       return extra.reduce((n,i)=>n+(++count[unit(i)]),stars)<=total;
     });
   }
-  const early=[30,15,6].map(i=>groups[i].filter(([h,ops])=>ops.some(op=>{
-    // 1 and 2 belong to the two tens, 3 to the fifteen, 4 to the thirteen.
-    const excluded=i===30?11:i===15?7:15;
-    return !(op.mask&excluded);
-  })).map(([h])=>h));
   // Late clues use only their own bounds and cells already occupied
   // by the early clues. Do not project the completed tilings into hints.
-  const shared=[5,6,7,12,13,14,15,23,24,32,30,31,40,41];
+  const {thirteen,fifteen,upper}=opening([...one,...three],three,comets);
+  const shared=[...thirteen,...fifteen,...upper[0].filter(i=>upper.every(h=>h.includes(i)))];
   const late=[44,36,59].map(i=>{
     const blocked=new Set([...shared,...[36,44,53,59].filter(j=>j!==i&&!(i===44&&j===53))]);
     return groups[i].filter(([h,ops])=>!h.some(j=>blocked.has(j))&&ops.some(op=>
       i===59?!(op.mask&47):op.mask===1||op.mask===2
     )).map(([h])=>h);
   });
-  save('galaxyCandidates',[...early,...late]);
+  save('galaxyCandidates',late);
   const done = [], memo = new Set();
   for (const p of packets) finish(p, p.reduce((m, x) => m ^ x[1].mask, 511));
   // Only the cells covered by a printed sum and the grouping of stars

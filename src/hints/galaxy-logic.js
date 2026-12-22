@@ -16,25 +16,6 @@ const peers=all.map(i=>new Set(groups.filter(g=>g.includes(i)).flat().filter(j=>
 const page=(cells,text,regions=[])=>({kind:'deduction',cells,text,regions});
 const outline=(h,text)=>page(h,text,[h]);
 
-function inspectShapes(pairs){
-  const twentyEight=galaxyCandidates[2];
-  const pages=twentyEight.map((h,k)=>{
-    const matches=pairs.filter(pair=>pair.flat().every(i=>!h.includes(i)));
-    const prefix='28 区域第 '+(k+1)+' 种。';
-    if(!matches.length){
-      const overlap=[...new Set(pairs.map(pair=>pair.flat().find(i=>h.includes(i))))];
-      return outline(h,prefix+'和每种 15、13 配对都冲突。重叠格包括 '+list(overlap)+'。');
-    }
-    if([3,5,13].every(i=>h.includes(i)))return outline(h,prefix+'R1C5 三面被围住。孤立的三星格只能填 3，但 3 已在和为 15 的星系。');
-    return page(h,prefix+'能同时放入 15 和 13，暂时保留。',[h,...matches[0]]);
-  });
-  return [
-    {region:[30,15],label:'配对 15 和 13',steps:pairs.map(([a,b],k)=>page([...a,...b],
-      '第 '+(k+1)+' 对。蓝色合计 15，橙色合计 13。两块不重叠，各自旋转半圈后都能与原形重合。',[a,b])),conclusion:'将每一对与 28 区域比较。'},
-    {region:[6],label:'筛选 28 的边界',steps:pages,conclusion:'保留两种边界，两处三星格都相同。'}
-  ];
-}
-
 // Each preview is either a boundary candidate or an upper bound on a
 // region. The line joins a cell and its image, never a solved digit.
 function extent(anchor,r,text){
@@ -52,7 +33,7 @@ function bridgeWalk(proof){
     conclusion:'其余旋转中心连 R1C3 都接不到。没有 R4C3 就凑不齐六个星格，所以它和彗星另一端 R5C3 都必须留给上方星系。'};
 }
 function fortyWalk(proof){
-  const options=galaxyCandidates[5];
+  const options=galaxyCandidates[2];
   const steps=options.map((h,k)=>{
     const why=h.includes(29)?'占用了上方星系必经的 R4C3，排除。':
       proof.sevens.includes(h)?'一个单星格和两个三星格对应 7。R6C7 也在区域内，封住 R6C6 的右侧。':
@@ -101,7 +82,6 @@ function groupedStar(start,proof){
 
 function starMove(start,cells,weights,proof){
   const singles=cells.filter((_,j)=>weights[j]===1);
-  const shapes=i=>proof.areas[i];
   const triples=cells.filter((_,j)=>weights[j]===3);
   const quota=page(singles,'数字 1～9 各占同样多的星，总数恰好 45。每个数字至少需要它除以 3 的余数那么多单星格。这些余数相加是 9，刚好用完所有单星格。');
   const tens=page([36,44],'两个和为 10 的标记相距八格，连起来至少九格，数字和必超过 10。两处都是单星格，只可能填 1、2、4、5、7、8。');
@@ -111,18 +91,36 @@ function starMove(start,cells,weights,proof){
   if(start[30]===511)return [30,3,'三星格的下限','检查和为 15 的三星格能否容纳另一个同数星格。',[
     page([30,15],'三星格至少填 3。4 的星格已归入和为 13 的星系。5 要占三格，已用满 15，三个同数格不能相邻，无法连通。7 及以上更会超出总和。'),
     page([30,...triples.filter(i=>!peers[30].has(i)&&i!==30)],'6 需要两个三星格。排除同行、同列、同宫后，最近也要走四步。至少三个连接格中相邻数字不同，和至少 4，超过 15－12＝3。只剩 3。')]];
-  const area=shapes(6),thirteen=shapes(15)[0],fifteen=shapes(30)[0];
-  if(start[6]===511)return [6,6,'旋转配对','从和为 28 的标记出发，比较旋转后可接上哪些三星格。',[
-    page([6,15,30,36,44],'1～4 都已属于别的星系。8 要占四格，合计 32。9 需要三个互不相邻的 9，余下 1 只够加一格，三个 9 无法同时邻接它且互不同行同列。'),
-    page([6,...singles],'5 要两个单星格和一个三星格，7 要一个单星格和两个三星格，6 则只需两个三星格。枚举标记的旋转伙伴，遇到彗星须把两端一起纳入。'),
-    page([6,12,15,30],'同一行、列或宫中的无星格也互异，三格至少合计 6。按和的上下界筛选，15 和 13 的区域有 7 种不重叠配对，再与 28 的 8 种形状对照。可在上方切换查看。'),
-    ...area.map((h,j)=>outline(h,'边界 '+(j+1)+'。高亮区域只有 R1C7、R2C4 两个三星格，没有单星格。')),
-    page([6,12,30],'两格共六颗星。3 已用完，不能拆成两个 3，只能两格都填 6。')],inspectShapes(proof.pairs)];
-  if(start[12]===511)return [12,6,'同数三星格','在两种边界里找出共同的三星格。',[
-    ...area.map((h,j)=>outline(h,'边界 '+(j+1)+'。R1C7 的 6 还差三颗星，只有 R2C4 能补齐。'))]];
-  if(start[32]===511)return [32,4,'补齐四颗星','和为 13 的星系还差几颗属于 4 的星？',[
-    outline(fifteen,'和为 15 的区域占据这四格。不同总和不能共用格子。'),
-    outline(thirteen,'与其他星系相容的 13 区域绕两行两列的交点旋转。R2C7 已贡献一颗星，只有 R4C6 能补齐另外三颗。')]];
+  const {corridor,route,centers,room,fives,first,six,thirteen,fifteen,upper}=proof.start;
+  if(start[32]===511)return [32,4,'给 4 找同伴','先看和为 15 的出口，再检查和为 28 的星系必须经过哪里。',[
+    page([30,21,29,39,31],'和为 15 的星系已有 3，剩余 12 放不下另一组星格。上、左、下都有星，只能向右占用 R4C5。'),
+    page([6,15,4,5],'和为 28 的星系还可用 5～9。若混用两个数字，最省的 6 和 5 也要 12＋15，只剩一个连接格。经 R1C6 最多接到 R1C5，接不到所需的五个星格。'),
+    page([6,4,15,25,33],'因此其中的星格必须同数。R1C5 同行、R3C8 同宫、R4C7 同列，都不能接入。R2C7 属于另一个星系。'),
+    page([7,8,16,17,26,35,34,43,42],'从右侧绕行，右上宫至少经过四个无星格，右中宫还要经过 R4C9、R4C8、R5C8 和彗星另一端 R5C7。两宫各至少花 10，超过 28－6×2＝16。'),
+    page(corridor,'所以只能从 R1C7 向左，再向下。R1C6 和 R2C6 都要留给和为 28 的星系。'),
+    page([15,14,31,32],'回到 13。两个 4 用去 8，连接格只能合计 5。连续四格分成两对，每对至少为 3，所以最多走过三个连接格。'),
+    page(route,'左边已封住，向右绕行太远。R4C7 同列、R2C4 同行，不能填 4。经 R3C7、R3C6，只有 R4C6 能及时接上。')
+  ],[{region:[15],label:'核对 13 的旋转中心',steps:centers.map(r=>extent(15,r,
+    r.opposite===24?'旋转后还要加入 R1C8、R2C8。这一对与原来的两个连接格各至少为 3，合计超过 5。':
+    r.opposite===43?'原路径旋转后要另加四格，连同原来的两格，至少需要 6。':
+    '两端的 4 互换，两个连接格也互换。蓝色范围恰好只有这四格。')),
+    conclusion:'其余中心无法同时保留这条路径和它的旋转对应格。'}]];
+  if(start[6]===511)return [6,6,'连接格的最小和','比较 5、6、7 各需要哪些同伴，留意连接格能用多少。',[
+    outline(thirteen,'两个 4 之间的路径旋转半圈后正好重合。其余可连通的中心会让连接格之和超过 5。'),
+    outline(fifteen,'R4C4 和 R4C5 只有两格时最多合计 12。能继续扩展的旋转中心只有一个，两格分别对应 R5C6、R5C5。'),
+    page([6,5,7,15],'8 至少要四格，合计 32。三个 9 只剩一个连接格，三格若都与它相邻，必有两个 9 同行或同列。'),
+    extent(6,fives[0],'若填 5，还要两个单星格。只有这个旋转中心能接到两个，但 R3C2 和 R3C4 同行，不能都是 5。'),
+    page(first,'若填 7，三格用去 21，只剩 7。沿必经路到 R2C6 后，只能再向左到 R2C5。上中宫这三格至少用去 6，先碰到的星格只能是 R2C4。'),
+    page([12,21,19,11,20],'还差一个单星格。R3C4 和 R2C4 同宫，最近能用的 R3C2 也要再加两个连接格。只剩 1，无法接通。'),
+    page([6],'排除 5 和 7 后，只剩 6。两个三星格用去 12，余下 16 可以用来连接。')
+  ],[{region:[30],label:'核对 15 的出口',steps:room.map(r=>extent(30,r,
+    r.area.length===2?'将 3 转到右邻，其他方向都被星格或已占用格挡住。即使右邻填 9 也不够。':
+    '将 3 转到 R5C6，出口转到 R5C5。四格全部需要，且无法继续扩展。')),
+    conclusion:'其余中心不能同时保留 3 和右侧出口。'}]];
+  if(start[12]===511)return [12,6,'补齐六颗星','从 R1C7 出发，找出还能接到的三星格。',[
+    extent(6,six,'避开单星格和已占区域，保留必经的 R1C6、R2C6。只有这个中心能接到另一个三星格。'),
+    page([3,4,5,13,16],'R1C6 和 R2C5 已被占用。再取 R1C4 会孤立 R1C5，单独的三星格只能填已用过的 3。因此 R1C4 和对应的 R2C8 都要去掉。'),
+    ...upper.map((h,j)=>outline(h,(j?'加上最后一对 R1C9、R2C3。':'只保留必需的三对格子。')+'只有 R2C4 能补足另外三颗星。'))]];
   const grouped=groupedStar(start,proof);
   if(grouped)return grouped;
   const left=proof.north.stars,cell=left.find(i=>start[i]===511);

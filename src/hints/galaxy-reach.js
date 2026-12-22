@@ -35,15 +35,97 @@ const disjoint=(a,b)=>!a.some(i=>b.includes(i));
 const canHoldNine=triples=>triples.some(a=>triples.some(b=>!sees(a,b)&&
   triples.some(c=>!sees(a,c)&&!sees(b,c))));
 
-// Work only with local clues. The early sums have compatible footprints
-// when they are disjoint and leave an exit for the star at R1C5.
+// Lower bound for unstarred connectors. Within each house k cells
+// contribute at least 1+...+k. Never add overlapping houses together.
+function minimum(cells){
+  return Math.max(...[box,col,i=>Math.floor(i/9)].map(unit=>{
+    const count=Array(9).fill(0);
+    return cells.reduce((sum,i)=>sum+(++count[unit(i)]),0);
+  }));
+}
+
+// Stop at the first star. Any connection contains a simple path;
+// a comet partner counts towards the budget even off that path.
+function links(anchor,blocked,stars,targets,comets,budget){
+  const paths=[];
+  function visit(path){
+    for(const j of adj[path.at(-1)]){
+      if(blocked.includes(j)||path.includes(j))continue;
+      if(stars.includes(j)){
+        if(targets.includes(j))paths.push([...path,j]);
+        continue;
+      }
+      const blanks=new Set([...path.slice(1),j]);
+      for(const [a,b] of comets){
+        if(blanks.has(a))blanks.add(b);
+        if(blanks.has(b))blanks.add(a);
+      }
+      if(minimum([...blanks].filter(i=>!stars.includes(i)))<=budget)visit([...path,j]);
+    }
+  }
+  visit([anchor]);
+  return paths;
+}
+
+const withImages=(anchor,r,cells)=>[...new Set(cells.flatMap(i=>[i,anchor+r.opposite-i]))].sort((a,b)=>a-b);
+
+// A Night's Tale, after assigning the two tens, 3 and 4.
+// Only 5+6 could mix two remaining digits in 28. That leaves one
+// connector, reaching at most R1C5, with no exit to the other stars.
+export function opening(stars,triples,comets){
+  const exits=adj[30].filter(i=>!stars.includes(i));
+  if(exits.length!==1)return;
+  const blocked=[15,30,...exits,36,44,59,...stars.filter(i=>i!==6&&sees(6,i))];
+  const paths=links(6,blocked,stars,stars,comets,16);
+  if(!paths.length)return;
+  const corridor=common(paths);
+  if(![5,14].every(i=>corridor.includes(i)))return;
+  const routes=links(15,[...corridor,...exits,30,59],stars,triples.filter(i=>!sees(15,i)),comets,5);
+  if(routes.length!==1)return;
+  const route=routes[0];
+  const centers=reach(15,[...corridor,...exits,...stars.filter(i=>!route.includes(i))],stars,comets)
+    .filter(r=>route.every(i=>r.area.includes(i)));
+  const viable=centers.filter(r=>minimum(withImages(15,r,route).filter(i=>!stars.includes(i)))<=5);
+  if(viable.length!==1||viable[0].area.length!==route.length)return;
+  const thirteen=viable[0].area;
+  const room=reach(30,[...corridor,...thirteen,...stars.filter(i=>i!==30)],stars,comets)
+    .filter(r=>exits.every(i=>r.area.includes(i)));
+  // Two cells total at most 3+9. The other center forces both images.
+  const large=room.filter(r=>r.area.length>=3);
+  if(large.length!==1||large[0].area.length!==4||withImages(30,large[0],[30,...exits]).length!==4)return;
+  const fifteen=large[0].area;
+  const walls=[...blocked,...thirteen,...fifteen];
+  const options=extra=>reach(6,[...walls,...extra],stars,comets)
+    .filter(r=>corridor.every(i=>r.area.includes(i)));
+  const fives=options(triples.filter(i=>i!==6)).filter(r=>r.stars.length>=3);
+  if(fives.length!==1)return;
+  const pair=fives[0].stars.filter(i=>i!==6);
+  if(pair.length!==2||!sees(...pair))return;
+  // A seven needs a single. Check the first contact with just 7
+  // left over, then the distance to any compatible single.
+  const short=links(6,walls,stars,stars,comets,7);
+  if(short.length!==1||!triples.includes(short[0].at(-1)))return;
+  const first=short[0],partner=first.at(-1);
+  const singles=stars.filter(i=>!triples.includes(i)&&!walls.includes(i)&&!sees(i,partner));
+  const distance=(a,b)=>Math.abs(col(a)-col(b))+Math.abs(Math.floor(a/9)-Math.floor(b/9));
+  if(singles.some(i=>minimum(first.slice(1,-1))+Math.min(...first.map(j=>distance(i,j)))-1<=7))return;
+  const six=options(stars.filter(i=>!triples.includes(i))).filter(r=>r.stars.length>=2);
+  if(six.length!==1||six[0].stars.length!==2||!six[0].stars.includes(partner))return;
+  const core=withImages(6,six[0],[...corridor,partner]);
+  if(![5,13].every(i=>core.includes(i)))return;
+  // Taking R1C4 would isolate the triple at R1C5. Only one
+  // optional pair remains, so no search over subsets is needed.
+  const upperArea=six[0].area.filter(i=>i!==3&&i!==6+six[0].opposite-3);
+  if(upperArea.length!==core.length+2||!core.every(i=>upperArea.includes(i)))return;
+  return {corridor,route,centers,room,fives,first,six:six[0],thirteen,fifteen,upper:[core,upperArea]};
+}
+
 export function grouping(candidates,stars,triples,comets){
-  const [fifteen,thirteen,top,right,left,bottom]=candidates;
-  const pairs=fifteen.flatMap(a=>thirteen.filter(b=>disjoint(a,b)).map(b=>[a,b]));
-  const upper=top.filter(h=>![3,5,13].every(i=>h.includes(i))&&pairs.some(p=>disjoint(p.flat(),h)));
-  const compatible=pairs.filter(p=>upper.some(h=>disjoint(p.flat(),h)));
-  if(compatible.length!==1||!upper.length)return;
-  const fixed=[...compatible[0].flat(),...common(upper),36,44,53,59];
+  const [right,left,bottom]=candidates;
+  const start=opening(stars,triples,comets);
+  if(!start)return;
+  const {thirteen,fifteen,upper}=start;
+  const fixed=[...fifteen,...thirteen,...common(upper),36,44,53,59];
   const north=extra=>reach(4,[...fixed,...extra],stars,comets).filter(r=>r.area.includes(2));
   // R1C5 and R1C3 are different. Among 5,7,8,9 even the two
   // smallest multiplicities require six starred cells in this galaxy.
@@ -74,6 +156,6 @@ export function grouping(candidates,stars,triples,comets){
   const required=viable[0].stars.flatMap(i=>[i,4+viable[0].opposite-i]);
   const west=left.filter(h=>disjoint(h,required));
   if(!south.length||!west.length)return;
-  return {pairs,withoutBridge,north:viable[0],joined:joined[0],sevens,nines,cut,small:small[0],
-    areas:{6:upper,15:[compatible[0][1]],30:[compatible[0][0]],36:west,44:east,59:south}};
+  return {start,withoutBridge,north:viable[0],joined:joined[0],sevens,nines,cut,small:small[0],
+    areas:{6:upper,15:[thirteen],30:[fifteen],36:west,44:east,59:south}};
 }
