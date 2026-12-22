@@ -1,4 +1,5 @@
 // Readable Chinese explanations reference the actual witness cells returned by Rust.
+import {local as throneCell} from './throne-layout.js';
 import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
@@ -152,7 +153,9 @@ export function describeHint(response,size,cells=[]){
           step.subsetSize===3?'三数组':step.subsetSize+' 数组')
         :TECHNIQUES[step.method]||step.label||step.method)+' · 技巧等级 '+level+' · 建议 '+impact.label,
     ...(step.guidePrompt?{guidePrompt:step.guidePrompt}:{}),
-    description:step.method==='lineage_boss'&&step.guidePrompt&&!conditional?rationale:(conditional?'【基于玩家手记的条件推理，不是已证明的排除】 ':'')+
+    description:step.method==='map_throne'&&step.guidePrompt&&!conditional?
+      throneCell(step.cell)+'。'+rationale:
+      step.method==='lineage_boss'&&step.guidePrompt&&!conditional?rationale:(conditional?'【基于玩家手记的条件推理，不是已证明的排除】 ':'')+
       cellName(step.cell,size)+'：'+rationale+
       ' 由此'+action+'。'+(sourceCells.length&&!step.method.startsWith('chaos_')?
         ' 参考格：'+sourceCells.slice(0,12).map(i=>cellName(i,size)).join('、')+
