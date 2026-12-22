@@ -101,7 +101,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
       const [{index,value}]=edits;
       assert.equal(value,answer[index]);
       assert.ok(hint.step.walks[0].steps.every(e=>e.cells.length&&e.text));
-      if((key==='stalking-the-freezer'&&n<6)||key==='through-the-ringer'){
+      if((key==='stalking-the-freezer'&&n<6)||key==='through-the-ringer'||key==='a-nights-tale'){
         const data=describeHint(hint,9,g.cells);
         assert.ok(hint.step.guidePrompt);
         assert.equal(data.description,hint.step.reason);
@@ -164,6 +164,39 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         if(n<5)assert.deepEqual([index,+value],[[48,3],[57,6],[32,2],[30,1],[66,2]][n]);
         assert.doesNotMatch(hint.step.reason,/检查.*种排法/);
         if(n===0)assert.equal(hint.step.walks[0].steps.filter(e=>e.traces).length,2);
+      }
+      if(key==='a-nights-tale'){
+        const [main,...checks]=hint.step.walks;
+        assert.ok(main.steps.length<=8);
+        assert.doesNotMatch(hint.step.reason,/共检查|分别尝试|联立数字/);
+        if(n===2)assert.deepEqual(checks.map(w=>w.steps.length),[7,8]);
+        if(index===49)assert.equal(checks[0].steps.length,3);
+        if(index===58)assert.match(hint.step.reason,/6123、6132/);
+        for(const path of hint.step.walks)for(const event of path.steps){
+          assert.equal(event.kind,'deduction');
+          const regions=event.regions;
+          assert.equal(new Set(regions.flat()).size,regions.flat().length);
+          for(const h of regions){
+            assert.ok(h.every(i=>h.includes(h[0]+h.at(-1)-i)));
+            const seen=new Set([h[0]]);
+            for(const i of seen)for(const j of h)
+              if(Math.abs(i%9-j%9)+Math.abs(Math.floor(i/9)-Math.floor(j/9))===1)seen.add(j);
+            assert.equal(seen.size,h.length);
+          }
+          if(regions.length===6){
+            const stars=typedConstraints(p,g).find(r=>r.type==='star_count');
+            const weight=i=>stars.weights[stars.cells.indexOf(i)];
+            const left=[5,8,regions[5].filter(i=>weight(i)===3).length===3?7:9];
+            const low=event.cells.filter(i=>weight(i)===1).length;
+            for(let mask=1;mask<8;mask++){
+              const values=left.filter((_,i)=>mask>>i&1);
+              assert.notDeepEqual([values.reduce((a,d)=>a+d%3,0),values.reduce((a,d)=>a+Math.floor(d/3),0)],
+                [low,event.cells.length-low]);
+            }
+          }
+        }
+        g.cells[index].value=value;
+        continue;
       }
       for(const path of hint.step.walks.slice(1)){
         if(path.steps.every(e=>e.kind==='assume'&&e.waypoints&&e.traces))continue;

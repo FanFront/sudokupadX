@@ -1,3 +1,4 @@
+import {galaxyHint} from './galaxy-logic.js';
 import {ringerHint} from './ringer-logic.js';
 import {openingHint,iceSurvivors} from './lineage-openings.js';
 import {galaxyLayouts} from './galaxyLayouts.js';
@@ -319,6 +320,10 @@ export function bossHint(key,p,g,rules,focus,budget=150000){
   const {board,plan,path,layouts,live}=result;
   const opening=openingHint(key,m,board,g.onlyFocus?focus:-1);
   if(opening)return opening;
+  if(key==='a-nights-tale'){
+    const move=galaxyHint(m,board,rules,galaxyTotals,g.onlyFocus?focus:-1);
+    if(move)return move;
+  }
   if(key==='through-the-ringer'&&[48,57,32,30,66].every(i=>one(m[i]))){
     const move=ringerHint(m,board,g.onlyFocus?focus:-1);
     if(move)return move;
