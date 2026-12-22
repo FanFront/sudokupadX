@@ -87,7 +87,7 @@ function outline(top){
   return edges;
 }
 
-export function nextOutline(layouts,g,proofs=[],routes={}){
+export function nextOutline(layouts,g,routes={}){
   const ink=new Set((g.penLines||[]).map(({a,b})=>penSegmentKey(a,b)));
   const prior=[];
   for(const [slot,sources,steps] of [...geometry,[7],[0],[1],[2]]){
@@ -96,41 +96,16 @@ export function nextOutline(layouts,g,proofs=[],routes={}){
     const lines=outline(top).filter(({a,b})=>!ink.has(penSegmentKey(a,b)));
     if(!lines.length){prior.push(slot);continue;}
     const group=square(top);
-    const region=group;
     const route=routes[slot];
-    if(route){
-      const {label,evidence,steps:pages}=route;
-      const conclusion=local(top)+' 到 '+local(group[8])+' 构成一个 3×3 宫。';
-      return {status:'region',level:4,cols:50,prior,group,mark:{type:'edge',lines},evidence,
-        explanation:'坐标从王座厅左上角算起。'+route.summary+conclusion,
-        walks:[{region,label,steps:pages,conclusion}]};
-    }
-    const walks=steps?[{region,label:'宫界推导',steps:steps.map(text=>({kind:'deduction',cells:sources,text}))}]:
-      proofs.filter(path=>path.tops[slot]!==top&&prior.every(k=>path.tops[k]===layouts[0][k]))
-        .map(path=>({...path,region:square(path.tops[slot])}));
+    if(!route&&!steps&&slot!==1)return;
+    const pages=route?.steps||steps?.map(text=>({kind:'deduction',cells:sources,text}))||[
+      {kind:'deduction',cells:[337,386,288],text:'R3C3 与 R4C2 同宫，不能相等。红线要求 R3C3 为 R4C2 与 R2C4 之和，所以 R2C4 有数。'},
+      {kind:'deduction',cells:[288,340],text:'左上宫止于第 3 列。只有上中宫能同时覆盖 R2C4 和交点 R3C6，正好占第 4～6 列。'}
+    ];
     const conclusion=local(top)+' 到 '+local(group[8])+' 构成一个 3×3 宫。';
-    const evidence=steps?.[0]||({
-      7:'左中宫占着 R7C5，下中宫最早从第 8 行开始。它要同时覆盖第 9、10 行，只能从第 8 或 9 行开始。试从第 9 行开始，耳语线会跳过 R8C5。逐格核对书本指向、箭头及三条视线。',
-      0:'左上宫覆盖第 4 行黑点，只能从 R2C1 或 R2C2 开始。若从第 2 列开始，它就占到第 4 列。上中宫要覆盖 R2C5，只能从第 5 列开始，右上宫只剩两个起点。',
-      1:'左上宫已占第 1～3 列，R2C4 必须有数，否则左上红线会在同宫重复数字。上中宫只能从第 4 列开始。',
-      2:'上中宫止于第 6 列。右上宫有三个可能的起点，分别在第 7、8、9 列。用已填数字、耳语和三条视线检查后两种。'
-    })[slot];
-    if(!walks.length&&slot===1){
-      walks.push({region,label:'宫界推导',steps:[
-        {kind:'deduction',cells:[337,386,288],text:'R3C3 与 R4C2 同宫，不能相等。红线要求 R3C3 为 R4C2 与 R2C4 之和，所以 R2C4 有数。'},
-        {kind:'deduction',cells:[288,340],text:'左上宫止于第 3 列。只有上中宫能同时覆盖 R2C4 和交点 R3C6，正好占第 4～6 列。'}
-      ]});
-    }
-    const conflicts=walks.map(w=>w.steps.find(e=>e.kind==='conflict')?.text).filter(Boolean);
-    const comparisons=walks.length===2&&walks.every(w=>w.steps.at(-1).kind==='conflict'&&
-      !w.steps.some(e=>e.kind==='split'));
-    const why=steps?.slice(1).join('')||(comparisons?
-      walks.map(w=>'若从 '+local(w.region[0])+' 开始，'+w.steps.at(-1).text).join(''):conflicts.length?
-      '另外 '+walks.length+' 种排法均产生矛盾。'+
-      (new Set(conflicts).size===1?'共同矛盾是':'例如第一种排法有一条分支会导致')+
-      conflicts[0]+'可在「看推导」逐一复核。':'');
+    const evidence=route?.evidence||pages[0].text;
     return {status:'region',level:4,cols:50,prior,group,mark:{type:'edge',lines},evidence,
-      explanation:'坐标从王座厅左上角算起。'+evidence+why+conclusion,
-      walks:walks.map((w,i)=>({...w,conclusion:i===walks.length-1?conclusion:'此布局已排除。继续检查下一种排法。'}))};
+      explanation:'坐标从王座厅左上角算起。'+(route?.summary||pages.map(p=>p.text).join(''))+conclusion,
+      walks:[{region:group,label:route?.label||'宫界推导',steps:pages,conclusion}]};
   }
 }

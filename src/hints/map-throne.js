@@ -1,4 +1,4 @@
-import {lowerTurn,upperTurn,whisperDigit} from './throne-whisper.js';
+import {lowerTurn,upperTurn,rightTurn,whisperDigit,cornerDigit} from './throne-whisper.js';
 import {throneLayouts,local,nextOutline,square,sums,dots} from './throne-layout.js';
 const range=n=>Array.from({length:n},(_,i)=>i);
 const rows=range(11).map(r=>range(11).map(c=>235+50*r+c));
@@ -249,47 +249,6 @@ function compact(events){
   return steps;
 }
 
-// Seek a short shared deduction before asking the player to compare
-// long proofs. No pen stroke is a constraint: every previous outline
-// has already been independently certified against all ten layouts.
-function sharedDigit(cases,read){
-  const open=cases.filter(x=>x.split>=0||x.solutions.length);
-  if(open.length<2)return;
-  const options=open[0].plan.order.filter(i=>read(i)==null&&open.every(x=>x.board[i]))
-    .map(i=>({i,values:digits[open.reduce((mask,x)=>mask|x.board[i],0)]}))
-    .filter(o=>o.values.length<=3).sort((a,b)=>a.values.length-b.values.length);
-  for(const {i,values} of options){
-    const keep=[],paths=[];
-    for(const d of values){
-      const trials=[];
-      for(const x of open){
-        if(!(x.board[i]&bit(d)))continue;
-        const m=x.board.slice(),events=[];
-        m[i]=bit(d);
-        if(x.plan.propagate(m,events)){keep.push(d);break;}
-        trials.push({region:[i],label:local(i)+'＝'+d+' · '+x.label,steps:[
-          x.intro,...compact(x.split<0?x.steps:x.steps.slice(0,x.split)),
-          {kind:'split',depth:0,cells:[i],digit:d,text:'试填 '+local(i)+'＝'+d+'。'},
-          ...compact(events)
-        ]});
-      }
-      if(keep.length>1)break;
-      if(!keep.includes(d))paths.push(...trials);
-    }
-    if(keep.length!==1)continue;
-    const conclusion=local(i)+' 只能填 '+keep[0]+'。';
-    const reason='暂缓画宫。'+open.length+' 种待查布局都覆盖 '+local(i)+'。'+
-      (values.length===1?'每种布局都只剩同一候选。':'合并候选是 '+values.join('、')+'。'+
-        values.filter(v=>v!==keep[0]).map(v=>'若填 '+v+'，例如在其中一种排法中，'+paths.find(w=>w.label.startsWith(local(i)+'＝'+v)).steps.at(-1).text).join(''))+
-      conclusion;
-    const checks=cases.map(x=>({region:[i],label:x.label,steps:[x.intro,
-      ...compact(relevant(x.split<0?x.steps:x.steps.slice(0,x.split),[i]))]}));
-    return {method:'map_throne',cell:i,level:4,adventure:true,placement:true,before:[],removed:[],
-      sources:[194,284,546],remaining:keep,reason,
-      walks:[...checks,...paths].map(w=>({...w,conclusion}))};
-  }
-}
-
 let plans;
 export function throneHint(p,g,limit=100000){
   const read=i=>p.cells[i].given??g.cells[i].value;
@@ -303,33 +262,25 @@ export function throneHint(p,g,limit=100000){
   // covering R8C5 survive, regardless of the three top offsets.
   const lower=plans.filter(x=>x.cells.includes(589));
   if(!lower.some(plan=>compatible.includes(plan)))return;
-  const first=nextOutline(lower.map(x=>x.tops),g,[],{7:lowerTurn});
+  const first=nextOutline(lower.map(x=>x.tops),g,{7:lowerTurn});
   if(first)return first;
-  const proofs=[],valid=[],cases=[];
+  // Independently check the player's entries. Search traces from
+  // rejected offsets never become prerequisites for an outline.
+  const valid=[];
   for(const plan of lower){
     const result=examine(plan,read,limit);
     if(!result)return;
-
-    const tops=plan.tops;
-    const label=[0,1,2,7].map(k=>local(tops[k]).slice(3)).join(' / ');
-    const intro={kind:'assume',cells:[tops[0],tops[1],tops[2],tops[7]],
-        text:'试放上排三宫及下中宫，左上角依次为 '+label+'。宫外留空，线索只计算有数格。'};
-    cases.push({...result,plan,tops,label,intro,split:result.steps.findIndex(e=>e.kind==='split')});
-    if(result.solutions.length){valid.push(result);continue;}
-    proofs.push({tops,label,steps:[intro,...compact(relevant(result.steps,[]))]});
+    if(result.solutions.length)valid.push(result);
   }
   if(valid.length!==1)return;
   const [{tops,board,solutions:[solution],steps}]=valid;
   const digit=whisperDigit(read,solution);
   if(digit)return digit;
-  const outline=nextOutline([tops],g,proofs,{0:upperTurn});
-  if(outline){
-    if(outline.walks.some(w=>w.steps.length>20)){
-      const common=sharedDigit(cases.filter(x=>outline.prior.every(k=>x.tops[k]===tops[k])),read);
-      if(common)return common;
-    }
-    return outline;
-  }
+  const outline=nextOutline([tops],g,{0:upperTurn,2:rightTurn});
+  if(outline&&outline.group[0]!==tops[2])return outline;
+  const corner=cornerDigit(read,solution);
+  if(corner)return corner;
+  if(outline)return outline;
 
   const split=steps.findIndex(e=>e.kind==='split');
   const direct=split<0?steps:steps.slice(0,split);

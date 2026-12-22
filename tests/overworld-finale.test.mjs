@@ -48,7 +48,7 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
   let mixed=false;
   for(let n=0;n<90;n++){
     const h=throneHint(p,g);
-    if(n>=5&&n<=17){
+    if(n>=5&&n<=32){
       assert.equal(h.walks.length,1);
       const [walk]=h.walks;
       assert.ok(walk.steps.length<=6);
@@ -69,22 +69,30 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
       assert.match(data.description,/^厅内 R10C5/);
       assert.doesNotMatch(data.description,/R14C40|参考格|由此确定/);
     }
+    if(n===18||n===24){
+      assert.equal(h.cell,n===18?539:586);
+      assert.match(h.walks[0].steps[3].text,/黑点只能配 3 和 6/);
+      assert.match(h.walks[0].steps.at(-1).text,/R10C8 需要 2 或 4/);
+      assert.deepEqual(h.remaining,[1]);
+    }
+    if(n===20){
+      assert.equal(h.cell,337);
+      assert.match(h.walks[0].steps[2].text,/第六列的 2/);
+      assert.deepEqual(h.remaining,[3]);
+    }
     if(n===16)assert.match(h.explanation,/第 5、6、7 列都已有 8/);
     if(h.status==='region'){
       assert.ok(regionWalk(h).walks.every(w=>w.steps.length&&w.conclusion));
       assert.equal(regionView(h,4).target,h.group[4]);
       if(h.group[0]===241){
-        // Either alternative now fails by propagation, without nested guesses.
-        assert.equal(h.walks.length,2);
-        for(const w of h.walks){
-          assert.ok(w.steps.length<=15);
-          assert.ok(!w.steps.some(e=>e.kind==='split'));
-          assert.equal(w.steps.at(-1).kind,'conflict');
-          assert.equal(w.steps.at(-1).cells.length,2);
-          assert.ok(h.explanation.includes(w.steps.at(-1).text));
-        }
-        assert.match(h.explanation,/第 8 列.*R4C8.*R10C8.*填 4/);
-        assert.match(h.explanation,/R4C9 起始的宫.*R4C10.*R5C10.*填 9/);
+        assert.equal(n,32);
+        const [walk]=h.walks;
+        assert.deepEqual(walk.steps[0].cells,[291,292,343,394,444]);
+        assert.match(walk.steps[0].text,/同列重复/);
+        assert.match(walk.steps[3].text,/R4C8 只剩 3/);
+        assert.match(walk.steps[4].text,/第 8 列/);
+        assert.equal(g.cells[692].value,'4');
+        assert.equal(g.cells[387].value,'1');
       }
       boxes.add(h.group[0]);
       const before=g.penLines;
@@ -104,6 +112,21 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
   assert.equal(filled.size,81);
   assert.deepEqual(filled,new Set([...boxes].flatMap(square)));
   assert.equal(throneHint(p,g),undefined);
+});
+test('the lower red lines rule out R8C2=4 using only the local witnesses',()=>{
+  const digits=[1,2,3,4,5,6,7,8,9];
+  // R8C2=4 fixes R10C4=2 and puts the 4 of the shaft in R10C6.
+  const pairs=[];
+  for(const a of digits)for(const b of digits){
+    if(a===3||[1,4,8,9].some(d=>d===a||d===b))continue;
+    if(a===2*b||b===2*a)pairs.push([a,b]);
+  }
+  assert.deepEqual(pairs,[[6,3]]);
+  const totals=digits.filter(d=>d>3&&![4,6,8,9].includes(d));
+  assert.deepEqual(totals,[5,7]);
+  assert.deepEqual(totals.filter(d=>![2,4].includes(d-3)),[]);
+  // Once R8C2=1, the same line instead has a unique completion.
+  assert.deepEqual(digits.filter(d=>d>3&&![5,6,8,9].includes(d)&&d-3!==1),[7]);
 });
 test('the seventh row and whisper bound the turn without any top boxes',()=>{
   const turns=new Set();
