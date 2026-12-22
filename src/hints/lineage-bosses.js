@@ -1,6 +1,6 @@
 import {galaxyHint} from './galaxy-logic.js';
 import {ringerHint} from './ringer-logic.js';
-import {openingHint,iceSurvivors} from './lineage-openings.js';
+import {openingHint,iceSurvivors,ice} from './lineage-openings.js';
 import {galaxyLayouts} from './galaxyLayouts.js';
 import {blinkFilter} from './blink.js';
 import {iceRoutes} from './iceRoutes.js';
@@ -89,11 +89,16 @@ function segment(path,total,examples){
   };
 }
 
-const ice='.1..3.2.11.2...131.1.1.12.1.1....111.....3..1.2.111121.1.1....121...1.......111..'.split('').map(x=>+x||0);
 function* freezer(){
-  for(const {segments,total,marks} of iceRoutes){
+  // The opening proves the direction, segment sum and waypoint ranks
+  // from geometry alone. Retain the full search if those premises change.
+  const routes=iceSurvivors.length?[...new Set(iceSurvivors.map(p=>p.route))]:iceRoutes;
+  for(const route of routes){
+    const {segments,total,marks}=route;
+    const paths=iceSurvivors.length?iceSurvivors.filter(p=>p.route===route).map(p=>p.marks):
+      marks.flatMap(order=>[order,order.slice().reverse()]);
     const rules=segments.map(s=>segment(s,total));
-    for(const order of marks)for(const path of [order,order.slice().reverse()]){
+    for(const path of paths){
       yield {houses:classic,rules:[(m,cut)=>path.every((i,j)=>cut(i,bit(j+1),path,'路径点按经过顺序填 1～9')),...rules],
         sources:path,traces:segments,label:'路径点依次为 '+path.map(name).join('、')+'，每段数值和为 '+total};
     }

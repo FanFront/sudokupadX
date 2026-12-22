@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readScl} from '../scripts/read-scl.mjs';
+import {iceRank,iceSurvivors} from '../src/hints/lineage-openings.js';
 import {iceRoutes} from '../src/hints/iceRoutes.js';
 import {approaches,grouping,reach} from '../src/hints/galaxy-reach.js';
 import {galaxyLayouts} from '../src/hints/galaxyLayouts.js';
@@ -75,6 +76,39 @@ test('ice routes visit every dry cell once and turn only on dry cells',()=>{
     }
   }
 });
+test('ice waypoint bounds agree with every generated order before digit solving',()=>{
+  const expected=[];
+  for(const route of iceRoutes.filter(r=>r.total===15)){
+    for(const cell of [47,42,25,73]){
+      const ranks=route.marks.map(m=>9-m.indexOf(cell));
+      const {min,max}=iceRank(route,cell);
+      assert.deepEqual([min,max],[Math.min(...ranks),Math.max(...ranks)]);
+    }
+    for(const order of route.marks){
+      const marks=order.slice().reverse();
+      if(marks.indexOf(47)<5||marks.indexOf(73)!==4)continue;
+      if(route.segments.some(s=>s.length===2&&s.includes(42)&&s.includes(51))&&marks.indexOf(42)<6)continue;
+      expected.push({route,marks});
+    }
+  }
+  assert.equal(expected.length,5);
+  assert.deepEqual(iceSurvivors,expected);
+});
+test('five route checks suffice for the complete freezer replay',()=>{
+  const key='stalking-the-freezer';
+  const {input,puzzle:p,progress:g}=fixture(key);
+  const answer=readScl(input.trim()).data.metadata.solution;
+  const rules=typedConstraints(p,g);
+  assert.equal(bossHint(key,p,g,rules,-1,4).status,'search_limit');
+  for(let i=0;i<81;i++){
+    const hint=bossHint(key,p,g,rules,-1,5);
+    assert.equal(hint.status,'step');
+    const [{index,value}]=verifiedUpdates(p,g,hint);
+    assert.equal(value,answer[index]);
+    g.cells[index].value=value;
+  }
+  assert.equal(bossHint(key,p,g,rules,-1,5).status,'filled');
+});
 test('galaxy candidates cover each star once and preserve labelled symmetry',()=>{
   const {puzzle:p,input}=fixture('a-nights-tale');
   const stars=p.hintConstraints.find(r=>r.type==='star_count').cells;
@@ -118,15 +152,14 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           assert.ok(main.steps.some(e=>e.traces?.length===2));
         }
         if(n===2||n===3){
-          const routes=checks.flatMap(w=>w.steps);
-          assert.equal(checks.length,n===2?9:2);
-          assert.equal(routes.length,n===2?36:8);
-          for(const e of routes){
-            assert.equal(e.waypoints.length,9);
-            const path=e.traces.flat();
-            assert.equal(path[0],71);
-            assert.equal(path.at(-1),0);
-            assert.ok(e.waypoints.every((i,k)=>!k||path.indexOf(i)>path.indexOf(e.waypoints[k-1])));
+          assert.deepEqual(checks.map(w=>w.steps.length),n===2?[6,5,2,2]:[4,4]);
+          for(const e of checks.flatMap(w=>w.steps)){
+            assert.equal(e.kind,'deduction');
+            assert.equal(e.waypoints,undefined);
+            if(!e.traces)continue;
+            const [path]=e.traces;
+            assert.ok(path[0]===71||path.at(-1)===0);
+            assert.ok(e.cells.every(i=>path.includes(i)));
           }
         }
         if(n===4||n===5)assert.equal(checks.length,n===4?3:1);
@@ -248,7 +281,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         continue;
       }
       for(const path of hint.step.walks.slice(1)){
-        if(path.steps.every(e=>e.kind==='assume'&&e.waypoints&&e.traces))continue;
+        if(key==='stalking-the-freezer'&&(n===2||n===3))continue;
         assert.equal(path.steps.at(-1).kind,'conflict');
         branches++;
       }
