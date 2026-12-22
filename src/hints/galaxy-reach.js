@@ -423,7 +423,8 @@ function forty(blocked,stars,triples,comets){
 // The only route to the right crosses four consecutive bottom cells.
 // Their images must fit in row one. The resulting column sum bounds
 // the whole galaxy, without choosing a rotation center first.
-function northernGroup(blocked,required,stars,comets){
+function northernGroup(fixed,nineWall,required,stars,comets){
+  const blocked=[...fixed,...nineWall];
   const free=all.filter(i=>!blocked.includes(i));
   const bridge=[73,74,75,76];
   if(!bridge.every(x=>{
@@ -436,16 +437,26 @@ function northernGroup(blocked,required,stars,comets){
   if(maxCol>=6)return;
   const part=connected(4,new Set(free.filter(i=>col(i)<=maxCol)));
   const ends=[...part].filter(j=>required.every(i=>part.has(mirror(4,j,i)))).sort((a,b)=>a-b);
-  const choices=ends.map(j=>{
-    const paired=new Set([...part].filter(i=>part.has(mirror(4,j,i))));
-    const near=connected(4,paired);
-    return {j,stars:stars.filter(i=>near.has(i)),reachesBridge:near.has(29)};
-  });
-  const possible=choices.filter(c=>c.reachesBridge&&c.stars.length>=6);
-  if(possible.length!==1)return;
-  const north=atCenter(4,possible[0].j,[...part],stars,comets);
+  // Row two can only be crossed in the first three columns. Project
+  // the known 40 cells back onto the three vertical edges to row three.
+  const crossings=all.filter(i=>part.has(i)).filter(i=>i>=9&&i<18&&part.has(i+9));
+  if(!crossings.length)return;
+  const cuts=[],short=[],possible=[];
+  for(const j of ends){
+    const wall=crossings.map(i=>[i,i+9].find(x=>nineWall.includes(mirror(4,j,x))));
+    if(wall.every(i=>i!=null)){
+      cuts.push({j,wall,images:wall.map(i=>mirror(4,j,i))});
+      continue;
+    }
+    // Even ignoring connectivity, a star needs a free rotation partner.
+    const available=stars.filter(i=>part.has(i)&&part.has(mirror(4,j,i)));
+    if(available.length<6)short.push({j,available});
+    else possible.push(j);
+  }
+  if(possible.length!==1||short.length!==1)return;
+  const north=atCenter(4,possible[0],[...part],stars,comets);
   if(!north||!required.every(i=>north.area.includes(i))||north.stars.length!==7)return;
-  return {north,bridge,starts,ends,choices};
+  return {north,bridge,starts,ends,cuts,short:short[0]};
 }
 
 // Three different digits are left in row three. Two already occur in
@@ -535,7 +546,7 @@ export function grouping(stars,triples,comets){
   // Four triples exceed the 5+8 quota, so that galaxy must contain 9.
   const joined=joinedPairs([...fixed,...sevenWall],triples);
   if(!joined)return;
-  const geometry=northernGroup([...fixed,...nineWall],reservedNorth,stars,comets);
+  const geometry=northernGroup(fixed,nineWall,reservedNorth,stars,comets);
   if(!geometry)return;
   const upperGroup=geometry.north;
   const walls=a=>[...fixed.filter(i=>i!==a&&(a!==44||i!==53)),...reservedNorth,...nineWall];

@@ -100,16 +100,22 @@ function westWalk({westRooms}){
   ],conclusion:'先保留第一列的连续区间，等数字足够再补和。'};
 }
 
-function northWalk({bridge,ends,north}){
+function northWalk({bridge,ends,north,cuts,short}){
   return {region:[4],label:'上方为什么到不了右侧',steps:[
     page([5,14,23,32,41,49,58,66,65],'从 R1C6 到 R8C3，高亮格已被 28、13、15 和 40 占用。星系不能斜走，要去右侧只能绕过下端。'),
     page(bridge,'绕行必须连续经过 R9C2 至 R9C5。碰到第九行后，第一行与第九行旋转互换。'),
     page([0,1,2,3,4,5,6,7],'第一行的 R1C6 至 R1C8 属于 28。四个连续对应格只能放在前五列，R9C2 最远转到 R1C5。'),
     page([73,4,25],'同一中心下，对应列号之和固定，最多是 2＋5＝7。第七列及更右的格子都找不到对应列，所以上方不可能绕过去。'),
     page([2,3,4,29,38],'把第一行的三连格旋转后，R1C5 在左端。还要在左端右两列、向上三行和四行，给 R4C3、R5C3 留出位置。'),
-    page(ends,'同时放得下这五格的左端只有 '+list(ends)+'。若落在第九行，通向 R4C3 的路会断开。'),
-    page([10,11,18,19,58,59,65,66],'转到 R9C1 时，R2C2、R2C3、R3C1 的对应格都属于 40。转到 R9C2 时，被挡住的是 R2C3、R3C1、R3C2。两种都走不出左上宫。'),
-    extent(4,north,'转到 R6C1 时，R3C2 对应已占的 R4C4，第七行也够不到，最多五个星格。只有转到 R7C1 才够六个。')
+    page(ends,'能放下这五格的左端只有 '+list(ends)+'。要连到 R4C3，必须从第二行走到第三行。第四、五列被 28 堵住，只能走前三列。'),
+    ...cuts.map(({j,wall,images})=>({
+      ...page([4,j,...wall,...images],'若 R1C5 转到 '+name(j)+'，蓝圈三格会分别转到 '+list(images)+'，都已属于 40。前三列各断一处，过不了第二、三行之间的三条边。'),
+      starGroups:[wall,images]
+    })),
+    {...page([4,short.j,19,30,55],'若 R1C5 转到 '+name(short.j)+'，第一行与第六行互换，R7C2 会转出棋盘。R3C2 又会转到 15 已占的 R4C4。'),
+      starGroups:[[4,short.j],[19,30]]},
+    page(short.available,'即使暂时不管能否连通，也只有这五个星格能找到对应格。两个不同数字至少要六个星格，排除 '+name(short.j)+'。'),
+    extent(4,north,'所以 R1C5 必须转到 '+name(north.opposite)+'。沿相邻格扩展，同时保留旋转对应格和彗星两端，最多可接到七个星格。')
   ],conclusion:'上方的最大范围里有七个星格，R3C8 在范围外。'};
 }
 

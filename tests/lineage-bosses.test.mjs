@@ -197,7 +197,13 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         if(index===2)assert.match(checks[0].steps.at(-1).text,/第一列/);
         if(index===44){
           assert.match(main.steps[3].text,/不足六个/);
-          assert.match(checks[0].steps[3].text,/2＋5＝7/);
+          const steps=checks[0].steps;
+          assert.match(steps[3].text,/2＋5＝7/);
+          assert.deepEqual(steps[6].starGroups,[[18,10,11],[58,66,65]]);
+          assert.deepEqual(steps[7].starGroups,[[18,19,11],[59,58,66]]);
+          assert.deepEqual(steps[8].starGroups,[[4,45],[19,30]]);
+          assert.deepEqual(steps[9].cells,[2,4,21,29,39]);
+          assert.deepEqual(steps[10].traces,[[4,54]]);
         }
         if(index===25){
           assert.match(checks[0].steps[4].text,/四个单星格/);
@@ -372,7 +378,14 @@ test('row-three quota groups agree with every independent tiling and all-center 
   const fixed=[...start.fifteen,...start.thirteen,...start.upper[0],36,44,53,49,58,59,65,66];
   const candidates=reach(4,fixed,cells,comets,[2]).filter(r=>r.stars.length>=6);
   assert.deepEqual(candidates,[north]);
-  assert.deepEqual(geometry.choices.filter(c=>!c.reachesBridge).map(c=>c.j),[72,73]);
+  assert.deepEqual(geometry.cuts,[
+    {j:72,wall:[18,10,11],images:[58,66,65]},
+    {j:73,wall:[18,19,11],images:[59,58,66]}
+  ]);
+  assert.deepEqual(geometry.short,{j:45,available:[2,4,21,29,39]});
+  for(const {wall} of geometry.cuts){
+    assert.deepEqual(reach(4,[...fixed,...wall],cells,comets,[29]),[]);
+  }
   assert.equal(split.digit,7);
   for(const layout of galaxyLayouts){
     for(const group of [split.left,split.right]){
