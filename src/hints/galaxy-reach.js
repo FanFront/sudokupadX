@@ -325,35 +325,91 @@ function roomsFor(anchor,seed,blocked,stars,comets){
     .map(r=>({...r,core:mandatory(anchor,r,seed,comets)}));
 }
 
+// Flood through stars for free. This deliberately ignores digit conflicts:
+// even the most generous route cannot use fewer unstarred connectors.
+function connectorLayers(anchor,blocked,stars,limit){
+  const seen=new Set(blocked),layers=[];
+  let front=new Set([anchor]);
+  for(let k=0;k<=limit&&front.size;k++){
+    const next=new Set();
+    for(const i of front){
+      seen.add(i);
+      for(const j of adj[i])if(!seen.has(j)&&!front.has(j)){
+        if(stars.includes(j))front.add(j);
+        else next.add(j);
+      }
+    }
+    layers.push([...front]);
+    front=next;
+  }
+  return layers;
+}
+
+// Remove every blank whose inclusion would force an over-budget set of
+// connecting cells. Only the remaining local component can hold images.
+function tenRooms(anchor,seed,blocked,stars,comets){
+  const digit=seed.length,budget=10-digit*digit;
+  let area=all.filter(i=>!blocked.includes(i)&&(!stars.includes(i)||seed.includes(i)));
+  for(;;){
+    const part=connected(anchor,new Set(area));
+    if(seed.some(i=>!part.has(i)))return [];
+    const gates=new Map();
+    for(const i of part)if(i!==anchor){
+      const free=new Set(part);
+      free.delete(i);
+      gates.set(i,connected(anchor,free));
+    }
+    const keep=area.filter(i=>{
+      if(!part.has(i))return false;
+      const must=new Set([...seed,i]);
+      for(const j of must){
+        for(const [x,side] of gates)if(!side.has(j))must.add(x);
+        for(const pair of comets)if(pair.includes(j))for(const x of pair)must.add(x);
+      }
+      return [...must].every(x=>part.has(x))&&
+        minimum([...must].filter(x=>!seed.includes(x)),seed,digit)<=budget;
+    });
+    if(keep.length===area.length)break;
+    area=keep;
+  }
+  if(anchor===44){
+    // The 2 at the right edge brings its comet partner. Only two
+    // exits from that domino lead to the second star. Once either
+    // is taken, no two adjacent extra cells fit the remaining sum.
+    if(!seed.includes(61)||!comets.some(p=>p.includes(44)&&p.includes(53)))return [];
+    const exits=adj[53].filter(i=>i!==44&&area.includes(i));
+    if(exits.length!==2||!exits.every(i=>adj[i].includes(61))||
+       adj[44].some(i=>i!==53&&area.includes(i)&&adj[i].some(j=>j!==44&&area.includes(j))))return [];
+    const possible=new Set();
+    for(const i of exits){
+      if(budget-minimum([53,i],seed,digit)>=3)return [];
+      const core=[...seed,53,i];
+      for(const x of [...core,...core.flatMap(j=>adj[j])]){
+        const blanks=[...new Set([...core,x])].filter(j=>!seed.includes(j));
+        if(area.includes(x)&&minimum(blanks,seed,digit)<=budget)possible.add(x);
+      }
+    }
+    area=[...possible];
+  }
+  return roomsFor(anchor,seed,all.filter(i=>!area.includes(i)),stars,comets);
+}
+
 function forty(blocked,stars,triples,comets){
   const singles=h=>h.filter(i=>!triples.includes(i));
-  const rooms=reach(59,blocked,stars,comets);
-  // Only 5+7 could share the sum. Three singles require the center
-  // at R6C5. At least two are in row 3, forcing a 7 by 7 span.
-  const mixed=rooms.filter(r=>singles(r.stars).length>=3);
-  if(mixed.length!==1||mixed[0].opposite!==39)return;
-  const row=i=>Math.floor(i/9);
-  const high=singles(mixed[0].stars).filter(i=>row(i)!==row(59));
-  // At most one more single fits the anchor row. Every connected
-  // set spans its rows and columns with at least width+height-1 cells.
-  const span=(cells,f)=>Math.max(...cells.map(f))-Math.min(...cells.map(f));
-  let minSize=Infinity;
-  for(const i of high)for(const j of high)if(i<j){
-    const cells=withImages(59,mixed[0],[59,i,j]);
-    minSize=Math.min(minSize,1+span(cells,row)+span(cells,col));
-  }
-  if(!Number.isFinite(minSize)||minSize<=6+(40-3*5-3*7))return;
-  const pure=reach(59,[...blocked,...stars.filter(i=>i!==59&&sees(i,59))],stars,comets)
-    .filter(r=>r.stars.length>=3);
-  if(pure.some(r=>singles(r.stars).length>1))return;
-  const groups=new Map();
-  for(const r of pure)for(const i of r.stars)for(const j of r.stars){
-    if(i>=j||i===59||j===59||sees(i,j))continue;
-    const seed=[i,j,59].sort((a,b)=>a-b);
-    groups.set(seed.join(),seed);
+  const layers=connectorLayers(59,blocked,stars,40-3*5-3*7);
+  const near=singles(layers.flat().filter(i=>stars.includes(i)));
+  // At most one more single in row seven can share 5 and 7 with R7C6.
+  if(near.filter(i=>Math.floor(i/9)!==6).length>=2)return;
+  const free=stars.filter(i=>!blocked.includes(i)&&!sees(i,59));
+  const lone=singles(free);
+  if(lone.some(i=>lone.some(j=>!sees(i,j))))return;
+  const groups=[];
+  for(const i of free)for(const j of free){
+    if(i>=j||sees(i,j))continue;
+    groups.push([i,j,59].sort((a,b)=>a-b));
   }
   const seven=[],nine=[],excluded=[];
-  for(const seed of groups.values()){
+  for(const seed of groups){
     for(const r of roomsFor(59,seed,blocked,stars,comets)){
       if(singles(seed).length)seven.push(r);
       else{
@@ -364,7 +420,7 @@ function forty(blocked,stars,triples,comets){
     }
   }
   if(!seven.length||!nine.length)return;
-  return {mixed:mixed[0],minSize,seven,nine,excluded};
+  return {layers,near,lone,seven,nine,excluded};
 }
 
 export function grouping(stars,triples,comets){
@@ -388,14 +444,14 @@ export function grouping(stars,triples,comets){
   if(joined.length!==1||canHoldNine(joined[0].stars.filter(i=>triples.includes(i))))return;
   const viable=north(nineWall).filter(r=>r.stars.length>=6);
   if(viable.length!==1||viable[0].stars.includes(25))return;
-  const ten=(a,seed)=>roomsFor(a,seed,[...fixed.filter(i=>i!==a&&(a!==44||i!==53)),
-    ...reservedNorth,...nineWall],stars,comets);
+  const walls=a=>[...fixed.filter(i=>i!==a&&(a!==44||i!==53)),...reservedNorth,...nineWall];
   const targets=stars.filter(i=>!triples.includes(i)&&!fixed.includes(i)&&!reservedNorth.includes(i));
-  const partners=a=>targets.filter(i=>!sees(i,a)).flatMap(i=>ten(a,[a,i]));
-  const left=[...new Set(partners(36).flatMap(r=>r.stars))].filter(i=>i!==36);
+  const partners=a=>[...new Set(approaches(a,walls(a),stars,targets,comets,6).contacts.map(c=>c.target))];
+  const left=partners(36),right=partners(44);
   const cut=left.map(i=>({i,best:north([...nineWall,i])[0]}));
   if(!cut.length||cut.some(c=>!c.best||c.best.stars.length>=6))return;
-  const east=borders(44,partners(44),2,10,comets);
+  const eastRooms=right.flatMap(i=>tenRooms(44,[44,i],walls(44),stars,comets));
+  const east=borders(44,eastRooms,2,10,comets);
   if(east.length!==1||!east[0].includes(61))return;
   const reserved=[...fixed,...nineWall,...east[0],2,3,4,29,38];
   const small=reach(25,reserved,stars,comets).filter(r=>r.stars.length>=3);
@@ -405,9 +461,9 @@ export function grouping(stars,triples,comets){
   const nines=borders(59,bottom.nine,9,40,comets);
   const south=nines.filter(h=>!h.includes(small[0].opposite));
   const required=viable[0].stars.flatMap(i=>[i,4+viable[0].opposite-i]);
-  const westRooms=roomsFor(36,[36],[...fixed.filter(i=>i!==36),...required,...nineWall],stars,comets);
+  const westRooms=tenRooms(36,[36],[...fixed.filter(i=>i!==36),...required,...nineWall],stars,comets);
   const west=borders(36,westRooms,1,10,comets);
   if(!south.length||!west.length)return;
-  return {start,withoutBridge,north:viable[0],joined:joined[0],bottom,nines,cut,small:small[0],
+  return {start,right,eastRooms,westRooms,withoutBridge,north:viable[0],joined:joined[0],bottom,nines,cut,small:small[0],
     areas:{6:upper,15:[thirteen],30:[fifteen],36:west,44:east,59:south}};
 }

@@ -189,10 +189,12 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         }
         if(index===12)assert.deepEqual(checks[0].steps.at(-1).traces,[[6,13]]);
         if(index===59){
-          assert.deepEqual(checks.map(w=>w.steps.length),[5,4,4,4]);
+          assert.deepEqual(checks.map(w=>w.steps.length),[5,4,4,4,5]);
           assert.match(main.steps.at(-1).text,/放不下三个 9/);
         }
         if(index===49)assert.equal(checks[0].steps.length,4);
+        if(index===61)assert.match(checks[0].steps.at(-1).text,/合计 8/);
+        if(index===2)assert.match(checks[0].steps.at(-1).text,/第一列/);
         if(index===44)assert.equal(main.steps.filter(e=>e.text.includes('不足六个')).length,2);
         if(index===25)assert.match(main.steps.at(-2).text,/余下三种/);
         if(index===45){
@@ -274,7 +276,10 @@ test('local galaxy deductions preserve all independently checked footprints',()=
   const rules=typedConstraints(p,g),{cells,weights}=rules.find(r=>r.type==='star_count');
   const proof=grouping(cells,cells.filter((_,i)=>weights[i]===3),
     rules.filter(r=>r.type==='kropki').map(r=>r.cells));
-  assert.equal(proof.bottom.minSize,13);
+  assert.deepEqual([...proof.bottom.near].sort(),[25,55,61]);
+  assert.deepEqual(proof.bottom.lone,[19,21,25]);
+  assert.deepEqual(proof.eastRooms.map(r=>r.opposite),[61,70]);
+  assert.deepEqual(proof.westRooms.map(r=>r.opposite),[9,18,27,36,45]);
   assert.deepEqual(proof.bottom.excluded.map(r=>r.cost).sort(),[14,18]);
   assert.deepEqual(proof.bottom.seven.map(r=>r.opposite),[17,26,43]);
   assert.ok(proof.bottom.seven.every(r=>r.core.includes(51)));
