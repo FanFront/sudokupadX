@@ -265,7 +265,9 @@ function save(name, rows) {
   }
   const peers = (i, j) => Math.floor(i / 9) === Math.floor(j / 9) || i % 9 === j % 9 || Math.floor(i / 27) === Math.floor(j / 27) && Math.floor(i % 9 / 3) === Math.floor(j % 9 / 3);
   for (let i in groups) {
-    groups[i] = groups[i].map(([cells, ok]) => [cells, options(cells, ok)]).filter(([, o]) => o.length);
+    groups[i] = groups[i].map(([cells, ok]) => [
+      cells, options(cells, ok).filter(op=>fits(cells,op,ca[i]))
+    ]).filter(([, o]) => o.length);
   }
   let arr = [44, 36, 15, 30, 6, 59], taken = [], used = [], packets = [];
   combine(0, 0);
@@ -282,40 +284,20 @@ function save(name, rows) {
   const early=[30,15,6].map(i=>groups[i].filter(([h,ops])=>ops.some(op=>{
     // 1 and 2 belong to the two tens, 3 to the fifteen, 4 to the thirteen.
     const excluded=i===30?11:i===15?7:15;
-    return !(op.mask&excluded)&&fits(h,op,ca[i]);
+    return !(op.mask&excluded);
   })).map(([h])=>h));
-  const viable=packets.filter(p=>p.every(([h,op],k)=>fits(h,op,ca[arr[k]])));
-  const late=[44,36,59].map(i=>[...new Map(viable.map(p=>{
-    const h=p[arr.indexOf(i)][0];
-    return [h.join(','),h];
-  })).values()]);
+  // Late clues use only their own bounds and cells already occupied
+  // by the early clues. Do not project the completed tilings into hints.
+  const shared=[5,6,7,12,13,14,15,23,24,32,30,31,40,41];
+  const late=[44,36,59].map(i=>{
+    const blocked=new Set([...shared,...[36,44,53,59].filter(j=>j!==i&&!(i===44&&j===53))]);
+    return groups[i].filter(([h,ops])=>!h.some(j=>blocked.has(j))&&ops.some(op=>
+      i===59?!(op.mask&47):op.mask===1||op.mask===2
+    )).map(([h])=>h);
+  });
   save('galaxyCandidates',[...early,...late]);
   const done = [], memo = new Set();
   for (const p of packets) finish(p, p.reduce((m, x) => m ^ x[1].mask, 511));
-  // Explain discarded local shapes by separating a disconnected star
-  // quota from a failure to tile the remaining components symmetrically.
-  const samples=viable.filter(p=>!p[4][0].includes(3)).map(p=>{
-    const block=new Set(p.flatMap(([h])=>h));
-    const mask=p.reduce((m,x)=>m^x[1].mask,511);
-    for(const star of [...one,...three])if(!block.has(star)){
-      const cc=new Set([star]);
-      for(const i of cc)for(const j of adj[i])if(!block.has(j))cc.add(j);
-      for(const i of cc)block.add(i);
-      const a=one.filter(i=>cc.has(i)),b=three.filter(i=>cc.has(i));
-      if(!(possible[100*a.length+b.length]||[]).some(([q])=>(q&mask)===q))
-        return {p,isolated:[...a,...b]};
-    }
-    return {p};
-  });
-  const breakdown=[0,5].map(k=>late[k===0?0:2].map(h=>{
-    const pool=samples.filter(x=>x.p[k][0]===h);
-    const failed=pool.filter(x=>x.isolated);
-    const example=failed[0];
-    return {total:pool.length,blocked:failed.length,...(example?{
-      isolated:example.isolated,areas:example.p.map(([shape])=>shape)
-    }:{})};
-  }));
-  save('galaxyBreakdown',breakdown);
   // Only the cells covered by a printed sum and the grouping of stars
   // affect digits. Discard both inferred digits and decorative extensions.
   const layouts = [...new Set(done.map((p) => JSON.stringify(p.map(

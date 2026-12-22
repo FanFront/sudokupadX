@@ -1,14 +1,9 @@
 // Keep star membership separate from the footprint of a summed galaxy.
 // The generated geometries contain no digits. Unlabelled groups contain
 // star cells only and must never be rendered as a complete boundary.
-import {galaxyLayouts} from './galaxyLayouts.js';
-import {galaxyBreakdown} from './galaxyBreakdown.js';
+import {grouping} from './galaxy-reach.js';
 import {galaxyCandidates} from './galaxyCandidates.js';
 
-// Each total must also pass the lower bound from distinct unstarred
-// digits within a row, column or box. Preserve all surviving layouts.
-const layouts=galaxyLayouts.filter(layout=>galaxyCandidates.every(options=>
-  options.some(h=>layout.some(g=>g.join()===h.join()))));
 const all=Array.from({length:81},(_,i)=>i);
 const row=i=>Math.floor(i/9),col=i=>i%9,box=i=>3*Math.floor(i/27)+Math.floor(col(i)/3);
 const name=i=>'R'+(row(i)+1)+'C'+(col(i)+1);
@@ -19,15 +14,10 @@ const groups=[row,col,box].flatMap(f=>all.slice(0,9).map(k=>all.filter(i=>f(i)==
 const groupName=k=>'第 '+(k%9+1)+[' 行',' 列',' 宫'][Math.floor(k/9)];
 const peers=all.map(i=>new Set(groups.filter(g=>g.includes(i)).flat().filter(j=>j!==i)));
 const page=(cells,text,regions=[])=>({kind:'deduction',cells,text,regions});
-const shapes=i=>[...new Map(layouts.map(layout=>{
-  const h=layout.find(g=>g.includes(i));
-  return [h.join(','),h];
-})).values()];
 const outline=(h,text)=>page(h,text,[h]);
 
-function inspectShapes(){
-  const [fifteen,thirteen,twentyEight]=galaxyCandidates;
-  const pairs=fifteen.flatMap(a=>thirteen.filter(b=>!a.some(i=>b.includes(i))).map(b=>[a,b]));
+function inspectShapes(pairs){
+  const twentyEight=galaxyCandidates[2];
   const pages=twentyEight.map((h,k)=>{
     const matches=pairs.filter(pair=>pair.flat().every(i=>!h.includes(i)));
     const prefix='28 区域第 '+(k+1)+' 种。';
@@ -45,29 +35,73 @@ function inspectShapes(){
   ];
 }
 
-function membership(anchor,singles,triples){
-  const index=anchor===44?3:5;
-  const local=galaxyCandidates[index],final=shapes(anchor);
-  const stats=galaxyBreakdown[anchor===44?0:1];
-  const steps=local.flatMap((h,k)=>{
-    const ok=final.some(g=>g.join()===h.join());
-    const {total,blocked,isolated,areas}=stats[k];
-    const intro='形状 '+(k+1)+' 可与其他标记拼成 '+total+' 种组合。'+blocked+' 种被隔开的星格无法凑齐星数。';
-    const result=ok?'其余组合中有能完成对称分组的，保留。':
-      blocked===total?'全部排除。':'其余 '+(total-blocked)+' 种也无法把剩余星格分成互不重叠的对称连通区域。';
-    const pages=[outline(h,intro+result)];
-    if(isolated){
-      const low=isolated.filter(i=>singles.includes(i)).length;
-      const other=areas[5].filter(i=>triples.includes(i)).length===3?7:9;
-      pages.push(page(isolated,'排除示例。彩色区域已占用，隔出的星格只有 '+low+' 个单星格、'+(isolated.length-low)+' 个三星格。待分配的 5、8、'+other+' 各需一整组星，没有组合能刚好填满。',areas));
-    }
-    return pages;
+// Each preview is either a boundary candidate or an upper bound on a
+// region. The line joins a cell and its image, never a solved digit.
+function extent(anchor,r,text){
+  return {...page([anchor,r.opposite,...r.stars.filter(i=>i!==anchor&&i!==r.opposite)],text,[r.area]),
+    traces:[[anchor,r.opposite]]};
+}
+function bridgeWalk(proof){
+  const steps=[
+    page([4,3,2,5,13],'R1C5 的上方是盘外，右边和下方属于 28。它只能经 R1C4 接到 R1C3。两个三星格同行，必须用不同数字。'),
+    page([2,4,29,38],'1、2、3、4、6 已各有归属。5、7、8、9 分别需要 3、3、4、3 个星格，两个不同数字至少占六个星格。'),
+    page([4,29,38],'暂时封住 R4C3。把 R1C5 转到另一格后，同时删掉对面越界、已占用或与起点断开的格子。彗星两端也必须同进同退。'),
+    ...proof.withoutBridge.map(r=>extent(4,r,'把 R1C5 转到 '+name(r.opposite)+'。蓝色是最大可达范围，只能碰到 '+list(r.stars)+'，共 '+r.stars.length+' 个星格。'))
+  ];
+  return {region:[4],label:'为什么需要 R4C3',steps,
+    conclusion:'其余旋转中心连 R1C3 都接不到。没有 R4C3 就凑不齐六个星格，所以它和彗星另一端 R5C3 都必须留给上方星系。'};
+}
+function fortyWalk(proof){
+  const options=galaxyCandidates[5];
+  const steps=options.map((h,k)=>{
+    const why=h.includes(29)?'占用了上方星系必经的 R4C3，排除。':
+      proof.sevens.includes(h)?'一个单星格和两个三星格对应 7。R6C7 也在区域内，封住 R6C6 的右侧。':
+      '三个三星格对应 9。先保留，等右侧星系定位后再检查边界。';
+    return outline(h,'和为 40 的第 '+(k+1)+' 种形状。'+why);
   });
-  return {region:[anchor],label:'检查局部形状',steps,conclusion:'共 '+local.length+' 种局部形状，能配合其余分组的有 '+final.length+' 种。'};
+  return {region:[59],label:'核对 40 的形状',steps,conclusion:'去掉占用 R4C3 的形状，只需比较 7 和 9 两类。'};
+}
+function groupedStar(start,proof){
+  const {areas,joined,north,small}=proof;
+  const next=h=>h.find(i=>start[i]===511);
+  const nine=next([59,49,65]);
+  if(nine!=null){
+    if(nine!==59)return [nine,9,'补齐九颗星','比较和为 40 的区域里哪些星格始终都在。',[
+      page([59,49,65],'数字 9 需要三个三星格。所有尚可行的 40 区域都包含 R7C6、R6C5、R8C3，三格都填 9。')],
+      [{region:[59],label:'比较边界',steps:proof.nines.map(h=>outline(h,'只看星格。三个三星格的位置不随外边界变化。')),conclusion:'边界暂时保留。'}]];
+    return [nine,9,'两对同行三星格','先看 R1C5 能往哪边走，再看 R6C6 的出口。',[
+      page([4,3,2,5,13],'R1C5 只能向左接到 R1C3。两格同行，必须使用两个不同数字。剩下 5、7、8、9，每个至少需要三个星格。'),
+      extent(4,proof.withoutBridge[0],'如果把 R4C3 让给别人，旋转后最多只能接到三个星格。上方至少需要六个，所以 R4C3 必须留在上方。可切换分支核对。'),
+      page([59,29,25,33,49,65],'排除占用 R4C3 的形状，和为 40 的星系只剩两类。一个单星格加两个三星格对应 7，三个三星格对应 9。'),
+      page([50,49,41,51,59],'若是 7，四种边界都挡住 R6C6 的右侧。上方属于 15，下方属于 40，只能向左接 R6C5。又是一对同行的三星格。',[proof.sevens[0],areas[30][0]]),
+      page([2,4,49,50],'此时只剩 5、8、9。两对各要两个不同数字，必有重复。同数星格不能分开，所以四格必须同属一个星系。'),
+      extent(4,joined,'仅把 R1C5 转到 '+name(joined.opposite)+' 能连上两对。蓝色是最大范围。5 和 8 加起来只能占三个三星格，第四格迫使 9 也在这里。'),
+      page([2,4,39,49,50],'这些三星格分布在第一行和中央宫，各至多填一个 9。放不下三个 9，排除 7。和为 40 的三颗三星格只能都填 9。')
+    ],[bridgeWalk(proof),fortyWalk(proof)]];
+  }
+  if(start[44]===511)return [44,2,'左侧星数不足','先假设左侧 10 的单星格填 2。它的另一颗星能放在哪里？',[
+    extent(4,north,'40 占用了三个三星格。上方要容纳至少六个星格，只剩图示旋转中心。蓝色是可用范围，包含 '+north.stars.length+' 个星格。'),
+    page([36,19,55],'两个 10 分配 1 和 2。若左侧填 2，在满足总和与对称的形状里，第二颗星只能在 R3C2 或 R7C2。'),
+    page([3,55,19,39],'R1C5 与 R7C1 配对，紧邻的 R1C4 必须配到 R7C2。若让出 R3C2，它的对称格 R5C4 也必须让出，七个星格就只剩五个。'),
+    ...proof.cut.map(({h,best})=>page([36,...best.stars],'橙色给左边的 10。蓝色是上方还能连到最多星格的范围，只剩 '+best.stars.length+' 个，不足六个。',[best.area,h])),
+    outline(areas[44][0],'左侧三种形状都不成立。右侧必须填 2，另一个单星格是 R7C8。')
+  ]];
+  if(start[61]===511)return [61,2,'配成两颗星','找与右侧标记旋转对应的单星格。',[
+    outline(areas[44][0],'右侧的 2 需要两个单星格。R5C9 与 R7C8 旋转配对，彗星另一端 R6C9 配到 R6C8。')]];
+  if(start[36]===511)return [36,1,'两个 10 分配余数','右侧星系已经用掉了哪个数字？',[
+    page([36,44,61],'右边的两个单星格占用了 2。左侧标记只能填 1，边界留待补和。')]];
+  const seven=next(small.stars);
+  if(seven!=null)return [seven,7,'右侧旋转配对','从 R3C8 出发，在其余区域外寻找能容纳三颗星格的旋转中心。',[
+    extent(4,north,'R3C8 在上方星系的最大范围之外，不能和 R1C5 同组。'),
+    extent(25,small,'剩下 5、7、8 各至少占三个星格。只有把 R3C8 转到 '+name(small.opposite)+' 才能连到三个。蓝色是最大范围。'),
+    page([25,51,59],'R6C7 必须留给 R3C8。和为 40 的四种边界中，占用 R6C7 的这一种需要排除，余下三种。',[proof.nines.find(h=>h.includes(51))]),
+    page(small.stars,'这里只有一个单星格和两个三星格，正好是 7 的全部星格。5 和 8 各需要两个单星格。')
+  ]];
 }
 
-function starMove(start,cells,weights){
+function starMove(start,cells,weights,proof){
   const singles=cells.filter((_,j)=>weights[j]===1);
+  const shapes=i=>proof.areas[i];
   const triples=cells.filter((_,j)=>weights[j]===3);
   const quota=page(singles,'数字 1～9 各占同样多的星，总数恰好 45。每个数字至少需要它除以 3 的余数那么多单星格。这些余数相加是 9，刚好用完所有单星格。');
   const tens=page([36,44],'两个和为 10 的标记相距八格，连起来至少九格，数字和必超过 10。两处都是单星格，只可能填 1、2、4、5、7、8。');
@@ -83,47 +117,28 @@ function starMove(start,cells,weights){
     page([6,...singles],'5 要两个单星格和一个三星格，7 要一个单星格和两个三星格，6 则只需两个三星格。枚举标记的旋转伙伴，遇到彗星须把两端一起纳入。'),
     page([6,12,15,30],'同一行、列或宫中的无星格也互异，三格至少合计 6。按和的上下界筛选，15 和 13 的区域有 7 种不重叠配对，再与 28 的 8 种形状对照。可在上方切换查看。'),
     ...area.map((h,j)=>outline(h,'边界 '+(j+1)+'。高亮区域只有 R1C7、R2C4 两个三星格，没有单星格。')),
-    page([6,12,30],'两格共六颗星。3 已用完，不能拆成两个 3，只能两格都填 6。')],inspectShapes()];
+    page([6,12,30],'两格共六颗星。3 已用完，不能拆成两个 3，只能两格都填 6。')],inspectShapes(proof.pairs)];
   if(start[12]===511)return [12,6,'同数三星格','在两种边界里找出共同的三星格。',[
     ...area.map((h,j)=>outline(h,'边界 '+(j+1)+'。R1C7 的 6 还差三颗星，只有 R2C4 能补齐。'))]];
   if(start[32]===511)return [32,4,'补齐四颗星','和为 13 的星系还差几颗属于 4 的星？',[
     outline(fifteen,'和为 15 的区域占据这四格。不同总和不能共用格子。'),
     outline(thirteen,'与其他星系相容的 13 区域绕两行两列的交点旋转。R2C7 已贡献一颗星，只有 R4C6 能补齐另外三颗。')]];
-  // Project only the stars shared by every geometry, not any one solution.
-  const anchors=[44,36,59,25];
-  for(const anchor of anchors){
-    const options=shapes(anchor),stars=options[0].filter(i=>cells.includes(i));
-    if(!options.every(h=>h.filter(i=>cells.includes(i)).join()===stars.join()))return;
-    const cell=stars.find(i=>start[i]===511);
-    if(cell==null)continue;
-    const low=stars.filter(i=>singles.includes(i)).length,high=stars.length-low;
-    const masks=ds.filter(nums=>nums.length&&nums.every(d=>![3,4,6].includes(d))&&
-      nums.reduce((n,d)=>n+d%3,0)===low&&nums.reduce((n,d)=>n+Math.floor(d/3),0)===high);
-    const steps=[];
-    if(anchor===44)steps.push(outline(options[0],'右边的 10 必须包含彗星两端。与其他区域相容的形状旋转后把 R5C9 配到 R7C8，把 R6C9 配到 R6C8。'));
-    if(anchor===36)steps.push(page([44,61,36],'右侧两个单星格已占用 2。左侧和为 10 的标记只能用 1，边界还不必确定。'));
-    if(anchor===59)steps.push(page(stars,'和为 40 的边界仍有 '+options.length+' 种。只比较其中的星格，暂时保留所有边界。可切换「比较边界」逐个核对。'));
-    if(anchor===25)steps.push(page(stars,'比较剩余连通分组，三颗高亮星格始终归在一起。这里只标星格，不画未确定的边界。'));
-    const allowed=masks.filter(nums=>nums.every(d=>!cells.some(j=>!stars.includes(j)&&start[j]===bit(d))));
-    if(allowed.length!==1||allowed[0].length!==1)return;
-    const digit=allowed[0][0];
-    steps.push(page(stars,list(stars)+' 共 '+low+' 个单星格、'+high+' 个三星格。扣除其他星系已用的数字，只有 '+digit+' 能独占这组星。'));
-    const checks=anchor===59?[{region:stars,label:'比较边界',steps:options.map((h,k)=>outline(h,'第 '+(k+1)+' 种。星格仍是 '+list(stars)+'，变化的只有无星格。')),conclusion:'先确定星格，边界留待数字进一步限制。'}]:[];
-    if(cell===stars[0]&&(anchor===44||anchor===59))checks.push(membership(anchor,singles,triples));
-    return [cell,digit,'按星数分组','比较不同边界中始终在一起的星格。',steps,checks];
-  }
-  const left=[2,4,19,21,29,39,55],cell=left.find(i=>start[i]===511);
+  const grouped=groupedStar(start,proof);
+  if(grouped)return grouped;
+  const left=proof.north.stars,cell=left.find(i=>start[i]===511);
   if(cell==null)return;
-  const five=[2,21,55];
+  // R3C4 sees both R1C5 and R5C4, forcing equal digits there.
+  // Only 8 uses two triples. The other singles seeing R1C3 cannot be 5.
+  const five=left.filter(i=>i===2||singles.includes(i)&&!peers[2].has(i));
   const steps=[
-    page(left,'只剩 5 和 8。它们各占两个单星格，5 还需一个三星格，8 还需两个。'),
+    extent(4,proof.north,'只剩 5 和 8，分别占三格和四格。蓝色范围内七个星格全要用。旋转后 R1C5 对应 R7C1，R3C4 对应 R5C2，左边的 10 不能占这两格。'),
     page([2,4,21,39],'R1C3、R1C5 同行，必不同。R3C4 同时看到同宫的 R1C5 和同列的 R5C4，后二者必须相同。'),
-    page([4,39,2],'两个相同的三星格只能填 8，另一个三星格 R1C3 填 5。')];
+    page([4,39,2],'5 只需一个三星格，8 需要两个。因此相同的两格填 8，另一个三星格 R1C3 填 5。')];
   if(singles.includes(cell))steps.push(page([2,19,29,21,55],'R3C2、R4C3 都能看到 R1C3 的 5，只能填 8。两个单星 8 已用完，R3C4、R7C2 填 5。'));
   return [cell,five.includes(cell)?5:8,'星格染色','从同一行的两个三星格出发，找一个能同时看到另两格的单星格。',steps];
 }
 
-function localMove(start,comets,totals){
+function localMove(start,comets,totals,areas){
   const m=start.slice(),why=all.map(()=>[]),offers=[];
   function offer(i,label,prompt,steps){
     if(start[i]===511&&single(m[i]))offers.push([i,ds[m[i]][0],label,prompt,steps]);
@@ -168,7 +183,7 @@ function localMove(start,comets,totals){
   }
   // Check each footprint locally, without selecting the solver's layout.
   for(const [key,total] of Object.entries(totals)){
-    const options=shapes(+key),survive=[],rejected=[];
+    const options=areas[key],survive=[],rejected=[];
     for(const h of options){
       const empty=h.filter(i=>start[i]===511),filled=h.filter(i=>single(start[i]));
       const used=filled.reduce((n,i)=>n+ds[start[i]][0],0),need=total-used;
@@ -210,11 +225,16 @@ function localMove(start,comets,totals){
   return best();
 }
 
+let cached;
 export function galaxyHint(start,board,rules,totals,focus){
   const {cells,weights}=rules.find(r=>r.type==='star_count');
   const comets=rules.filter(r=>r.type==='kropki').map(r=>r.cells);
+  const signature=JSON.stringify([cells,weights,comets]);
+  if(cached?.signature!==signature)cached={signature,proof:grouping(galaxyCandidates,cells,cells.filter((_,k)=>weights[k]===3),comets)};
+  const {proof}=cached;
+  if(!proof)return;
   const pending=cells.some(i=>start[i]===511);
-  const move=pending?(localMove(start,comets,{})??starMove(start,cells,weights)):localMove(start,comets,totals);
+  const move=pending?(localMove(start,comets,{})??starMove(start,cells,weights,proof)):localMove(start,comets,totals,proof.areas);
   if(!move)return;
   const [cell,digit,label,guidePrompt,steps,checks=[]]=move;
   if(focus>=0&&focus!==cell||board[cell]!==bit(digit))return;

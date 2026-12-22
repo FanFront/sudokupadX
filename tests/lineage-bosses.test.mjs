@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readScl} from '../scripts/read-scl.mjs';
 import {iceRoutes} from '../src/hints/iceRoutes.js';
+import {grouping,reach} from '../src/hints/galaxy-reach.js';
+import {galaxyCandidates} from '../src/hints/galaxyCandidates.js';
 import {galaxyLayouts} from '../src/hints/galaxyLayouts.js';
 import {bindLineageGrid,lineageBoss} from '../src/hints/lineage-boss-id.js';
 import {bossHint} from '../src/hints/lineage-bosses.js';
@@ -78,7 +80,7 @@ test('galaxy candidates cover each star once and preserve labelled symmetry',()=
   const {puzzle:p,input}=fixture('a-nights-tale');
   const stars=p.hintConstraints.find(r=>r.type==='star_count').cells;
   const labels=readScl(input.trim()).data.ca;
-  assert.equal(galaxyLayouts.length,80);
+  assert.equal(galaxyLayouts.length,24);
   for(const groups of galaxyLayouts){
     assert.equal(new Set(groups.flat()).size,groups.flat().length);
     assert.ok(stars.every(i=>groups.flat().includes(i)));
@@ -170,7 +172,13 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         assert.ok(main.steps.length<=8);
         assert.doesNotMatch(hint.step.reason,/共检查|分别尝试|联立数字/);
         if(n===2)assert.deepEqual(checks.map(w=>w.steps.length),[7,8]);
-        if(index===49)assert.equal(checks[0].steps.length,3);
+        if(index===59){
+          assert.deepEqual(checks.map(w=>w.steps.length),[5,20]);
+          assert.match(main.steps.at(-1).text,/放不下三个 9/);
+        }
+        if(index===49)assert.equal(checks[0].steps.length,4);
+        if(index===44)assert.equal(main.steps.filter(e=>e.regions.length===2).length,3);
+        if(index===25)assert.match(main.steps.at(-2).text,/余下三种/);
         if(index===58)assert.match(hint.step.reason,/6123、6132/);
         for(const path of hint.step.walks)for(const event of path.steps){
           assert.equal(event.kind,'deduction');
@@ -183,16 +191,10 @@ test('the five specialised bosses replay to completion at the default tier',()=>
               if(Math.abs(i%9-j%9)+Math.abs(Math.floor(i/9)-Math.floor(j/9))===1)seen.add(j);
             assert.equal(seen.size,h.length);
           }
-          if(regions.length===6){
-            const stars=typedConstraints(p,g).find(r=>r.type==='star_count');
-            const weight=i=>stars.weights[stars.cells.indexOf(i)];
-            const left=[5,8,regions[5].filter(i=>weight(i)===3).length===3?7:9];
-            const low=event.cells.filter(i=>weight(i)===1).length;
-            for(let mask=1;mask<8;mask++){
-              const values=left.filter((_,i)=>mask>>i&1);
-              assert.notDeepEqual([values.reduce((a,d)=>a+d%3,0),values.reduce((a,d)=>a+Math.floor(d/3),0)],
-                [low,event.cells.length-low]);
-            }
+          for(const [i,j] of event.traces||[]){
+            const area=regions[0];
+            assert.ok(area.includes(i)&&area.includes(j));
+            assert.equal(i+j,area[0]+area.at(-1));
           }
         }
         g.cells[index].value=value;
@@ -226,4 +228,27 @@ test('ice sums respect focus, re-evaluate after undo and never use a contradicte
   assert.equal(retrace.walks[0].label,'沿冰道计数');
   g.cells[30].value='8';
   assert.equal(ask(39).status,'variant_conflict');
+});
+
+test('paired reach shrinks when a comet loses a partner and never wraps a row',()=>{
+  const blocked=Array.from({length:81},(_,i)=>i).filter(i=>![0,1,2,8,9].includes(i));
+  const before=reach(0,blocked,[0,2],[]);
+  assert.deepEqual(before.find(r=>r.opposite===2).area,[0,1,2]);
+  assert.ok(!before.some(r=>r.opposite===8));
+  assert.ok(!reach(0,blocked,[0,2],[[1,10]]).some(r=>r.opposite===2));
+});
+
+test('local galaxy deductions preserve all independently checked footprints',()=>{
+  const {puzzle:p,progress:g}=fixture('a-nights-tale');
+  const rules=typedConstraints(p,g),{cells,weights}=rules.find(r=>r.type==='star_count');
+  const proof=grouping(galaxyCandidates,cells,cells.filter((_,i)=>weights[i]===3),
+    rules.filter(r=>r.type==='kropki').map(r=>r.cells));
+  assert.deepEqual(proof.withoutBridge.map(r=>r.stars.length),[3,2]);
+  assert.deepEqual(proof.cut.map(c=>c.best.stars.length).sort(),[2,3,5]);
+  assert.deepEqual(proof.joined.stars.filter(i=>weights[cells.indexOf(i)]===3),[2,4,39,49,50]);
+  assert.deepEqual(proof.small.stars,[25,33,50]);
+  for(const [key,areas] of Object.entries(proof.areas)){
+    const expected=new Set(galaxyLayouts.map(l=>l.find(h=>h.includes(+key)).join()));
+    assert.deepEqual(new Set(areas.map(h=>h.join())),expected);
+  }
 });
