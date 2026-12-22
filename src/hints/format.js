@@ -1,9 +1,10 @@
 // Readable Chinese explanations reference the actual witness cells returned by Rust.
+import {local as throneCell} from './throne-layout.js';
 import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
   lineage_logic:'城堡分区推理',lineage_reward:'领取支线奖励',
-  chaos_joint:'线索联合推理',chaos_lock:'必含数字锁定',chaos_shape:'宫形与数字匹配',
+  lineage_boss:'首领联合推理',chaos_joint:'线索联合推理',chaos_lock:'必含数字锁定',chaos_shape:'宫形与数字匹配',
   cave:'洞穴照明',map_search:'分区联合推理',map_portal:'通道分区',map_mini:'隐藏小盘',map_recipe:'食物配方',
   map_secret:'城堡外的线索',map_title:'标题谜题',map_throne:'王座厅推理',
   factory_chain:'工厂禁马推理',map_whispers:'耳语线联合推理',
@@ -151,7 +152,10 @@ export function describeHint(response,size,cells=[]){
         ?'中心手记'+(step.subsetSize===2?'数对':
           step.subsetSize===3?'三数组':step.subsetSize+' 数组')
         :TECHNIQUES[step.method]||step.label||step.method)+' · 技巧等级 '+level+' · 建议 '+impact.label,
-    description:(conditional?'【基于玩家手记的条件推理，不是已证明的排除】 ':'')+
+    ...(step.guidePrompt?{guidePrompt:step.guidePrompt}:{}),
+    description:step.method==='map_throne'&&step.guidePrompt&&!conditional?
+      throneCell(step.cell)+'。'+rationale:
+      step.method==='lineage_boss'&&step.guidePrompt&&!conditional?rationale:(conditional?'【基于玩家手记的条件推理，不是已证明的排除】 ':'')+
       cellName(step.cell,size)+'：'+rationale+
       ' 由此'+action+'。'+(sourceCells.length&&!step.method.startsWith('chaos_')?
         ' 参考格：'+sourceCells.slice(0,12).map(i=>cellName(i,size)).join('、')+

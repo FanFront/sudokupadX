@@ -87,7 +87,7 @@ function outline(top){
   return edges;
 }
 
-export function nextOutline(layouts,g,proofs=[]){
+export function nextOutline(layouts,g,proofs=[],routes={}){
   const ink=new Set((g.penLines||[]).map(({a,b})=>penSegmentKey(a,b)));
   const prior=[];
   for(const [slot,sources,steps] of [...geometry,[7],[0],[1],[2]]){
@@ -97,6 +97,14 @@ export function nextOutline(layouts,g,proofs=[]){
     if(!lines.length){prior.push(slot);continue;}
     const group=square(top);
     const region=group;
+    const route=routes[slot];
+    if(route){
+      const {label,evidence,steps:pages}=route;
+      const conclusion=local(top)+' 到 '+local(group[8])+' 构成一个 3×3 宫。';
+      return {status:'region',level:4,cols:50,prior,group,mark:{type:'edge',lines},evidence,
+        explanation:'坐标从王座厅左上角算起。'+route.summary+conclusion,
+        walks:[{region,label,steps:pages,conclusion}]};
+    }
     const walks=steps?[{region,label:'宫界推导',steps:steps.map(text=>({kind:'deduction',cells:sources,text}))}]:
       proofs.filter(path=>path.tops[slot]!==top&&prior.every(k=>path.tops[k]===layouts[0][k]))
         .map(path=>({...path,region:square(path.tops[slot])}));

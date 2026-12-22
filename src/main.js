@@ -1,3 +1,4 @@
+import {bindLineageGrid} from './hints/lineage-boss-id.js';
 import {prepareOverworld,mapIssue} from './hints/overworld.js';
 import {originalMap} from './hints/map-crossings.js';
 import {regionView,drawRegionPreview,regionWalk} from './hints/chaos-marks.js';
@@ -247,9 +248,13 @@ function showWalk(index=0){
     $('walkJump').dataset.index=String(jump.index);
   }
   const [cell,...sources]=event?.cells||[target];
-  currentHint={preview:replayBoard(path,walk.index),trialRegion:event&&path.region,target:cell,sources:event?.batch?[]:sources,
+  currentHint={preview:replayBoard(path,walk.index),trialRegion:event&&path.region,traces:event?.traces,galaxies:event?.regions,starGroups:event?.starGroups,target:cell,sources:event?.batch?[]:sources,
     concealed:true,affectedCells:event?.batch?sources:[],removed:[],
     conflict:['conflict','closed'].includes(event?.kind),assumptionBased:['assume','split'].includes(event?.kind)};
+  const waypoints=event?.waypoints||(event&&path.steps[0]?.waypoints);
+  waypoints?.forEach((i,k)=>{
+    if(progress.cells[i].value==null)currentHint.preview.set(i,{digit:k+1,trial:true});
+  });
   focusHintTarget(cell);
   requestDraw();
 }
@@ -942,6 +947,7 @@ async function openBundled(id,push=false,backState=null){
       try {await cacheRemoteLinkedPuzzle(entry.id,input);}
       catch(error){console.warn('无法缓存可选敌人谜题：',error);}
     }
+    bindLineageGrid(id,input,result.puzzle);
     currentEntry=entry;
     mainDictionary={};
     if(entry.kind==='main') {
@@ -1395,6 +1401,57 @@ function draw() {
   // Solver-drawn lines, circles and crosses belong beneath *all* cell ink.
   // Keep these marks visible through fog, without allowing them to obscure
   // original givens, player values or corner/center pencil marks.
+  if(currentHint?.starGroups){
+    ctx.save();
+    currentHint.starGroups.forEach((group,k)=>{
+      ctx.fillStyle=k===0?'#0086d438':'#f5810040';
+      ctx.strokeStyle=k===0?'#0066a4':'#bb5600';
+      ctx.lineWidth=3;
+      for(const i of group){
+        ctx.beginPath();
+        ctx.arc((i%9+.5)*CELL,(Math.floor(i/9)+.5)*CELL,CELL*.39,0,2*Math.PI);
+        ctx.fill();
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+  }
+  if(currentHint?.galaxies?.length){
+    ctx.save();
+    currentHint.galaxies.forEach((group,k)=>{
+      ctx.fillStyle=['#0086d431','#f581003d','#a040cb2e','#38964d36','#cb334734','#6971c639'][k];
+      ctx.strokeStyle=['#0066a4','#bb5600','#8934a8','#287332','#b32c47','#494eb0'][k];
+      ctx.lineWidth=3;
+      ctx.beginPath();
+      for(const i of group){
+        const x=i%9*CELL,y=Math.floor(i/9)*CELL;
+        ctx.fillRect(x,y,CELL,CELL);
+        const edge=(a,b,c,d)=>{ctx.moveTo(x+a*CELL,y+b*CELL);ctx.lineTo(x+c*CELL,y+d*CELL);};
+        if(!group.includes(i-9))edge(0,0,1,0);
+        if(i%9===8||!group.includes(i+1))edge(1,0,1,1);
+        if(!group.includes(i+9))edge(1,1,0,1);
+        if(i%9===0||!group.includes(i-1))edge(0,1,0,0);
+      }
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+  if(currentHint?.traces){
+    ctx.save();
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    currentHint.traces.forEach((line,k)=>{
+      ctx.beginPath();
+      for(const [j,i] of line.entries()){
+        const x=(i%puzzle.cols+.5)*CELL,y=(Math.floor(i/puzzle.cols)+.5)*CELL;
+        if(!j)ctx.moveTo(x,y);
+        else ctx.lineTo(x,y);
+      }
+      ctx.strokeStyle='#ffffffdf';ctx.lineWidth=7;ctx.stroke();
+      ctx.strokeStyle=k%2?'#a43a73':'#007576';ctx.lineWidth=4;ctx.stroke();
+    });
+    ctx.restore();
+  }
   if(currentHint?.trialRegion){
     ctx.save();
     ctx.strokeStyle='#945dc4';ctx.setLineDash([5,3]);ctx.lineWidth=2.5;

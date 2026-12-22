@@ -1,3 +1,4 @@
+import {lowerTurn,upperTurn,whisperDigit} from './throne-whisper.js';
 import {throneLayouts,local,nextOutline,square,sums,dots} from './throne-layout.js';
 const range=n=>Array.from({length:n},(_,i)=>i);
 const rows=range(11).map(r=>range(11).map(c=>235+50*r+c));
@@ -298,10 +299,14 @@ export function throneHint(p,g,limit=100000){
   plans??=throneLayouts().map(model);
   const compatible=plans.filter(plan=>rows.flat().every(i=>read(i)==null||plan.initial[i]));
   if(!compatible.length||compatible.every(plan=>plan.cells.every(i=>read(i)!=null)))return;
-  const first=nextOutline(plans.map(x=>x.tops),g);
+  // R7C4 and R9C6 cannot be whisper neighbours. Only layouts
+  // covering R8C5 survive, regardless of the three top offsets.
+  const lower=plans.filter(x=>x.cells.includes(589));
+  if(!lower.some(plan=>compatible.includes(plan)))return;
+  const first=nextOutline(lower.map(x=>x.tops),g,[],{7:lowerTurn});
   if(first)return first;
   const proofs=[],valid=[],cases=[];
-  for(const plan of plans){
+  for(const plan of lower){
     const result=examine(plan,read,limit);
     if(!result)return;
 
@@ -315,7 +320,9 @@ export function throneHint(p,g,limit=100000){
   }
   if(valid.length!==1)return;
   const [{tops,board,solutions:[solution],steps}]=valid;
-  const outline=nextOutline([tops],g,proofs);
+  const digit=whisperDigit(read,solution);
+  if(digit)return digit;
+  const outline=nextOutline([tops],g,proofs,{0:upperTurn});
   if(outline){
     if(outline.walks.some(w=>w.steps.length>20)){
       const common=sharedDigit(cases.filter(x=>outline.prior.every(k=>x.tops[k]===tops[k])),read);

@@ -1,3 +1,5 @@
+import {lineageBoss} from './lineage-boss-id.js';
+import {bossHint} from './lineage-bosses.js';
 import {lineage,lineageHint} from './lineage.js';
 import {jointLineStep} from './chaos-lines.js';
 import {nextChaosMark} from './chaos-proof.js';
@@ -1220,6 +1222,11 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   }
   if(progress.entryId==='lineage-of-logic'&&lineage(puzzle))return lineageHint(puzzle,progress,tier);
   const activeRules=typedConstraints(puzzle,progress);
+  const boss=lineageBoss(puzzle,progress.entryId);
+  if(boss&&tier>=4&&!trustNotes&&!progress.pathPreview){
+    const result=bossHint(boss,puzzle,progress,activeRules,focus);
+    if(result)return result;
+  }
   const map=progress.entryId==='digits-of-despair'&&originalMap(puzzle)&&progress.cells[1126].value==='8'
     ?prepareOverworld(puzzle,progress,activeRules):null;
   if(map?.conflict)return {status:'variant_conflict',step:null,issue:mapIssue(puzzle,progress,map,focus)};

@@ -1,3 +1,5 @@
+import {describeHint} from '../src/hints/format.js';
+import {guideView} from '../src/hints/guide.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {throneLayouts,square} from '../src/hints/throne-layout.js';
@@ -46,6 +48,28 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
   let mixed=false;
   for(let n=0;n<90;n++){
     const h=throneHint(p,g);
+    if(n>=5&&n<=17){
+      assert.equal(h.walks.length,1);
+      const [walk]=h.walks;
+      assert.ok(walk.steps.length<=6);
+      assert.ok(walk.steps.every(e=>e.kind==='deduction'&&!e.batch&&e.cells.length));
+      assert.doesNotMatch(h.reason??h.explanation,/布局|逐格|分支/);
+    }
+    if(n===5){
+      assert.deepEqual(h.group,square(589));
+      assert.deepEqual(throneHint(p,g,0).group,h.group);
+      assert.match(h.explanation,/最多差 4/);
+      assert.deepEqual(h.walks[0].steps[4].cells,[538,589,640]);
+    }
+    if(n===6){
+      assert.deepEqual([h.cell,...h.remaining],[689,6]);
+      const data=describeHint({status:'step',step:h},50,g.cells);
+      assert.match(guideView(data,h.method,50,1).description,/王座厅内第 10 行/);
+      assert.match(guideView(data,h.method,50,3).description,/厅内 R10C5/);
+      assert.match(data.description,/^厅内 R10C5/);
+      assert.doesNotMatch(data.description,/R14C40|参考格|由此确定/);
+    }
+    if(n===16)assert.match(h.explanation,/第 5、6、7 列都已有 8/);
     if(h.status==='region'){
       assert.ok(regionWalk(h).walks.every(w=>w.steps.length&&w.conclusion));
       assert.equal(regionView(h,4).target,h.group[4]);
@@ -66,7 +90,7 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
       const before=g.penLines;
       g.penLines=normalizePenLines([...before,...h.mark.lines],40,50);
       assert.equal(g.penLines.length,before.length+h.mark.lines.length);
-      if(boxes.size===5)assert.equal(throneHint(p,g,0),undefined);
+      if(boxes.size===6)assert.equal(throneHint(p,g,0),undefined);
     }else{
       assert.equal(h.method,'map_throne');
       assert.equal(h.remaining.length,1);
@@ -80,6 +104,24 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
   assert.equal(filled.size,81);
   assert.deepEqual(filled,new Set([...boxes].flatMap(square)));
   assert.equal(throneHint(p,g),undefined);
+});
+test('the seventh row and whisper bound the turn without any top boxes',()=>{
+  const turns=new Set();
+  for(let book=3;book<=9;book++)for(let above=1;above<=9;above++)
+    for(let mid=2;mid<9;mid++)for(let left=mid+1;left<=9;left++){
+      if(Math.abs(book-above)<5||Math.abs(book-mid)<5)continue;
+      if(new Set([book,above,mid,left]).size===4)turns.add(mid);
+    }
+  assert.deepEqual([...turns].sort(),[2,3,4]);
+  for(const turn of turns)for(let shaft=1;shaft<=6;shaft++)assert.ok(Math.abs(turn-shaft)<5);
+  const layouts=throneLayouts();
+  for(const tops of layouts){
+    const occupied=new Set(tops.flatMap(square));
+    assert.equal(occupied.has(589),tops[7]===589);
+    assert.equal(occupied.has(542),false);
+    assert.equal(occupied.has(539),true);
+    assert.equal(occupied.has(485)||occupied.has(486),false);
+  }
 });
 test('the passage includes a literal zero and waits for the unlocked whisper',()=>{
   const {p,g}=board();

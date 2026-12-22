@@ -51,6 +51,8 @@ const chaos={type:'chaos',cells:all,cross:'whisper',groups:[
 ]};
 export const castleRules={
   'boss-84lyno986x':[classic,cave],
+  'boss-boss-through-the-ringer':[classic],
+  'boss-boss-stalking-the-freezer':[classic],
   'boss-boss-hot-cuisine':[classic,
     ...[[22,12,21],[54,34,45],[55,74,65],[76,85,86],[83,81,92],
       [88,98,89],[56,47,57],[28,29,18],[15,27,26]].map(c=>rule('hot_arrow',c)),

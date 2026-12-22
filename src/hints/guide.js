@@ -1,3 +1,4 @@
+import {local as throneCell} from './throne-layout.js';
 import {TECHNIQUES,cellName} from './format.js';
 
 export function mapLocation(rules,index){
@@ -12,6 +13,7 @@ export function mapLocation(rules,index){
 }
 
 const prompts={
+  lineage_boss:'先看首领特有线索，再用行列和区域排除不可能的候选。',
   chaos_joint:'把相连的线索放在一起，先看能满足所有条件的数字范围。',
   chaos_lock:'比较各组可行排列。哪些数字一定会出现？观察这些数字能影响哪些格子。',
   chaos_shape:'每种可能的宫形都要放齐九个不同数字。检查它与行列共用的格子。',
@@ -59,11 +61,13 @@ export function guideView(data,method,cols,stage){
   const row=Math.floor(data.target/cols)+1;
   const col=data.target%cols+1;
   const lo=Math.floor((col-1)/3)*3+1;
-  const area=data.location?.area||'第 '+row+' 行，第 '+lo+(lo===cols?'':' 至 '+Math.min(cols,lo+2))+' 列';
+  const hall=method==='map_throne'&&cols===50;
+  const area=hall?'王座厅内第 '+(row-4)+' 行':data.location?.area||'第 '+row+' 行，第 '+lo+(lo===cols?'':' 至 '+Math.min(cols,lo+2))+' 列';
   const sources=stage===3?data.sources:[];
   const title=stage===1?'先看哪里':TECHNIQUES[method]||data.title.split(' · ')[0];
   const description=stage===1?'先观察'+area+'附近的空格和线索。':
-    stage===2?area+'。'+(prompts[method]||'试着用这项技巧缩小这一带的候选范围。'):
+    stage===2?area+'。'+(data.guidePrompt||prompts[method]||'试着用这项技巧缩小这一带的候选范围。'):
+    hall?'重点看 '+throneCell(data.target)+'。'+(sources.length?'结合绿色标出的依据格，检查哪些数字仍然可行。':'检查这个格子的候选数。'):
     method==='map_reward'?'首领格位于 '+(data.location?.label||cellName(data.target,cols))+'。查看奖励后，用提示+填入。':
     '重点看 '+(data.location?.label||cellName(data.target,cols))+'。'+(sources.length?
       '结合绿色依据格 '+sources.slice(0,6).map(i=>cellName(i,cols)).join('、')+

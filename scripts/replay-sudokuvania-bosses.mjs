@@ -1,3 +1,4 @@
+import {bindLineageGrid} from '../src/hints/lineage-boss-id.js';
 import {typedConstraints} from '../src/hints/constraint-data.js';
 // Run from the repository root after npm run wasm:build.
 import assert from 'node:assert/strict';
@@ -15,14 +16,16 @@ const wasm=resolve(process.env.WASM_DIR||'public/wasm','sudokupadx_web');
 const {initSync,WasmPuzzleEngine}=await import(pathToFileURL(wasm+'.js'));
 initSync({module:readFileSync(wasm+'_bg.wasm')});
 const engine=new WasmPuzzleEngine();
+const group=process.argv.includes('--lineage')?'lineage-of-logic':'digits-of-despair';
 const bosses=JSON.parse(readFileSync('public/puzzles/catalog.json')).items
-  .filter(e=>e.group==='digits-of-despair'&&e.kind==='boss');
-assert.equal(bosses.length,9);
+  .filter(e=>e.group===group&&e.kind==='boss');
+assert.equal(bosses.length,group==='lineage-of-logic'?11:9);
 for(const entry of bosses){
   const input=readFileSync('public/'+entry.file,'utf8');
   const {puzzle,progress:g}=JSON.parse(engine.open_puzzle(input,'null'));
   // Reference digits are confined to the test oracle, never sent to the worker.
   const answer=readScl(input.trim()).data.metadata.solution;
+  bindLineageGrid(entry.id,input,puzzle);
   g.entryId=entry.id;
   g.proven={};
   g.penLines=[];
@@ -56,6 +59,7 @@ for(const entry of bosses){
     const {step}=hint;
     assert.equal(describeHint(hint,9,g.cells).target,step.cell);
     if(step.method==='variant_contradiction')proofs++;
+    if(step.method==='lineage_boss')assert.ok(step.walks[0].steps.every(e=>e.text&&e.cells.length));
     if(step.method==='chaos_joint')joint++;
     if(step.method==='chaos_shape'){
       matching++;

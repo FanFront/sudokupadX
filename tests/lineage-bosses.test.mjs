@@ -1,0 +1,416 @@
+import {describeHint} from '../src/hints/format.js';
+import {guideView} from '../src/hints/guide.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {readScl} from '../scripts/read-scl.mjs';
+import {iceRoutes} from '../src/hints/iceRoutes.js';
+import {approaches,grouping,reach} from '../src/hints/galaxy-reach.js';
+import {galaxyLayouts} from '../src/hints/galaxyLayouts.js';
+import {bindLineageGrid,lineageBoss} from '../src/hints/lineage-boss-id.js';
+import {bossHint} from '../src/hints/lineage-bosses.js';
+import {typedConstraints} from '../src/hints/constraint-data.js';
+import {nextAdventureHint} from '../src/hints/adventure.js';
+import {verifiedUpdates} from '../src/hints/verified.js';
+
+const read=file=>readFileSync(new URL('../public/puzzles/'+file,import.meta.url),'utf8');
+function fixture(key){
+  const entryId='boss-boss-'+key,input=read(entryId+'.scl');
+  const {data}=readScl(input.trim());
+  const puzzle={key:data.id,rows:9,cols:9,regions:data.re,
+    cells:Array.from({length:81},()=>({})),hintConstraints:[]};
+  if(['through-the-ringer','stalking-the-freezer'].includes(key))
+    bindLineageGrid(entryId,input,puzzle);
+  else puzzle.hintConstraints=JSON.parse(read('hint-constraints/'+entryId+'.json')).constraints;
+  const progress={entryId,visible:Array(81).fill(true),cells:puzzle.cells.map(()=>({}))};
+  return {input,puzzle,progress};
+}
+for(const key of ['through-the-ringer','stalking-the-freezer','a-nights-tale','bone-constrictor','saving-grace']){
+  test(key+' requires an identified board, full visibility and a complete proof',()=>{
+    const {puzzle:p,progress:g}=fixture(key);
+    assert.equal(lineageBoss(p,g.entryId),key);
+    assert.equal(lineageBoss({...p,key:'foreign'},g.entryId),undefined);
+    assert.equal(lineageBoss({...p,hintConstraints:[]},g.entryId),undefined);
+    const rules=typedConstraints(p,g);
+    const limit=bossHint(key,p,g,rules,-1,0);
+    assert.equal(limit.status,'search_limit');
+    assert.deepEqual(verifiedUpdates(p,g,limit),[]);
+    g.visible[80]=false;
+    assert.equal(bossHint(key,p,g,rules,-1),undefined);
+  });
+}
+test('a modified bundle cannot claim a reviewed grid',()=>{
+  for(const key of ['through-the-ringer','stalking-the-freezer']){
+    const {input,puzzle,progress}=fixture(key);
+    puzzle.hintConstraints=[];
+    bindLineageGrid(progress.entryId,input.trim()+'a',puzzle);
+    assert.deepEqual(puzzle.hintConstraints,[]);
+  }
+});
+test('contradictory player digits stop the hint without touching the board',()=>{
+  const {puzzle:p,progress:g}=fixture('saving-grace');
+  const {step}=nextAdventureHint(p,g,4);
+  g.cells[step.cell].value=String(step.remaining[0]%9+1);
+  const before=structuredClone(g),result=nextAdventureHint(p,g,4);
+  assert.equal(result.status,'variant_conflict');
+  assert.deepEqual(verifiedUpdates(p,g,result),[]);
+  assert.deepEqual(g,before);
+});
+test('ice routes visit every dry cell once and turn only on dry cells',()=>{
+  const {input}=fixture('stalking-the-freezer');
+  const ice=new Set(readScl(input.trim()).data.o.map(({ct:[r,c]})=>9*Math.floor(r)+Math.floor(c)));
+  assert.equal(iceRoutes.length,21);
+  for(const {segments,marks} of iceRoutes){
+    const path=segments.flat();
+    for(let i=0;i<81;i++)if(!ice.has(i))assert.equal(path.filter(j=>j===i).length,1);
+    for(const [k,i] of path.entries()){
+      if(k)assert.equal(Math.abs(i%9-path[k-1]%9)+Math.abs(Math.floor(i/9)-Math.floor(path[k-1]/9)),1);
+      if(ice.has(i))assert.equal(path[k-1]+path[k+1],2*i);
+    }
+    for(const order of marks){
+      assert.equal(order.length,9);
+      assert.ok(order.every((i,k)=>!ice.has(i)&&(!k||path.indexOf(i)>path.indexOf(order[k-1]))));
+      for(const f of [i=>i%9,i=>Math.floor(i/9),i=>Math.floor(i/27)*3+Math.floor(i%9/3)])
+        assert.equal(new Set(order.map(f)).size,9);
+    }
+  }
+});
+test('galaxy candidates cover each star once and preserve labelled symmetry',()=>{
+  const {puzzle:p,input}=fixture('a-nights-tale');
+  const stars=p.hintConstraints.find(r=>r.type==='star_count').cells;
+  const labels=readScl(input.trim()).data.ca;
+  assert.equal(galaxyLayouts.length,24);
+  for(const groups of galaxyLayouts){
+    assert.equal(new Set(groups.flat()).size,groups.flat().length);
+    assert.ok(stars.every(i=>groups.flat().includes(i)));
+    for(const {ce:[[r,c]]} of labels){
+      const h=groups.find(g=>g.includes(9*r+c));
+      assert.ok(h.every(i=>h.includes(h[0]+h.at(-1)-i)));
+    }
+  }
+});
+test('the five specialised bosses replay to completion at the default tier',()=>{
+  for(const key of ['a-nights-tale','saving-grace','bone-constrictor','stalking-the-freezer','through-the-ringer']){
+    const {input,puzzle:p,progress:g}=fixture(key);
+    const answer=readScl(input.trim()).data.metadata.solution;
+    let branches=0;
+    for(let n=0;n<81;n++){
+      const hint=nextAdventureHint(p,g,4);
+      assert.equal(hint.step?.method,'lineage_boss',key+' step '+n);
+      const edits=verifiedUpdates(p,g,hint);
+      assert.equal(edits.length,1);
+      const [{index,value}]=edits;
+      assert.equal(value,answer[index]);
+      assert.ok(hint.step.walks[0].steps.every(e=>e.cells.length&&e.text));
+      if((key==='stalking-the-freezer'&&n<6)||key==='through-the-ringer'||key==='a-nights-tale'){
+        const data=describeHint(hint,9,g.cells);
+        assert.ok(hint.step.guidePrompt);
+        assert.equal(data.description,hint.step.reason);
+        const peek=guideView(data,hint.step.method,9,2);
+        assert.ok(peek.description.endsWith(hint.step.guidePrompt));
+        assert.equal(peek.target,-1);
+      }
+      if(key==='stalking-the-freezer'&&n<6){
+        assert.deepEqual([index,+value],[[71,1],[0,9],[25,8],[73,5],[42,3],[59,2]][n]);
+        const [main,...checks]=hint.step.walks;
+        if(n===0){
+          assert.match(hint.step.reason,/每段恰好是 15/);
+          assert.ok(main.steps.some(e=>e.traces?.length===2));
+        }
+        if(n===2||n===3){
+          const routes=checks.flatMap(w=>w.steps);
+          assert.equal(checks.length,n===2?9:2);
+          assert.equal(routes.length,n===2?36:8);
+          for(const e of routes){
+            assert.equal(e.waypoints.length,9);
+            const path=e.traces.flat();
+            assert.equal(path[0],71);
+            assert.equal(path.at(-1),0);
+            assert.ok(e.waypoints.every((i,k)=>!k||path.indexOf(i)>path.indexOf(e.waypoints[k-1])));
+          }
+        }
+        if(n===4||n===5)assert.equal(checks.length,n===4?3:1);
+      }
+      if(key==='stalking-the-freezer'&&n>=6){
+        const [walk]=hint.step.walks;
+        assert.ok(hint.step.guidePrompt);
+        assert.ok(walk.steps.length<=6,'unrelated deductions leaked into '+walk.label);
+        assert.ok(walk.steps.every(e=>e.kind==='deduction'&&!e.batch));
+        assert.doesNotMatch(hint.step.reason,/共检查|分别尝试/);
+        if(n<9){
+          assert.equal(walk.label,'沿冰道计数');
+          assert.equal(walk.steps.at(-1).traces[0].at(-1),index);
+        }
+        if(index===39){
+          assert.equal(walk.steps.length,1);
+          assert.deepEqual(hint.step.sources,[30]);
+          assert.match(hint.step.reason,/15－7＝8/);
+        }
+        if(index===74){
+          assert.equal(walk.label,'唯一位置');
+          assert.ok(walk.steps.slice(0,-1).every(e=>e.traces&&e.text.includes('填 2')));
+        }
+      }
+      if(key==='through-the-ringer'){
+        const [main,branch]=hint.step.walks;
+        assert.ok(main.steps.length<=7);
+        assert.doesNotMatch(hint.step.reason,/共检查|分别尝试|联立数字/);
+        assert.ok(main.steps.every(e=>!e.batch&&e.cells.every(i=>i>=0&&i<81)));
+        if(n===5)assert.equal(main.steps[0].traces.length,2);
+        if(index===71){
+          assert.equal(branch.steps[1].kind,'assume');
+          assert.deepEqual(branch.region,[67,62]);
+          assert.match(branch.steps.at(-1).text,/第 6 列重复/);
+        }
+        if(n<5)assert.deepEqual([index,+value],[[48,3],[57,6],[32,2],[30,1],[66,2]][n]);
+        assert.doesNotMatch(hint.step.reason,/检查.*种排法/);
+        if(n===0)assert.equal(hint.step.walks[0].steps.filter(e=>e.traces).length,2);
+      }
+      if(key==='a-nights-tale'){
+        const [main,...checks]=hint.step.walks;
+        assert.ok(main.steps.length<=8);
+        assert.doesNotMatch(hint.step.reason,/共检查|分别尝试|联立数字/);
+        if(n===2){
+          assert.equal(index,32);
+          assert.equal(checks[0].steps.at(-1).traces[0][1],32);
+          assert.match(checks[0].steps[1].text,/共 5 个中心/);
+          assert.match(checks[0].steps.at(-2).text,/至少为 7/);
+          assert.match(main.steps[3].text,/超过 28/);
+          assert.match(checks[1].steps[0].text,/只需算一格/);
+          assert.match(checks[1].steps.at(-1).text,/至少 20/);
+        }
+        if(n===3){
+          assert.equal(index,6);
+          assert.match(checks[0].steps[1].text,/合计 13/);
+          assert.deepEqual(checks[0].steps[3].cells,[31,41,42,43]);
+          assert.match(main.steps[3].text,/还缺 R5C4/);
+          assert.match(checks[1].steps.at(-1).text,/对应 R5C4/);
+          assert.match(main.steps[5].text,/只剩 1/);
+        }
+        if(index===12)assert.deepEqual(checks[0].steps.at(-1).traces,[[6,13]]);
+        if(index===59){
+          assert.deepEqual(checks.map(w=>w.steps.length),[9,4,4,4,5,7]);
+          assert.match(main.steps.at(-1).text,/放不下三个 9/);
+        }
+        if(index===49)assert.equal(checks[0].steps.length,4);
+        if(index===61)assert.match(checks[0].steps.at(-1).text,/合计 8/);
+        if(index===2)assert.match(checks[0].steps.at(-1).text,/第一列/);
+        if(index===44){
+          assert.match(main.steps[3].text,/不足六个/);
+          const steps=checks[0].steps;
+          assert.match(steps[3].text,/2＋5＝7/);
+          assert.deepEqual(steps[6].starGroups,[[18,10,11],[58,66,65]]);
+          assert.deepEqual(steps[7].starGroups,[[18,19,11],[59,58,66]]);
+          assert.deepEqual(steps[8].starGroups,[[4,45],[19,30]]);
+          assert.deepEqual(steps[9].cells,[2,4,21,29,39]);
+          assert.deepEqual(steps[10].traces,[[4,54]]);
+        }
+        if(index===25){
+          assert.match(checks[0].steps[4].text,/四个单星格/);
+          assert.deepEqual(main.steps[3].starGroups.map(h=>h.length),[7,3]);
+          assert.deepEqual(main.steps[3].starGroups,checks[0].steps.at(-1).starGroups);
+        }
+        if(index===25)assert.match(main.steps.at(-2).text,/余下三种/);
+        if(index===45){
+          assert.equal(main.label,'沿列补和');
+          assert.equal(checks.length,0);
+          assert.match(main.steps[1].text,/1＋5＋6＝12/);
+          assert.match(main.steps.at(-1).text,/10－1－5＝4/);
+        }
+        if(index===58){
+          assert.match(hint.step.guidePrompt,/最小和/);
+          assert.match(main.steps[2].text,/R9C5 可填 2、3、5、6/);
+          assert.match(main.steps[3].text,/R9C5 只剩 2、3、5/);
+          assert.match(main.steps.at(-2).text,/12－4＝8/);
+          assert.match(hint.step.reason,/必占 2 和 3.*只剩 6/);
+          assert.match(checks[0].steps[0].text,/R8C2 和 R8C4 都要填 1/);
+          assert.match(checks[0].steps[1].text,/＝15/);
+          assert.doesNotMatch(JSON.stringify(hint.step.walks),/6123|6132|没有可行组合/);
+        }
+        for(const path of hint.step.walks)for(const event of path.steps){
+          assert.equal(event.kind,'deduction');
+          const regions=event.regions;
+          assert.equal(new Set(regions.flat()).size,regions.flat().length);
+          for(const h of regions){
+            assert.ok(h.every(i=>h.includes(h[0]+h.at(-1)-i)));
+            const seen=new Set([h[0]]);
+            for(const i of seen)for(const j of h)
+              if(Math.abs(i%9-j%9)+Math.abs(Math.floor(i/9)-Math.floor(j/9))===1)seen.add(j);
+            assert.equal(seen.size,h.length);
+          }
+          for(const [i,j] of event.traces||[]){
+            const area=regions[0];
+            assert.ok(area.includes(i)&&area.includes(j));
+            assert.equal(i+j,area[0]+area.at(-1));
+          }
+        }
+        g.cells[index].value=value;
+        continue;
+      }
+      for(const path of hint.step.walks.slice(1)){
+        if(path.steps.every(e=>e.kind==='assume'&&e.waypoints&&e.traces))continue;
+        assert.equal(path.steps.at(-1).kind,'conflict');
+        branches++;
+      }
+      g.cells[index].value=value;
+    }
+    assert.equal(nextAdventureHint(p,g,4).status,'filled');
+    if(key==='saving-grace')assert.ok(branches>0);
+  }
+});
+test('ice sums respect focus, re-evaluate after undo and never use a contradicted route',()=>{
+  const {puzzle:p,progress:g}=fixture('stalking-the-freezer');
+  g.onlyFocus=true;
+  for(const [k,i] of [71,59,42,13,73,47,30,25,0].entries())g.cells[i].value=String(k+1);
+  const rules=typedConstraints(p,g);
+  const ask=i=>bossHint('stalking-the-freezer',p,g,rules,i);
+  const before=structuredClone(g);
+  assert.match(ask(39).step.reason,/15－7＝8/);
+  assert.match(ask(38).step.reason,/15－6＝9/);
+  assert.equal(ask(30).status,'focus_unproved');
+  assert.deepEqual(g,before);
+  delete g.cells[30].value;
+  const retrace=ask(30).step;
+  assert.equal(retrace.cell,30);
+  assert.equal(retrace.walks[0].label,'沿冰道计数');
+  g.cells[30].value='8';
+  assert.equal(ask(39).status,'variant_conflict');
+});
+
+test('paired reach shrinks when a comet loses a partner and never wraps a row',()=>{
+  const blocked=Array.from({length:81},(_,i)=>i).filter(i=>![0,1,2,8,9].includes(i));
+  const before=reach(0,blocked,[0,2],[]);
+  assert.deepEqual(before.find(r=>r.opposite===2).area,[0,1,2]);
+  assert.ok(!before.some(r=>r.opposite===8));
+  assert.ok(!reach(0,blocked,[0,2],[[1,10]]).some(r=>r.opposite===2));
+});
+
+test('local galaxy deductions preserve all independently checked footprints',()=>{
+  const {puzzle:p,progress:g}=fixture('a-nights-tale');
+  const rules=typedConstraints(p,g),{cells,weights}=rules.find(r=>r.type==='star_count');
+  const proof=grouping(cells,cells.filter((_,i)=>weights[i]===3),
+    rules.filter(r=>r.type==='kropki').map(r=>r.cells));
+  assert.deepEqual([...proof.bottom.near].sort(),[25,55,61]);
+  assert.deepEqual(proof.bottom.lone,[19,21,25]);
+  assert.deepEqual(proof.eastRooms.map(r=>r.opposite),[61,70]);
+  assert.deepEqual(proof.westRooms.map(r=>r.opposite),[9,18,27,36,45]);
+  assert.deepEqual(proof.bottom.excluded.map(r=>r.cost).sort(),[14,18]);
+  assert.deepEqual(proof.bottom.seven.map(r=>r.opposite),[17,26,43]);
+  assert.ok(proof.bottom.seven.every(r=>r.core.includes(51)));
+  assert.deepEqual(proof.bottom.nine.map(r=>r.opposite),[64,65,66]);
+  assert.deepEqual(proof.cut.map(c=>c.i).sort(),[19,55]);
+  assert.deepEqual(proof.start.corridor,[6,5,14]);
+  assert.deepEqual(proof.start.centers.pairs.map(p=>p.conflict).filter(i=>i!=null).sort(),[14,31,33]);
+  assert.equal(proof.start.passage.cost,13);
+  assert.deepEqual(proof.start.route,[15,24,23,32]);
+  assert.deepEqual(proof.start.first,[6,5,14,13,12]);
+  assert.equal(proof.start.five.cost,10);
+  assert.deepEqual(proof.start.five.cells,[5,6,13,14,20,21,22,29,38]);
+  assert.deepEqual(proof.start.starts,[5,6,9,10,11,12]);
+  assert.deepEqual(proof.bridge.stops.map(h=>h.length),[4,4,4]);
+  assert.deepEqual(proof.bridge.cuts.map(c=>c.j),[50,67,75,76]);
+  assert.deepEqual(proof.bridge.cuts.map(c=>c.target),[8,25,33,34]);
+  assert.deepEqual(proof.cut.map(c=>c.image).sort((a,b)=>a-b),[3,39]);
+  assert.deepEqual(proof.geometry.ends,[45,54,72,73]);
+  assert.deepEqual(proof.geometry.starts,[0,1]);
+  assert.deepEqual(proof.split.forced,[19,21,29,55]);
+  assert.deepEqual(proof.split.rowThree,[19,21,25]);
+  assert.equal(proof.exit,51);
+  assert.deepEqual(proof.joined.available,[2,4,39,49,50,65]);
+  assert.deepEqual(proof.joined.ends,[45,54,63,72,73,77]);
+  assert.equal(proof.joined.conflict,12);
+  assert.deepEqual(proof.split.right,[25,33,50]);
+  for(const [key,areas] of Object.entries(proof.areas)){
+    const expected=new Set(galaxyLayouts.map(l=>l.find(h=>h.includes(+key)).join()));
+    assert.deepEqual(new Set(areas.map(h=>h.join())),expected);
+  }
+});
+
+test('distance layers charge one cell at a fork and count an external comet partner once',()=>{
+  const blocked=Array.from({length:81},(_,i)=>i).filter(i=>![0,1,2,10,11,20].includes(i));
+  const check=(pairs,budget)=>approaches(0,blocked,[0,20],[20],pairs,budget);
+  assert.deepEqual(check([],6).contacts,[{target:20,required:[0,1,11,20]}]);
+  assert.deepEqual(check([[1,11]],6).contacts,check([],6).contacts);
+  assert.equal(check([[11,12]],6).cuts[0].cost,7);
+  assert.equal(check([],5).contacts.length,0);
+});
+
+test('screening rotation centers preserves all ranges containing the mandatory cells',()=>{
+  const walls=[3,5,9,21,29,36,53,66],stars=[0,2,13,23],pairs=[[12,13]];
+  const ranges=reach(13,walls,stars,pairs);
+  for(const required of [[12],[0,2],[21],[23,32],[14,22]]){
+    assert.deepEqual(reach(13,walls,stars,pairs,required),
+      ranges.filter(r=>required.every(i=>r.area.includes(i))));
+  }
+});
+
+test('opening center shortcuts preserve the feasible rotations from unrestricted reach',()=>{
+  const {puzzle:p,progress:g}=fixture('a-nights-tale');
+  const rules=typedConstraints(p,g),{cells,weights}=rules.find(r=>r.type==='star_count');
+  const comets=rules.filter(r=>r.type==='kropki').map(r=>r.cells);
+  const {start}=grouping(cells,cells.filter((_,i)=>weights[i]===3),comets);
+  const {route,corridor,thirteen,centers,room}=start;
+  const old13=reach(15,[...corridor,31,...cells.filter(i=>!route.includes(i))],cells,comets,route);
+  // The two connectors cost at least 3. At most two new cells fit,
+  // and if two are needed they cannot share a row, column or box.
+  const feasible=old13.filter(({opposite})=>{
+    const extra=route.map(i=>15+opposite-i).filter(i=>!route.includes(i));
+    if(extra.length!==2)return extra.length<2;
+    const [a,b]=extra;
+    const box=i=>Math.floor(i/27)*3+Math.floor(i%9/3);
+    return Math.floor(a/9)!==Math.floor(b/9)&&a%9!==b%9&&box(a)!==box(b);
+  });
+  assert.deepEqual(feasible,[centers.result]);
+  const old15=reach(30,[...corridor,...thirteen,...cells.filter(i=>i!==30)],cells,comets,[31]);
+  assert.deepEqual(room,old15);
+  const old28=reach(6,[3,...thirteen,...start.fifteen,...cells.filter(i=>i!==6&&i!==12)],cells,comets,start.first);
+  assert.deepEqual(old28,[start.six]);
+  assert.deepEqual(start.upper[0],[5,6,7,12,13,14]);
+  assert.equal(start.five.missing,39);
+  assert.ok(!start.five.cells.includes(start.five.missing));
+});
+
+test('row-three quota groups agree with every independent tiling and all-center reach',()=>{
+  const {puzzle:p,progress:g}=fixture('a-nights-tale');
+  const rules=typedConstraints(p,g),{cells,weights}=rules.find(r=>r.type==='star_count');
+  const comets=rules.filter(r=>r.type==='kropki').map(r=>r.cells);
+  const {start,split,north,geometry}=grouping(cells,cells.filter((_,i)=>weights[i]===3),comets);
+  const fixed=[...start.fifteen,...start.thirteen,...start.upper[0],36,44,53,49,58,59,65,66];
+  const candidates=reach(4,fixed,cells,comets,[2]).filter(r=>r.stars.length>=6);
+  assert.deepEqual(candidates,[north]);
+  assert.deepEqual(geometry.cuts,[
+    {j:72,wall:[18,10,11],images:[58,66,65]},
+    {j:73,wall:[18,19,11],images:[59,58,66]}
+  ]);
+  assert.deepEqual(geometry.short,{j:45,available:[2,4,21,29,39]});
+  for(const {wall} of geometry.cuts){
+    assert.deepEqual(reach(4,[...fixed,...wall],cells,comets,[29]),[]);
+  }
+  assert.equal(split.digit,7);
+  for(const layout of galaxyLayouts){
+    for(const group of [split.left,split.right]){
+      const footprint=layout.find(h=>h.includes(group[0]));
+      assert.deepEqual(new Set(footprint.filter(i=>cells.includes(i))),new Set(group));
+    }
+  }
+});
+
+test('bridge cut and forced ninth star agree with unrestricted half-turn checks',()=>{
+  const {puzzle:p,progress:g}=fixture('a-nights-tale');
+  const rules=typedConstraints(p,g),{cells,weights}=rules.find(r=>r.type==='star_count');
+  const comets=rules.filter(r=>r.type==='kropki').map(r=>r.cells);
+  const {start,bridge,bottom,joined}=grouping(cells,cells.filter((_,i)=>weights[i]===3),comets);
+  const fixed=[...start.fifteen,...start.thirteen,...start.upper[0],36,44,53,59];
+  const blocked=[...fixed,29,38];
+  assert.ok(reach(4,blocked,cells,comets,[2]).every(r=>r.stars.length<6));
+  assert.deepEqual(reach(4,blocked,cells,comets,[2,3,...bridge.passage]),[]);
+  for(const cut of bridge.cuts){
+    assert.ok(cut.images.every(i=>i===-1||blocked.includes(i)));
+    assert.ok(!cut.wall.includes(cut.target));
+  }
+  const wall=bottom.seven[0].core.filter(i=>bottom.seven.every(r=>r.core.includes(i)));
+  const required=[2,3,29,38,49,50];
+  const ranges=reach(4,[...fixed,...wall],cells,comets,required);
+  assert.deepEqual(ranges.map(r=>r.opposite),[joined.opposite]);
+  assert.deepEqual(reach(4,[...fixed,...wall],cells,comets,[...required,65]),[]);
+});
