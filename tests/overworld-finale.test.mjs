@@ -45,15 +45,37 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
   assert.equal(throneHint(p,g).mark.lines.length,11);
   g.penLines=[];
   const boxes=new Set(),filled=new Set();
-  let mixed=false;
+  let mixed=false,shortMoves=0;
   for(let n=0;n<90;n++){
     const h=throneHint(p,g);
-    if(n>=5&&n<=32){
+    if(n>=5){
       assert.equal(h.walks.length,1);
       const [walk]=h.walks;
-      assert.ok(walk.steps.length<=6);
+      assert.ok(walk.steps.length<=(n>32?5:6));
+      if(n>32&&walk.steps.length===1)shortMoves++;
       assert.ok(walk.steps.every(e=>e.kind==='deduction'&&!e.batch&&e.cells.length));
       assert.doesNotMatch(h.reason??h.explanation,/布局|逐格|分支/);
+    }
+    if(n===33){
+      // No pencil notes, even contradictory ones, should change the ranking.
+      const noted=structuredClone(g);
+      noted.cells[h.cell].center=['8','9'];
+      assert.deepEqual(throneHint(p,noted),h);
+    }
+    if(n===43){
+      assert.deepEqual([h.cell,...h.remaining],[394,6]);
+      assert.match(h.walks[0].steps[3].text,/8 和 9/);
+      const advanced=structuredClone(g);
+      advanced.cells[394].value='6';
+      advanced.cells[343].value='8';
+      const next=throneHint(p,advanced);
+      assert.ok(next.cell!==394&&next.cell!==343);
+      assert.ok(next.walks[0].steps.every(e=>!e.batch));
+      assert.deepEqual(throneHint(p,g),h);
+    }
+    if(n===77){
+      assert.equal(h.walks[0].label,'锁定位置');
+      assert.deepEqual([h.cell,...h.remaining],[242,9]);
     }
     if(n===5){
       assert.deepEqual(h.group,square(589));
@@ -108,10 +130,22 @@ test('throne derives five common boxes and interleaves the remaining outlines wi
     }
   }
   assert.ok(mixed);
+  assert.ok(shortMoves>=52);
   assert.equal(boxes.size,9);
   assert.equal(filled.size,81);
   assert.deepEqual(filled,new Set([...boxes].flatMap(square)));
   assert.equal(throneHint(p,g),undefined);
+});
+test('the tenth column has only one visible height sequence after the red line',()=>{
+  const visible=new Set();
+  for(const first of [6,7])for(let second=1;second<=9;second++)
+    for(let third=1;third<=9;third++)for(const last of [2,9]){
+      const column=[first,second,third,3,1,last];
+      if(new Set(column).size!==6||second===8||third===8||third===9)continue;
+      const heights=column.filter((v,i)=>column.slice(0,i).every(x=>x<v));
+      if(heights.length===3)visible.add(heights.join());
+    }
+  assert.deepEqual([...visible],['6,7,9']);
 });
 test('the lower red lines rule out R8C2=4 using only the local witnesses',()=>{
   const digits=[1,2,3,4,5,6,7,8,9];

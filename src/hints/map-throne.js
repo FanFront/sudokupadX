@@ -1,4 +1,4 @@
-import {lowerTurn,upperTurn,rightTurn,whisperDigit,cornerDigit} from './throne-whisper.js';
+import {lowerTurn,upperTurn,rightTurn,whisperDigit,cornerDigit,lookoutDigit} from './throne-whisper.js';
 import {throneLayouts,local,nextOutline,square,sums,dots} from './throne-layout.js';
 const range=n=>Array.from({length:n},(_,i)=>i);
 const rows=range(11).map(r=>range(11).map(c=>235+50*r+c));
@@ -173,7 +173,8 @@ function model(tops){
     }
     return true;
   }
-  return {tops,cells,initial,propagate,order};
+  const peers=new Map(cells.map(i=>[i,new Set(houses.filter(h=>h.includes(i)).flat())]));
+  return {tops,cells,initial,propagate,order,houses,houseName,peers};
 }
 
 // Explore every branch needed to reject a layout. Never use a partial
@@ -249,6 +250,80 @@ function compact(events){
   return steps;
 }
 
+// Rank visible singles before reusing the constraint solver's trace.
+// Only written digits can exclude a position here, never a pencil mark.
+function visibleSingle({houses,houseName,cells,peers},read){
+  const options=[];
+  for(const h of houses){
+    if(h.length!==9)continue;
+    const open=h.filter(i=>read(i)==null);
+    for(let d=1;d<=9;d++){
+      if(h.some(i=>Number(read(i))===d))continue;
+      const possible=open.filter(i=>![...peers.get(i)].some(j=>Number(read(j))===d));
+      if(possible.length!==1)continue;
+      const [cell]=possible,blocked=open.filter(i=>i!==cell);
+      const witnesses=[];
+      while(blocked.length){
+        const hits=j=>blocked.filter(i=>peers.get(i).has(j));
+        const best=cells.filter(j=>Number(read(j))===d).sort((a,b)=>hits(b).length-hits(a).length)[0];
+        witnesses.push(best);
+        for(const i of hits(best))blocked.splice(blocked.indexOf(i),1);
+      }
+      options.push({h,open,cell,d,witnesses,cost:open.length+2*witnesses.length});
+    }
+  }
+  // A cell may see all eight other digits across different houses.
+  for(const cell of cells){
+    if(read(cell)!=null)continue;
+    const byDigit=new Map();
+    for(const j of peers.get(cell))if(read(j)!=null)byDigit.set(Number(read(j)),j);
+    if(byDigit.size!==8)continue;
+    const d=digits[511].find(v=>!byDigit.has(v));
+    const witnesses=[...byDigit.values()].sort((a,b)=>read(a)-read(b));
+    options.push({cell,d,witnesses,cost:8});
+  }
+  if(!options.length){
+    // A locked digit in the intersection can eliminate a position
+    // without propagating unrelated candidates through the board.
+    for(const h of houses.filter(h=>h.length===9)){
+      const open=h.filter(i=>read(i)==null);
+      if(open.length!==2)continue;
+      for(const d of digits[511].filter(d=>!h.some(i=>Number(read(i))===d))){
+        for(const other of houses.filter(t=>t.length===9&&!t.some(i=>Number(read(i))===d))){
+          const possible=other.filter(i=>read(i)==null&&![...peers.get(i)].some(j=>Number(read(j))===d));
+          if(possible.length<2)continue;
+          for(const excluded of open){
+            if(other.includes(excluded)||!possible.every(i=>peers.get(i).has(excluded)))continue;
+            const cell=open.find(i=>i!==excluded);
+            const blockers=[...new Set(other.filter(i=>read(i)==null&&!possible.includes(i))
+              .map(i=>[...peers.get(i)].find(j=>Number(read(j))===d)))];
+            const conclusion=local(cell)+' 填 '+d+'。';
+            const first=houseName(other)+'里，'+d+' 只能在 '+possible.map(local).join('、')+'。';
+            const last=houseName(h)+'只空两格。'+local(excluded)+' 能看到这些位置，所以 '+conclusion;
+            return {method:'map_throne',cell,level:4,adventure:true,placement:true,before:[],removed:[],
+              guidePrompt:'先看'+houseName(other)+'的空格。',sources:[...possible,...blockers,excluded],remaining:[d],reason:first+last,
+              walks:[{region:[cell],label:'锁定位置',conclusion,steps:[
+                {kind:'deduction',cells:[...possible,...blockers],text:(blockers.length?blockers.map(local).join('、')+' 已有 '+d+'。':'')+first},
+                {kind:'deduction',cells:[cell,excluded,...possible],text:last}
+              ]}]};
+          }
+        }
+      }
+    }
+  }
+  if(!options.length)return;
+  const {h,open,cell,d,witnesses}=options.sort((a,b)=>a.cost-b.cost)[0];
+  const label=h?houseName(h):"行、列和宫";
+  const conclusion=local(cell)+' 填 '+d+'。';
+  const text=!h?'同行、同列或同宫已出现 '+witnesses.map(read).join('、')+'。':witnesses.length?label+'还缺 '+d+'。'+witnesses.map(local).join('、')+' 已有 '+d+'，排除其他空格。':label+'只剩一个空格，缺少 '+d+'。';
+  const sources=!h?witnesses:witnesses.length?[...witnesses,...open.filter(i=>i!==cell)]:h.filter(i=>i!==cell);
+  return {method:'map_throne',cell,level:4,adventure:true,placement:true,before:[],removed:[],
+    guidePrompt:h?'看'+label+'还缺哪些数。':'合看同一行、列和宫里已经出现的数。',sources,remaining:[d],reason:text+conclusion,
+    walks:[{region:[cell],label:'宫内或行列唯一位置',conclusion,steps:[
+      {kind:'deduction',cells:[cell,...sources],text:text+conclusion}
+    ]}]};
+}
+
 let plans;
 export function throneHint(p,g,limit=100000){
   const read=i=>p.cells[i].given??g.cells[i].value;
@@ -282,6 +357,10 @@ export function throneHint(p,g,limit=100000){
   if(corner)return corner;
   if(outline)return outline;
 
+  const single=visibleSingle(lower.find(x=>x.tops===tops),read);
+  if(single)return single;
+  const lookout=lookoutDigit(read,solution);
+  if(lookout)return lookout;
   const split=steps.findIndex(e=>e.kind==='split');
   const direct=split<0?steps:steps.slice(0,split);
   const last=direct.find(e=>e.after===solution[e.cells[0]]&&read(e.cells[0])==null);
