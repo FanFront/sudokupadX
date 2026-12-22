@@ -2,7 +2,6 @@
 // The generated geometries contain no digits. Unlabelled groups contain
 // star cells only and must never be rendered as a complete boundary.
 import {grouping} from './galaxy-reach.js';
-import {galaxyCandidates} from './galaxyCandidates.js';
 
 const all=Array.from({length:81},(_,i)=>i);
 const row=i=>Math.floor(i/9),col=i=>i%9,box=i=>3*Math.floor(i/27)+Math.floor(col(i)/3);
@@ -32,15 +31,27 @@ function bridgeWalk(proof){
   return {region:[4],label:'为什么需要 R4C3',steps,
     conclusion:'其余旋转中心连 R1C3 都接不到。没有 R4C3 就凑不齐六个星格，所以它和彗星另一端 R5C3 都必须留给上方星系。'};
 }
-function fortyWalk(proof){
-  const options=galaxyCandidates[2];
-  const steps=options.map((h,k)=>{
-    const why=h.includes(29)?'占用了上方星系必经的 R4C3，排除。':
-      proof.sevens.includes(h)?'一个单星格和两个三星格对应 7。R6C7 也在区域内，封住 R6C6 的右侧。':
-      '三个三星格对应 9。先保留，等右侧星系定位后再检查边界。';
-    return outline(h,'和为 40 的第 '+(k+1)+' 种形状。'+why);
-  });
-  return {region:[59],label:'核对 40 的形状',steps,conclusion:'去掉占用 R4C3 的形状，只需比较 7 和 9 两类。'};
+function fortyWalks({mixed,minSize,seven,excluded}){
+  return [
+    {region:[59],label:'为什么只剩 7 和 9',steps:[
+      page([59,19,21,25,55,61],'若混用两个数字，只有 5 和 7 放得下。六个星格用去 15＋21＝36，只能再加四格，最多十格。'),
+      extent(59,mixed,'和为 40 的星系需要三个单星格时，只有这个中心能接到。第七行已有 R7C6，同一行放不下三个只用 5 和 7 的星格。'),
+      page([19,21,25,79,77,73],'第三行至少要用两个单星格，旋转后落到第九行。连同对应格，至少跨七行七列。连通至少要 7＋7－1＝'+minSize+' 格，超过十格。'),
+      page([59,50,55,61],'只用一种数字时，先去掉与 R7C6 同列的 R6C6、同行的 R7C2 和 R7C8。重新检查旋转范围，最多只能接到一个单星格。5 和 8 都需要两个。')
+    ],conclusion:'7 需要一个单星格和两个三星格，9 需要三个三星格。'},
+    {region:[59,51],label:'为什么 7 必占 R6C7',steps:[
+      page([59,25,33],'只有 R3C8 能与 R7C6 归组为 7。避开同数冲突后，另一个三星格只能是 R4C7。'),
+      ...seven.map(r=>extent(59,r,'把 R7C6 转到 '+name(r.opposite)+'。'+
+        (r.opposite===26?'R3C8 这一段只能经 R4C8 向下连接。R4C8 旋转后就是 R6C7。':
+        r.opposite===17?'R3C8 旋转后就是 R6C7，两格必须同时保留。':'R6C7 正是旋转中心。去掉这一格，上下两段就断开了。')))
+    ],conclusion:'三个中心都需要 R6C7，右侧出口被封住。'},
+    {region:[59,39],label:'核对三个 9 的位置',steps:[
+      page([59,39,49,65],'保留能接到三个互不同行、列、宫的三星格的中心。除 R7C6 和 R8C3 外，第三格可以是 R5C4 或 R6C5。三个 9 后只剩 13。'),
+      ...excluded.map(r=>page(r.core,'将 R7C6 转到 '+name(r.opposite)+'。高亮星格、对应格和必经格。'+
+        (r.stars.includes(39)?'第 4 列三格、第 7 列四格，另有两格，至少为 6＋10＋2':'按宫计算，连接格最少为 3＋1＋10')+'＝'+r.cost+'，超过 13。')),
+      page([49,59,65],'R5C4 只有上面一个中心，已超出总和。R6C5 仍有其他中心可用。')
+    ],conclusion:'只要确定是 9，就能先填三个星格，稍后再定边界。'}
+  ];
 }
 function groupedStar(start,proof){
   const {areas,joined,north,small}=proof;
@@ -53,22 +64,25 @@ function groupedStar(start,proof){
     return [nine,9,'两对同行三星格','先看 R1C5 能往哪边走，再看 R6C6 的出口。',[
       page([4,3,2,5,13],'R1C5 只能向左接到 R1C3。两格同行，必须使用两个不同数字。剩下 5、7、8、9，每个至少需要三个星格。'),
       extent(4,proof.withoutBridge[0],'如果把 R4C3 让给别人，旋转后最多只能接到三个星格。上方至少需要六个，所以 R4C3 必须留在上方。可切换分支核对。'),
-      page([59,29,25,33,49,65],'排除占用 R4C3 的形状，和为 40 的星系只剩两类。一个单星格加两个三星格对应 7，三个三星格对应 9。'),
-      page([50,49,41,51,59],'若是 7，四种边界都挡住 R6C6 的右侧。上方属于 15，下方属于 40，只能向左接 R6C5。又是一对同行的三星格。',[proof.sevens[0],areas[30][0]]),
+      page([59,29,25,33,49,65],'和为 40 的星系混用 5、7 至少需要 '+proof.bottom.minSize+' 格，却最多只能放十格。只用一个数字时，最多接到一个单星格。一个单星格加两个三星格对应 7，三个三星格对应 9。'),
+      page([50,49,41,51,59],'若是 7，三个旋转中心都挡住 R6C6 的右侧。上方属于 15，下方属于 40，只能向左接 R6C5。又是一对同行的三星格。',[areas[30][0]]),
       page([2,4,49,50],'此时只剩 5、8、9。两对各要两个不同数字，必有重复。同数星格不能分开，所以四格必须同属一个星系。'),
       extent(4,joined,'仅把 R1C5 转到 '+name(joined.opposite)+' 能连上两对。蓝色是最大范围。5 和 8 加起来只能占三个三星格，第四格迫使 9 也在这里。'),
       page([2,4,39,49,50],'这些三星格分布在第一行和中央宫，各至多填一个 9。放不下三个 9，排除 7。和为 40 的三颗三星格只能都填 9。')
-    ],[bridgeWalk(proof),fortyWalk(proof)]];
+    ],[bridgeWalk(proof),...fortyWalks(proof.bottom)]];
   }
   if(start[44]===511)return [44,2,'左侧星数不足','先假设左侧 10 的单星格填 2。它的另一颗星能放在哪里？',[
     extent(4,north,'40 占用了三个三星格。上方要容纳至少六个星格，只剩图示旋转中心。蓝色是可用范围，包含 '+north.stars.length+' 个星格。'),
-    page([36,19,55],'两个 10 分配 1 和 2。若左侧填 2，在满足总和与对称的形状里，第二颗星只能在 R3C2 或 R7C2。'),
+    page([36,19,55],'两个 10 分配 1 和 2。若左侧填 2，只考虑连通和旋转对称时，第二颗星只能在 R3C2 或 R7C2。'),
     page([3,55,19,39],'R1C5 与 R7C1 配对，紧邻的 R1C4 必须配到 R7C2。若让出 R3C2，它的对称格 R5C4 也必须让出，七个星格就只剩五个。'),
-    ...proof.cut.map(({h,best})=>page([36,...best.stars],'橙色给左边的 10。蓝色是上方还能连到最多星格的范围，只剩 '+best.stars.length+' 个，不足六个。',[best.area,h])),
-    outline(areas[44][0],'左侧三种形状都不成立。右侧必须填 2，另一个单星格是 R7C8。')
+    ...proof.cut.map(({i,best})=>extent(4,best,'若把 '+name(i)+' 留给左侧的 2，上方最大范围只剩 '+best.stars.length+' 个星格，不足六个。')),
+    page([36,44],'左侧接不到第二颗星，因此 2 必须在右侧。')
   ]];
-  if(start[61]===511)return [61,2,'配成两颗星','找与右侧标记旋转对应的单星格。',[
-    outline(areas[44][0],'右侧的 2 需要两个单星格。R5C9 与 R7C8 旋转配对，彗星另一端 R6C9 配到 R6C8。')]];
+  if(start[61]===511)return [61,2,'配成两颗星','先给右侧彗星留位置，再比较两个能接到的单星格。',[
+    page([44,53,25,61],'能与 R5C9 连通且旋转配对的单星格只有 R3C8 和 R7C8。两个 2 用去 4，只剩 6，彗星另一端 R6C9 必须保留。'),
+    page([44,53,42,43],'若向左走，彗星让 R5C7、R5C8 一起加入。它们和 R6C9 同宫，不能用 2，至少为 1＋3＋4＝8。'),
+    page([44,53,35,26,34],'向上去 R3C8 也不行。经过 R4C9 后，走 R3C9 就有三个连接格同列，走 R4C8 则有三个同宫，至少都要 8。'),
+    outline(areas[44][0],'所以另一颗星在 R7C8。两颗星旋转互换，R6C9 与 R6C8 互换。')]];
   if(start[36]===511)return [36,1,'两个 10 分配余数','右侧星系已经用掉了哪个数字？',[
     page([36,44,61],'右边的两个单星格占用了 2。左侧标记只能填 1，边界留待补和。')]];
   const seven=next(small.stars);
@@ -228,7 +242,7 @@ export function galaxyHint(start,board,rules,totals,focus){
   const {cells,weights}=rules.find(r=>r.type==='star_count');
   const comets=rules.filter(r=>r.type==='kropki').map(r=>r.cells);
   const signature=JSON.stringify([cells,weights,comets]);
-  if(cached?.signature!==signature)cached={signature,proof:grouping(galaxyCandidates,cells,cells.filter((_,k)=>weights[k]===3),comets)};
+  if(cached?.signature!==signature)cached={signature,proof:grouping(cells,cells.filter((_,k)=>weights[k]===3),comets)};
   const {proof}=cached;
   if(!proof)return;
   const pending=cells.some(i=>start[i]===511);

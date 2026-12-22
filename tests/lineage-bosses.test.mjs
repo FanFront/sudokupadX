@@ -6,7 +6,6 @@ import {readFileSync} from 'node:fs';
 import {readScl} from '../scripts/read-scl.mjs';
 import {iceRoutes} from '../src/hints/iceRoutes.js';
 import {grouping,reach} from '../src/hints/galaxy-reach.js';
-import {galaxyCandidates} from '../src/hints/galaxyCandidates.js';
 import {galaxyLayouts} from '../src/hints/galaxyLayouts.js';
 import {bindLineageGrid,lineageBoss} from '../src/hints/lineage-boss-id.js';
 import {bossHint} from '../src/hints/lineage-bosses.js';
@@ -182,11 +181,11 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           assert.match(main.steps[5].text,/只剩 1/);
         }
         if(index===59){
-          assert.deepEqual(checks.map(w=>w.steps.length),[5,20]);
+          assert.deepEqual(checks.map(w=>w.steps.length),[5,4,4,4]);
           assert.match(main.steps.at(-1).text,/放不下三个 9/);
         }
         if(index===49)assert.equal(checks[0].steps.length,4);
-        if(index===44)assert.equal(main.steps.filter(e=>e.regions.length===2).length,3);
+        if(index===44)assert.equal(main.steps.filter(e=>e.text.includes('不足六个')).length,2);
         if(index===25)assert.match(main.steps.at(-2).text,/余下三种/);
         if(index===58)assert.match(hint.step.reason,/6123、6132/);
         for(const path of hint.step.walks)for(const event of path.steps){
@@ -250,15 +249,20 @@ test('paired reach shrinks when a comet loses a partner and never wraps a row',(
 test('local galaxy deductions preserve all independently checked footprints',()=>{
   const {puzzle:p,progress:g}=fixture('a-nights-tale');
   const rules=typedConstraints(p,g),{cells,weights}=rules.find(r=>r.type==='star_count');
-  const proof=grouping(galaxyCandidates,cells,cells.filter((_,i)=>weights[i]===3),
+  const proof=grouping(cells,cells.filter((_,i)=>weights[i]===3),
     rules.filter(r=>r.type==='kropki').map(r=>r.cells));
-  assert.equal(galaxyCandidates.length,3);
+  assert.equal(proof.bottom.minSize,13);
+  assert.deepEqual(proof.bottom.excluded.map(r=>r.cost).sort(),[14,18]);
+  assert.deepEqual(proof.bottom.seven.map(r=>r.opposite),[17,26,43]);
+  assert.ok(proof.bottom.seven.every(r=>r.core.includes(51)));
+  assert.deepEqual(proof.bottom.nine.map(r=>r.opposite),[64,65,66]);
+  assert.deepEqual(proof.cut.map(c=>c.i).sort(),[19,55]);
   assert.deepEqual(proof.start.corridor,[6,5,14]);
   assert.deepEqual(proof.start.route,[15,24,23,32]);
   assert.deepEqual(proof.start.first,[6,5,14,13,12]);
   assert.deepEqual(proof.start.fives.map(r=>r.stars.slice().sort((a,b)=>a-b)),[[6,19,21]]);
   assert.deepEqual(proof.withoutBridge.map(r=>r.stars.length),[3,2]);
-  assert.deepEqual(proof.cut.map(c=>c.best.stars.length).sort(),[2,3,5]);
+  assert.deepEqual(proof.cut.map(c=>c.best.stars.length).sort(),[5,5]);
   assert.deepEqual(proof.joined.stars.filter(i=>weights[cells.indexOf(i)]===3),[2,4,39,49,50]);
   assert.deepEqual(proof.small.stars,[25,33,50]);
   for(const [key,areas] of Object.entries(proof.areas)){

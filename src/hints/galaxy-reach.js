@@ -31,16 +31,18 @@ export function reach(anchor,blocked,stars,comets){
 }
 
 const common=options=>options[0].filter(i=>options.every(h=>h.includes(i)));
-const disjoint=(a,b)=>!a.some(i=>b.includes(i));
 const canHoldNine=triples=>triples.some(a=>triples.some(b=>!sees(a,b)&&
   triples.some(c=>!sees(a,c)&&!sees(b,c))));
 
 // Lower bound for unstarred connectors. Within each house k cells
 // contribute at least 1+...+k. Never add overlapping houses together.
-function minimum(cells){
+function minimum(cells,stars=[],digit=10){
   return Math.max(...[box,col,i=>Math.floor(i/9)].map(unit=>{
     const count=Array(9).fill(0);
-    return cells.reduce((sum,i)=>sum+(++count[unit(i)]),0);
+    return cells.reduce((sum,i)=>{
+      const k=++count[unit(i)];
+      return sum+k+Number(k>=digit&&stars.some(j=>unit(j)===unit(i)));
+    },0);
   }));
 }
 
@@ -120,8 +122,109 @@ export function opening(stars,triples,comets){
   return {corridor,route,centers,room,fives,first,six:six[0],thirteen,fifteen,upper:[core,upperArea]};
 }
 
-export function grouping(candidates,stars,triples,comets){
-  const [right,left,bottom]=candidates;
+// Set iteration also visits the newly forced partners.
+function closePairs(anchor,r,cells,comets){
+  for(const i of cells){
+    cells.add(anchor+r.opposite-i);
+    for(const [a,b] of comets){
+      if(i===a)cells.add(b);
+      if(i===b)cells.add(a);
+    }
+  }
+}
+
+// Every legal region contains the images and comet partners of its
+// stars, plus each bottleneck separating any of those cells.
+function mandatory(anchor,r,seed,comets){
+  const must=new Set(seed);
+  for(;;){
+    const n=must.size;
+    closePairs(anchor,r,must,comets);
+    for(const x of r.area)if(!must.has(x)){
+      const seen=new Set([anchor]);
+      for(const i of seen)for(const j of adj[i])if(j!==x&&r.area.includes(j))seen.add(j);
+      if([...must].some(i=>!seen.has(i)))must.add(x);
+    }
+    if(n===must.size)return [...must].sort((a,b)=>a-b);
+  }
+}
+
+// Once the star group is fixed, only sums used for later arithmetic
+// need exact boundaries. Extend by adjacent mirror pairs within budget.
+function borders(anchor,rooms,digit,total,comets){
+  const results=[];
+  for(const r of rooms){
+    const budget=total-r.stars.length*digit,seen=new Set();
+    function extend(seed){
+      const cells=new Set(seed);
+      closePairs(anchor,r,cells,comets);
+      const h=[...cells].sort((a,b)=>a-b),key=h.join();
+      if(seen.has(key))return;
+      seen.add(key);
+      const blanks=h.filter(i=>!r.stars.includes(i));
+      if(minimum(blanks,r.stars,digit)>budget)return;
+      const reached=new Set([anchor]),edge=new Set();
+      for(const i of reached)for(const j of adj[i]){
+        if(cells.has(j))reached.add(j);
+        else if(r.area.includes(j))edge.add(j);
+      }
+      if(reached.size===cells.size&&9*blanks.length>=budget)results.push(h);
+      for(const j of edge)extend([...h,j]);
+    }
+    extend(r.core);
+  }
+  return results;
+}
+
+function roomsFor(anchor,seed,blocked,stars,comets){
+  const walls=[...blocked,...stars.filter(i=>!seed.includes(i))];
+  return reach(anchor,walls,stars,comets).filter(r=>r.stars.length===seed.length)
+    .map(r=>({...r,core:mandatory(anchor,r,seed,comets)}));
+}
+
+function forty(blocked,stars,triples,comets){
+  const singles=h=>h.filter(i=>!triples.includes(i));
+  const rooms=reach(59,blocked,stars,comets);
+  // Only 5+7 could share the sum. Three singles require the center
+  // at R6C5. At least two are in row 3, forcing a 7 by 7 span.
+  const mixed=rooms.filter(r=>singles(r.stars).length>=3);
+  if(mixed.length!==1||mixed[0].opposite!==39)return;
+  const row=i=>Math.floor(i/9);
+  const high=singles(mixed[0].stars).filter(i=>row(i)!==row(59));
+  // At most one more single fits the anchor row. Every connected
+  // set spans its rows and columns with at least width+height-1 cells.
+  const span=(cells,f)=>Math.max(...cells.map(f))-Math.min(...cells.map(f));
+  let minSize=Infinity;
+  for(const i of high)for(const j of high)if(i<j){
+    const cells=withImages(59,mixed[0],[59,i,j]);
+    minSize=Math.min(minSize,1+span(cells,row)+span(cells,col));
+  }
+  if(!Number.isFinite(minSize)||minSize<=6+(40-3*5-3*7))return;
+  const pure=reach(59,[...blocked,...stars.filter(i=>i!==59&&sees(i,59))],stars,comets)
+    .filter(r=>r.stars.length>=3);
+  if(pure.some(r=>singles(r.stars).length>1))return;
+  const groups=new Map();
+  for(const r of pure)for(const i of r.stars)for(const j of r.stars){
+    if(i>=j||i===59||j===59||sees(i,j))continue;
+    const seed=[i,j,59].sort((a,b)=>a-b);
+    groups.set(seed.join(),seed);
+  }
+  const seven=[],nine=[],excluded=[];
+  for(const seed of groups.values()){
+    for(const r of roomsFor(59,seed,blocked,stars,comets)){
+      if(singles(seed).length)seven.push(r);
+      else{
+        const cost=minimum(r.core.filter(i=>!stars.includes(i)));
+        if(cost>13)excluded.push({...r,cost});
+        else nine.push(r);
+      }
+    }
+  }
+  if(!seven.length||!nine.length)return;
+  return {mixed:mixed[0],minSize,seven,nine,excluded};
+}
+
+export function grouping(stars,triples,comets){
   const start=opening(stars,triples,comets);
   if(!start)return;
   const {thirteen,fifteen,upper}=start;
@@ -131,10 +234,10 @@ export function grouping(candidates,stars,triples,comets){
   // smallest multiplicities require six starred cells in this galaxy.
   const withoutBridge=north([29]);
   if(!withoutBridge.length||withoutBridge[0].stars.length>=6)return;
-  const open=bottom.filter(h=>!h.includes(29));
-  const sevens=open.filter(h=>h.includes(25)),nines=open.filter(h=>!h.includes(25));
-  if(!sevens.length||!nines.length)return;
-  const sevenWall=common(sevens),nineWall=common(nines);
+  const reservedNorth=[2,3,4,29,38];
+  const bottom=forty([...fixed.filter(i=>i!==59),...reservedNorth],stars,triples,comets);
+  if(!bottom)return;
+  const sevenWall=common(bottom.seven.map(r=>r.core)),nineWall=common(bottom.nine.map(r=>r.core));
   if(![25,33,51].every(i=>sevenWall.includes(i))||![49,59,65].every(i=>nineWall.includes(i)))return;
   // A 7 at the bottom would force two unequal pairs into one galaxy.
   // Four triples exceed the 5+8 quota, so that galaxy must contain 9.
@@ -142,20 +245,26 @@ export function grouping(candidates,stars,triples,comets){
   if(joined.length!==1||canHoldNine(joined[0].stars.filter(i=>triples.includes(i))))return;
   const viable=north(nineWall).filter(r=>r.stars.length>=6);
   if(viable.length!==1||viable[0].stars.includes(25))return;
-  const twos=left.filter(h=>h.some(i=>i!==36&&stars.includes(i)));
-  const cut=twos.map(h=>({h,best:north([...nineWall,...h])[0]}));
+  const ten=(a,seed)=>roomsFor(a,seed,[...fixed.filter(i=>i!==a&&(a!==44||i!==53)),
+    ...reservedNorth,...nineWall],stars,comets);
+  const targets=stars.filter(i=>!triples.includes(i)&&!fixed.includes(i)&&!reservedNorth.includes(i));
+  const partners=a=>targets.filter(i=>!sees(i,a)).flatMap(i=>ten(a,[a,i]));
+  const left=[...new Set(partners(36).flatMap(r=>r.stars))].filter(i=>i!==36);
+  const cut=left.map(i=>({i,best:north([...nineWall,i])[0]}));
   if(!cut.length||cut.some(c=>!c.best||c.best.stars.length>=6))return;
-  const east=right.filter(h=>h.includes(61));
-  if(east.length!==1)return;
+  const east=borders(44,partners(44),2,10,comets);
+  if(east.length!==1||!east[0].includes(61))return;
   const reserved=[...fixed,...nineWall,...east[0],2,3,4,29,38];
   const small=reach(25,reserved,stars,comets).filter(r=>r.stars.length>=3);
   if(small.length!==1||small[0].stars.length!==3||![25,33,50].every(i=>small[0].stars.includes(i)))return;
   // R3C8 must retain its opposite. In the north all seven available
   // stars are needed for 5 and 8, so their images are mandatory too.
+  const nines=borders(59,bottom.nine,9,40,comets);
   const south=nines.filter(h=>!h.includes(small[0].opposite));
   const required=viable[0].stars.flatMap(i=>[i,4+viable[0].opposite-i]);
-  const west=left.filter(h=>disjoint(h,required));
+  const westRooms=roomsFor(36,[36],[...fixed.filter(i=>i!==36),...required,...nineWall],stars,comets);
+  const west=borders(36,westRooms,1,10,comets);
   if(!south.length||!west.length)return;
-  return {start,withoutBridge,north:viable[0],joined:joined[0],sevens,nines,cut,small:small[0],
+  return {start,withoutBridge,north:viable[0],joined:joined[0],bottom,nines,cut,small:small[0],
     areas:{6:upper,15:[thirteen],30:[fifteen],36:west,44:east,59:south}};
 }

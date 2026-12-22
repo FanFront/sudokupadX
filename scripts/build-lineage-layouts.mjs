@@ -1,6 +1,5 @@
 // Generate candidate geometries from public clues alone. No puzzle input,
 // stored solution or player progress is available to this script.
-import { opening } from "../src/hints/galaxy-reach.js";
 import { writeFileSync } from "node:fs";
 function save(name, rows) {
   const file = new URL("../src/hints/" + name + ".js", import.meta.url);
@@ -273,8 +272,6 @@ function save(name, rows) {
   }
   let arr = [44, 36, 15, 30, 6, 59], taken = [], used = [], packets = [];
   combine(0, 0);
-  // Preserve intermediate footprints for replay, before requiring the
-  // unlabelled stars to fit. No digit placements are written to the client.
   function fits(cells,op,total) {
     const extra=cells.filter(i=>!one.includes(i)&&!three.includes(i));
     const stars=op.ds.reduce((a,b)=>a+b,0);
@@ -283,17 +280,6 @@ function save(name, rows) {
       return extra.reduce((n,i)=>n+(++count[unit(i)]),stars)<=total;
     });
   }
-  // Late clues use only their own bounds and cells already occupied
-  // by the early clues. Do not project the completed tilings into hints.
-  const {thirteen,fifteen,upper}=opening([...one,...three],three,comets);
-  const shared=[...thirteen,...fifteen,...upper[0].filter(i=>upper.every(h=>h.includes(i)))];
-  const late=[44,36,59].map(i=>{
-    const blocked=new Set([...shared,...[36,44,53,59].filter(j=>j!==i&&!(i===44&&j===53))]);
-    return groups[i].filter(([h,ops])=>!h.some(j=>blocked.has(j))&&ops.some(op=>
-      i===59?!(op.mask&47):op.mask===1||op.mask===2
-    )).map(([h])=>h);
-  });
-  save('galaxyCandidates',late);
   const done = [], memo = new Set();
   for (const p of packets) finish(p, p.reduce((m, x) => m ^ x[1].mask, 511));
   // Only the cells covered by a printed sum and the grouping of stars
