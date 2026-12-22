@@ -47,9 +47,6 @@ export function reach(anchor,blocked,stars,comets,required=[]){
 }
 
 const common=options=>options[0].filter(i=>options.every(h=>h.includes(i)));
-const canHoldNine=triples=>triples.some(a=>triples.some(b=>!sees(a,b)&&
-  triples.some(c=>!sees(a,c)&&!sees(b,c))));
-
 // Lower bound for unstarred connectors. Within each house k cells
 // contribute at least 1+...+k. Never add overlapping houses together.
 function minimum(cells,stars=[],digit=10){
@@ -470,16 +467,65 @@ function splitStars(remaining,triples,north){
   return {forced,rowThree,left,right,digit:groups[0]};
 }
 
+// The top horizontal triple rotates into a horizontal run starting
+// at the image of R1C5. Only test endpoints of runs that actually fit.
+function topEnds(free,required){
+  return all.filter(j=>col(j)<=6&&[2,3,4,...required].every(i=>free.has(mirror(4,j,i))));
+}
+
+// With the comet excluded, the left vertical passage is the only
+// route to six stars. Each possible image of that passage lies on the
+// far side of an entire column of unavailable cells.
+function bridgeCuts(fixed,stars,comets){
+  if(!comets.some(p=>p.includes(29)&&p.includes(38)))return;
+  const free=new Set(all.filter(i=>![...fixed,29,38].includes(i)));
+  const passage=[28,37,46];
+  const stops=passage.map(i=>{
+    const open=new Set(free);
+    open.delete(i);
+    const near=connected(4,open);
+    return stars.filter(j=>near.has(j));
+  });
+  if(stops.some(h=>h.length>=6))return;
+  const ends=topEnds(free,passage);
+  const cuts=[];
+  for(const j of ends){
+    const target=mirror(4,j,46);
+    const wall=[[47,56,65,74],[48,57,66,75]].find(line=>{
+      if(line.some(i=>free.has(mirror(4,j,i))))return false;
+      const open=new Set(free);
+      for(const i of line)open.delete(i);
+      return !connected(4,open).has(target);
+    });
+    if(!wall)return;
+    cuts.push({j,target,wall,images:wall.map(i=>mirror(4,j,i))});
+  }
+  if(!cuts.length)return;
+  return {passage,stops,cuts};
+}
+
+// Under 7, the two pairs force a 9 into the same galaxy. Apart from
+// R8C3 the remaining triples occupy just row one and the middle box.
+function joinedPairs(blocked,triples){
+  const free=new Set(all.filter(i=>!blocked.includes(i)));
+  const available=triples.filter(i=>free.has(i));
+  const outside=available.filter(i=>i>=9&&box(i)!==4);
+  if(outside.length!==1||outside[0]!==65)return;
+  const ends=topEnds(free,[29,38]);
+  const pair=ends.filter(j=>[49,50].every(i=>free.has(mirror(4,j,i))));
+  if(pair.length!==1)return;
+  const opposite=pair[0],conflict=mirror(4,opposite,outside[0]);
+  if(free.has(conflict))return;
+  return {available,ends,opposite,conflict};
+}
+
 export function grouping(stars,triples,comets){
   const start=opening(stars,triples,comets);
   if(!start)return;
   const {thirteen,fifteen,upper}=start;
   const fixed=[...fifteen,...thirteen,...common(upper),36,44,53,59];
-  const north=(extra,required=[])=>reach(4,[...fixed,...extra],stars,comets,[2,...required]);
-  // R1C5 and R1C3 are different. Among 5,7,8,9 even the two
-  // smallest multiplicities require six starred cells in this galaxy.
-  const withoutBridge=north([29]);
-  if(!withoutBridge.length||withoutBridge[0].stars.length>=6)return;
+  const bridge=bridgeCuts(fixed,stars,comets);
+  if(!bridge)return;
   const reservedNorth=[2,3,4,29,38];
   const bottom=forty([...fixed.filter(i=>i!==59),...reservedNorth],stars,triples,comets);
   if(!bottom)return;
@@ -487,8 +533,8 @@ export function grouping(stars,triples,comets){
   if(![25,33,51].every(i=>sevenWall.includes(i))||![49,59,65].every(i=>nineWall.includes(i)))return;
   // A 7 at the bottom would force two unequal pairs into one galaxy.
   // Four triples exceed the 5+8 quota, so that galaxy must contain 9.
-  const joined=north(sevenWall,[29,49,50]);
-  if(joined.length!==1||canHoldNine(joined[0].stars.filter(i=>triples.includes(i))))return;
+  const joined=joinedPairs([...fixed,...sevenWall],triples);
+  if(!joined)return;
   const geometry=northernGroup([...fixed,...nineWall],reservedNorth,stars,comets);
   if(!geometry)return;
   const upperGroup=geometry.north;
@@ -516,6 +562,6 @@ export function grouping(stars,triples,comets){
   const westRooms=tenRooms(36,[36],[...fixed.filter(i=>i!==36),...required,...nineWall],stars,comets);
   const west=borders(36,westRooms,1,10,comets);
   if(!south.length||!west.length)return;
-  return {start,right,eastRooms,westRooms,withoutBridge,geometry,north:upperGroup,joined:joined[0],bottom,nines,cut,split,exit:exits[0],
+  return {start,right,eastRooms,westRooms,bridge,geometry,north:upperGroup,joined,bottom,nines,cut,split,exit:exits[0],
     areas:{6:upper,15:[thirteen],30:[fifteen],36:west,44:east,59:south}};
 }

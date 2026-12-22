@@ -21,16 +21,36 @@ function extent(anchor,r,text){
   return {...page([anchor,r.opposite,...r.stars.filter(i=>i!==anchor&&i!==r.opposite)],text,[r.area]),
     traces:[[anchor,r.opposite]]};
 }
-function bridgeWalk(proof){
+function bridgeWalk({bridge}){
+  const {passage,stops,cuts}=bridge;
   const steps=[
-    page([4,3,2,5,13],'R1C5 的上方是盘外，右边和下方属于 28。它只能经 R1C4 接到 R1C3。两个三星格同行，必须用不同数字。'),
-    page([2,4,29,38],'1、2、3、4、6 已各有归属。5、7、8、9 分别需要 3、3、4、3 个星格，两个不同数字至少占六个星格。'),
-    page([4,29,38],'暂时封住 R4C3。把 R1C5 转到另一格后，同时删掉对面越界、已占用或与起点断开的格子。彗星两端也必须同进同退。'),
-    ...proof.withoutBridge.map(r=>extent(4,r,'把 R1C5 转到 '+name(r.opposite)+'。蓝色是最大可达范围，只能碰到 '+list(r.stars)+'，共 '+r.stars.length+' 个星格。'))
+    page([4,3,2,5,13],'R1C5 只能向左接到 R1C3。它们同行，用两个不同数字。余下 5、7、8、9 各至少占三个星格，上方至少要六个。'),
+    page([29,38,...stops[0]],'暂时把 R4C3 和彗星另一端 R5C3 留给别人。上方只能接到 '+list(stops[0])+' 四个星格，除非向下穿过第二列。'),
+    page(passage,'左边 R5C1 属于 10，右边被彗星挡住。要下去就必须连用 R4C2、R5C2、R6C2。取走其中任意一格，路都会断。'),
+    page([2,3,4,...passage],'旋转后，第一行三格仍然横排。以左端为起点，向右三列、向上三至五行，还要放得下竖排三格。'),
+    page(cuts.map(c=>c.j),'只有这四个左端能同时放下两排。下面逐个检查。蓝圈是想穿过的格子，橙圈是它们被占用的对应格。'),
+    ...cuts.map(({j,target,wall,images})=>{
+      const inside=images.filter(i=>i>=0);
+      const why=inside.length===4?'对应格都已占用。':'对应格中有 '+(4-inside.length)+' 格越界，其余已占用。';
+      return {...page([4,j,46,target,...wall,...inside],'若 R1C5 转到 '+name(j)+'，R6C2 就要转到 '+name(target)+'。'+why+'第 '+(col(wall[0])+1)+' 列下方被封，无法接过去。'),starGroups:[wall,inside]};
+    })
   ];
   return {region:[4],label:'为什么需要 R4C3',steps,
-    conclusion:'其余旋转中心连 R1C3 都接不到。没有 R4C3 就凑不齐六个星格，所以它和彗星另一端 R5C3 都必须留给上方星系。'};
+    conclusion:'四个位置都无法把上下两段连起来。上方必须保留 R4C3 和彗星另一端 R5C3。'};
 }
+
+function joinedWalk({available,ends,opposite,conflict}){
+  return {region:[49,50],label:'三个 9 能放在哪',steps:[
+    page([2,4,49,50],'假如 40 用了 7，两对同行的三星格必须共属一个星系。5 和 8 合起来只有三个三星格，第四格迫使 9 加入。'),
+    page(available,'剩余三星格中，第一行至多放一个 9，中央宫也至多放一个。第三个 9 必须在 R8C3。'),
+    page([2,3,4,29,38],'旋转第一行三格，以 R1C5 的对应格作左端。向右两列、向上三行和四行，还要留出彗星两端的位置。'),
+    page(ends,'盘面上能同时容纳这五格的左端只有 '+list(ends)+'。再把 R6C5 和 R6C6 一起转过去。'),
+    page([45,54,63,72,50],'左端不能在第一列。R6C6 比 R1C5 靠右一列，转过去后会落到左端以外，超出棋盘。'),
+    page([77,49,50,31,32],'若左端在 R9C6，R6C5 和 R6C6 会转到 R4C6、R4C5。它们已分别属于 13 和 15。'),
+    page([4,opposite,65,conflict],'只剩 '+name(opposite)+'。这时必需的 R8C3 会转到 '+name(conflict)+'，那里已经是 28 的一部分。')
+  ],conclusion:'第三个 9 无处安放，40 不能用 7。'};
+}
+
 function fortyWalks({layers,near,lone,seven,excluded}){
   return [
     {region:[59],label:'为什么只剩 7 和 9',steps:[
@@ -114,13 +134,13 @@ function groupedStar(start,proof){
       [{region:[59],label:'比较边界',steps:proof.nines.map(h=>outline(h,'只看星格。三个三星格的位置不随外边界变化。')),conclusion:'边界暂时保留。'}]];
     return [nine,9,'两对同行三星格','先看 R1C5 能往哪边走，再看 R6C6 的出口。',[
       page([4,3,2,5,13],'R1C5 只能向左接到 R1C3。两格同行，必须使用两个不同数字。剩下 5、7、8、9，每个至少需要三个星格。'),
-      extent(4,proof.withoutBridge[0],'如果把 R4C3 让给别人，旋转后最多只能接到三个星格。上方至少需要六个，所以 R4C3 必须留在上方。可切换分支核对。'),
+      page([29,38,...proof.bridge.passage],'不经过 R4C3，上方就得穿过第二列的三格。但四个旋转位置都会断路。切换「为什么需要 R4C3」可核对。'),
       page([59,29,25,33,49,65],'和为 40 的星系若混用 5 和 7，至少要五个连接格，却只剩 4。只用一个数字时，可用单星格都在第三行，最多取一个。一个单星格加两个三星格对应 7，三个三星格对应 9。'),
       page([50,49,41,51,59],'若是 7，三个旋转中心都挡住 R6C6 的右侧。上方属于 15，下方属于 40，只能向左接 R6C5。又是一对同行的三星格。',[areas[30][0]]),
       page([2,4,49,50],'此时只剩 5、8、9。两对各要两个不同数字，必有重复。同数星格不能分开，所以四格必须同属一个星系。'),
-      extent(4,joined,'仅把 R1C5 转到 '+name(joined.opposite)+' 能连上两对。蓝色是最大范围。5 和 8 加起来只能占三个三星格，第四格迫使 9 也在这里。'),
-      page([2,4,39,49,50],'这些三星格分布在第一行和中央宫，各至多填一个 9。放不下三个 9，排除 7。和为 40 的三颗三星格只能都填 9。')
-    ],[bridgeWalk(proof),...fortyWalks(proof.bottom)]];
+      page(joined.available,'5 和 8 合起来只有三个三星格，第四格迫使 9 加入。第一行和中央宫各至多放一个 9，所以还要接到 R8C3。'),
+      page([4,joined.opposite,65,joined.conflict],'同时容纳两对和彗星时，R1C5 只能转到 R9C2。R8C3 就会转到已占用的 R2C4。放不下三个 9，排除 7，40 只能用 9。')
+    ],[bridgeWalk(proof),...fortyWalks(proof.bottom),joinedWalk(joined)]];
   }
   if(start[44]===511)return [44,2,'左侧星数不足','先假设左侧 10 的单星格填 2。它的另一颗星能放在哪里？',[
     extent(4,north,'40 占用了三个三星格。上方要容纳至少六个星格，只剩图示旋转中心。蓝色是可用范围，包含 '+north.stars.length+' 个星格。'),

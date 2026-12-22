@@ -189,7 +189,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         }
         if(index===12)assert.deepEqual(checks[0].steps.at(-1).traces,[[6,13]]);
         if(index===59){
-          assert.deepEqual(checks.map(w=>w.steps.length),[5,4,4,4,5]);
+          assert.deepEqual(checks.map(w=>w.steps.length),[9,4,4,4,5,7]);
           assert.match(main.steps.at(-1).text,/放不下三个 9/);
         }
         if(index===49)assert.equal(checks[0].steps.length,4);
@@ -301,14 +301,18 @@ test('local galaxy deductions preserve all independently checked footprints',()=
   assert.equal(proof.start.five.cost,10);
   assert.deepEqual(proof.start.five.cells,[5,6,13,14,20,21,22,29,38]);
   assert.deepEqual(proof.start.starts,[5,6,9,10,11,12]);
-  assert.deepEqual(proof.withoutBridge.map(r=>r.stars.length),[3,2]);
+  assert.deepEqual(proof.bridge.stops.map(h=>h.length),[4,4,4]);
+  assert.deepEqual(proof.bridge.cuts.map(c=>c.j),[50,67,75,76]);
+  assert.deepEqual(proof.bridge.cuts.map(c=>c.target),[8,25,33,34]);
   assert.deepEqual(proof.cut.map(c=>c.image).sort((a,b)=>a-b),[3,39]);
   assert.deepEqual(proof.geometry.ends,[45,54,72,73]);
   assert.deepEqual(proof.geometry.starts,[0,1]);
   assert.deepEqual(proof.split.forced,[19,21,29,55]);
   assert.deepEqual(proof.split.rowThree,[19,21,25]);
   assert.equal(proof.exit,51);
-  assert.deepEqual(proof.joined.stars.filter(i=>weights[cells.indexOf(i)]===3),[2,4,39,49,50]);
+  assert.deepEqual(proof.joined.available,[2,4,39,49,50,65]);
+  assert.deepEqual(proof.joined.ends,[45,54,63,72,73,77]);
+  assert.equal(proof.joined.conflict,12);
   assert.deepEqual(proof.split.right,[25,33,50]);
   for(const [key,areas] of Object.entries(proof.areas)){
     const expected=new Set(galaxyLayouts.map(l=>l.find(h=>h.includes(+key)).join()));
@@ -376,4 +380,24 @@ test('row-three quota groups agree with every independent tiling and all-center 
       assert.deepEqual(new Set(footprint.filter(i=>cells.includes(i))),new Set(group));
     }
   }
+});
+
+test('bridge cut and forced ninth star agree with unrestricted half-turn checks',()=>{
+  const {puzzle:p,progress:g}=fixture('a-nights-tale');
+  const rules=typedConstraints(p,g),{cells,weights}=rules.find(r=>r.type==='star_count');
+  const comets=rules.filter(r=>r.type==='kropki').map(r=>r.cells);
+  const {start,bridge,bottom,joined}=grouping(cells,cells.filter((_,i)=>weights[i]===3),comets);
+  const fixed=[...start.fifteen,...start.thirteen,...start.upper[0],36,44,53,59];
+  const blocked=[...fixed,29,38];
+  assert.ok(reach(4,blocked,cells,comets,[2]).every(r=>r.stars.length<6));
+  assert.deepEqual(reach(4,blocked,cells,comets,[2,3,...bridge.passage]),[]);
+  for(const cut of bridge.cuts){
+    assert.ok(cut.images.every(i=>i===-1||blocked.includes(i)));
+    assert.ok(!cut.wall.includes(cut.target));
+  }
+  const wall=bottom.seven[0].core.filter(i=>bottom.seven.every(r=>r.core.includes(i)));
+  const required=[2,3,29,38,49,50];
+  const ranges=reach(4,[...fixed,...wall],cells,comets,required);
+  assert.deepEqual(ranges.map(r=>r.opposite),[joined.opposite]);
+  assert.deepEqual(reach(4,[...fixed,...wall],cells,comets,[...required,65]),[]);
 });
