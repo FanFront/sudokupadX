@@ -50,6 +50,20 @@ fn write_json(path: &Path, value: &Value) -> Result<(), String> {
     fs::write(path, body + "\n").map_err(|e| format!("write {}: {}", path.display(), e))
 }
 
+fn count_givens(puzzle: &Value) -> usize {
+    puzzle
+        .get("cells")
+        .and_then(|v| v.as_array())
+        .map(|rows| {
+            rows.iter()
+                .filter_map(|row| row.as_array())
+                .flatten()
+                .filter(|cell| cell.get("value").and_then(|v| v.as_str()).is_some())
+                .count()
+        })
+        .unwrap_or(0)
+}
+
 fn run_pack(pack: &Pack) -> Result<(), String> {
     let out_dir = Path::new(&pack.output_dir);
     fs::create_dir_all(out_dir).map_err(|e| format!("mkdir {}: {}", out_dir.display(), e))?;
@@ -70,25 +84,43 @@ fn run_pack(pack: &Pack) -> Result<(), String> {
             .and_then(|v| v.as_str())
             .unwrap_or(&id)
             .to_string();
+        let primary_variant = recipe
+            .variants
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "classic".to_string());
+        let givens = count_givens(&response.puzzle);
+
         catalog_entries.push(json!({
             "id": id,
             "title": title,
             "file": format!("{}/{}.json", pack.output_dir.trim_start_matches("public/"), id),
             "size": recipe.size,
             "tier": recipe.tier,
+            "variant": primary_variant,
             "variants": recipe.variants,
             "generator": "rust-sudokupadx-core"
         }));
         validation_items.push(json!({
             "id": id,
+            "variant": primary_variant,
+            "rule": primary_variant,
             "size": recipe.size,
-            "tier": recipe.tier,
+            "minimumTier": recipe.tier,
+            "givens": givens,
             "variants": recipe.variants,
             "details": response.details
         }));
     }
 
-    write_json(&out_dir.join("catalog-entries.json"), &Value::Array(catalog_entries))?;
+    write_json(
+        &out_dir.join("catalog-entries.json"),
+        &json!({
+            "engine": "rust-sudokupadx-core",
+            "pack": pack.name,
+            "items": catalog_entries
+        }),
+    )?;
     write_json(
         &out_dir.join("validation.json"),
         &json!({

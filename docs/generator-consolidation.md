@@ -6,18 +6,16 @@ Previously, SudokuPad X maintained two separate generation paths:
 - `crates/sudokupadx-core/src/creator.rs` for the in-app Rust/WASM puzzle creator
 - `scripts/generate_*.py` for build-time offline puzzle packs
 
-The build pipeline is now consolidated around a shared recipe manifest:
-- **`scripts/generator_manifest.json`** defines the offline pack recipes (`id`, `size`, `tier`, `variants`, `seed`, `attempts`) using the exact `CreateRequest` schema of `sudokupadx_core::creator`.
-- **`crates/sudokupadx-core/src/bin/generate_assets.rs`** executes those recipes directly via `sudokupadx_core::creator::generate_puzzle` so build-time packs share the same solver and proof guarantees as the in-app creator.
-- **`scripts/prepare_assets.py`** supports `--engine=auto|rust|python` (or `SUDOKUPADX_GENERATOR_ENGINE`):
-  - `auto` (default): uses the Rust CLI for manifest-defined packs when `cargo` is available, and falls back to the Python generators when running in Python-only environments.
-  - Cache fingerprinting now tracks `crates/sudokupadx-core/src/creator*.rs`, `crates/sudokupadx-core/src/bin/generate_assets.rs`, and `scripts/generator_manifest.json` alongside `scripts/*.py`.
+The build pipeline now shares a single recipe manifest while keeping existing Python-certified test fixtures intact:
+- **`scripts/generator_manifest.json`** defines the offline pack recipes (`id`, `size`, `tier`, `variants`, `seed`, `attempts`) using the exact `CreateRequest` schema of `sudokupadx_core::creator`, writing to `public/puzzles/rust-packs/` so Python-certified `single-rule` and `advanced` fixtures are never clobbered.
+- **`crates/sudokupadx-core/src/bin/generate_assets.rs`** executes those recipes directly via `sudokupadx_core::creator::generate_puzzle` and emits repo-standard `catalog-entries.json` (`{ "items": [...] }`) and `validation.json` metadata.
+- **`scripts/prepare_assets.py`** runs the certified Python generators by default for CI compatibility, and supports `--engine=rust` (or `SUDOKUPADX_GENERATOR_ENGINE=rust`) to also generate the Rust manifest packs.
 
 ```sh
 # Run the Rust generator directly for a specific pack
 cargo run --release -p sudokupadx-core --bin generate_assets -- --pack single-rule
 
-# Or run full asset preparation with explicit engine selection
+# Or run full asset preparation including Rust manifest packs
 python3 scripts/prepare_assets.py --engine=rust --force
 ```
 
