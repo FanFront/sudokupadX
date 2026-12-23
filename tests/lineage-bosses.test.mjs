@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readScl} from '../scripts/read-scl.mjs';
-import {iceRank,iceSurvivors} from '../src/hints/lineage-openings.js';
-import {iceRoutes as runtimeRoutes,overfullColumn} from '../src/hints/ice-geometry.js';
+import {iceSurvivors} from '../src/hints/lineage-openings.js';
+import {iceRoutes as runtimeRoutes} from '../src/hints/ice-geometry.js';
 import {endpointProof,ice} from '../src/hints/iceEndpoints.js';
 import {iceRoutes as referenceRoutes} from '../src/hints/iceRoutes.js';
 import {approaches,grouping,reach} from '../src/hints/galaxy-reach.js';
@@ -136,11 +136,11 @@ test('ice routes visit every dry cell once and turn only on dry cells',()=>{
   const ice=new Set(readScl(input.trim()).data.o.map(({ct:[r,c]})=>9*Math.floor(r)+Math.floor(c)));
   const iceRoutes=runtimeRoutes();
   assert.equal(iceRoutes,runtimeRoutes());
-  assert.deepEqual(iceRoutes,referenceRoutes.filter(r=>r.total===15));
-  const fifteen=iceRoutes.filter(r=>r.total===15);
-  assert.equal(fifteen.length,9);
-  assert.deepEqual(fifteen.map(overfullColumn).filter(Boolean).map(c=>c.c),[2,2,2,3,6]);
-
+  assert.equal(iceRoutes.length,2);
+  for(const route of iceRoutes){
+    assert.deepEqual(route.segments.flat().slice(0,10),[0,1,2,3,4,5,6,7,16,25]);
+    assert.ok(route.segments.flat().indexOf(47)<route.segments.flat().indexOf(73));
+  }
   for(const r of referenceRoutes.filter(r=>r.total===14))
     assert.ok(r.segments.some(s=>s.length===5&&new Set(s).size===5&&s.every(i=>!ice.has(i))));
   for(const r of referenceRoutes.filter(r=>r.total===16)){
@@ -164,20 +164,20 @@ test('ice routes visit every dry cell once and turn only on dry cells',()=>{
     }
   }
 });
-test('ice waypoint bounds agree with every generated order before digit solving',()=>{
+test('local pair and sum restrictions preserve all viable orders from the unrestricted table',()=>{
   const expected=[];
-  for(const route of runtimeRoutes().filter(r=>r.total===15)){
-    for(const cell of [47,42,25,73]){
-      const ranks=route.marks.map(m=>9-m.indexOf(cell));
-      const {min,max}=iceRank(route,cell);
-      assert.deepEqual([min,max],[Math.min(...ranks),Math.max(...ranks)]);
-    }
-    for(const order of route.marks){
-      const marks=order.slice().reverse();
-      if(marks.indexOf(47)<5||marks.indexOf(73)!==4)continue;
-      if(route.segments.some(s=>s.length===2&&s.includes(42)&&s.includes(51))&&marks.indexOf(42)<6)continue;
-      expected.push({route,marks});
-    }
+  const routes=referenceRoutes.filter(r=>r.total===15);
+  assert.equal(routes.length,9);
+  for(const route of routes)for(const order of route.marks){
+    const marks=order.slice().reverse();
+    const a=marks.indexOf(73)+1,b=marks.indexOf(47)+1;
+    assert.equal(Math.abs(a-b),1);
+    // R9C2 shares a five-cell sum of 17. R6C3 and its partner
+    // cannot reuse either digit from the pair in the bottom-left box.
+    if(a+1+2+3+4>17||b<6)continue;
+    if(![[6,9],[7,8]].some(pair=>![a,b,15-b].some(d=>pair.includes(d))))continue;
+    if(route.segments.some(s=>s.every(i=>i%9===2)&&s.length===3))continue;
+    expected.push({route,marks});
   }
   assert.equal(expected.length,5);
   assert.deepEqual(iceSurvivors(),expected);
@@ -246,19 +246,17 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           assert.ok(main.steps.some(e=>e.traces?.length===2));
         }
         if(n===2||n===3){
-          assert.deepEqual(checks.map(w=>w.steps.length),n===2?[6,1,1,2,3]:[4,4]);
-          for(const e of checks.flatMap(w=>w.steps)){
+          assert.deepEqual(checks.map(w=>w.steps.length),n===2?[6,4,7]:[]);
+          assert.doesNotMatch(JSON.stringify(hint.step.walks),/条路线|排法|同列总和/);
+          assert.match(main.steps.at(-1).text,n===2?/排第 8/:/只能是 5/);
+          for(const e of hint.step.walks.flatMap(w=>w.steps)){
             assert.equal(e.kind,'deduction');
             assert.equal(e.waypoints,undefined);
-            if(!e.traces)continue;
-            if(e.traces.length>1){
-              assert.equal(new Set(e.traces.flat().map(i=>i%9)).size,1);
-              assert.match(e.text,/同列.*最多/);
-              continue;
+            for(const trace of e.traces||[])for(let j=1;j<trace.length;j++){
+              const i=trace[j-1],k=trace[j];
+              assert.equal(Math.abs(i%9-k%9)+Math.abs(Math.floor(i/9)-Math.floor(k/9)),1);
+              if(ice[k]&&j+1<trace.length)assert.equal(i+trace[j+1],2*k);
             }
-            const [path]=e.traces;
-            assert.ok(path[0]===71||path.at(-1)===0);
-            assert.ok(e.cells.every(i=>path.includes(i)));
           }
         }
         if(n>=4&&n<=20){

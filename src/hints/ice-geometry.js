@@ -6,7 +6,7 @@ const box=i=>Math.floor(i/27)*3+Math.floor(i%9/3);
 const dry=ice.flatMap((v,i)=>v?[]:[i]);
 // Interior dry cells of each run have both edges fixed. End cells
 // can still choose their other connection.
-const runs=[[18,27,29],[10,37,36,45,54,72,73,74,75],[39,38,47,56,65,66],[71,80,79,70]];
+const runs=[[0,2,3,5,7,25],[20,18,27,29],[10,37,36,45,54,72,73,74,75],[39,38,47,56,65,66],[71,80,79,70]];
 
 function connections(){
   const grid=ice.map(()=>[]);
@@ -42,20 +42,6 @@ function bounds(cells,count){
     digit++;
   }
   return [Math.ceil(low/count),Math.floor(high/count)];
-}
-
-// Only apply column bounds after the player has established the total.
-// Return the failing segments as a witness for the guide.
-export function overfullColumn({segments,total}){
-  for(let c=0;c<9;c++){
-    const groups=segments.filter(s=>s.every(i=>i%9===c));
-    if(groups.length<2)continue;
-    const cells=groups.flat();
-    if(new Set(cells).size!==cells.length)continue;
-    const target=groups.length*total+cells.reduce((sum,i)=>sum+ice[i],0);
-    const maximum=cells.length*(19-cells.length)/2;
-    if(target>maximum)return {c,groups,cells,target,maximum};
-  }
 }
 
 function buildIceRoutes(){
@@ -99,6 +85,8 @@ function buildIceRoutes(){
       if(!seen[j]&&remaining[j]<(j===end?1:2))forced=forced===-1?j:-2;
     }
     for(const j of grid[i]){
+      // Walking backwards from 9, waypoint 6 must precede waypoint 5.
+      if(j===73&&!seen[47])continue;
       if(seen[j]||forced!==-1&&forced!==j||j===end&&path.length!==dry.length-1)continue;
       const d=Math.sign(j-i)*(Math.abs(j-i)<9?1:9);
       const last=segments.at(-1),size=last.length,n=segments.length;
