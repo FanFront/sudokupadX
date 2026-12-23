@@ -1,0 +1,3 @@
+{
+  "install": "npm install && rustup target add wasm32-unknown-unknown && (command -v wasm-pack >/dev/null 2>&1 || cargo install wasm-pack --locked) && (command -v wasm-opt >/dev/null 2>&1 || { if [ \"$(uname -s)\" = \"Linux\" ]; then BIN_DIR=\"${CARGO_HOME:-$HOME/.cargo}/bin\"; mkdir -p \"$BIN_DIR\"; case \"$(uname -m)\" in x86_64) ARCH=x86_64-linux;; aarch64|arm64) ARCH=aarch64-linux;; *) ARCH=\"\";; esac; [ -z \"$ARCH\" ] || curl -fsSL \"https://github.com/WebAssembly/binaryen/releases/download/version_130/binaryen-version_130-${ARCH}.tar.gz\" | tar -xz -C \"$BIN_DIR\" --strip-components=2 binaryen-version_130/bin/wasm-opt; fi; })"
+}
