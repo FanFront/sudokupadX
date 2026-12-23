@@ -26,7 +26,8 @@ const CERTIFIED=[
   'super-linked-70qpd43i45','super-linked-f4c9vuptqj',
   'super-linked-gnp7aga2sx','super-linked-swxudk82v1',
   'super-linked-kt6bb0wm0k','super-linked-lzer9x4edb',
-  'super-linked-jo12qmyc5v','super-linked-80kqa7jo0h'
+  'super-linked-jo12qmyc5v','super-linked-80kqa7jo0h',
+  'super-linked-y4o6cjk9ao'
 ];
 const GAPS={
   'digits-of-despair':['跨维通道数填方、王座厅特殊区域','部分颠倒线索、巡游线与红线','地图外含 0 的算术及剧情机关'],
@@ -35,12 +36,11 @@ const GAPS={
   'super-sudokoid-1':['全地图关联线索、动态状态和特殊区域的完整一致性'],
   'super-sudokoid-2':['全地图关联线索、动态状态和特殊区域的完整一致性'],
   'super-linked-n4c0dem40c':['多层母脑变形及盘面动态结构'],
-  'super-linked-y4o6cjk9ao':['王后/主教视线与挡墙','合法穿越路径'],
   'super-linked-64c4lkb5ss':['奇偶双蛇','蛇邻域计数'],
   'super-linked-bpij5pdi3x':['未知屏障线机制'],
   'super-linked-dz1iu0r3tl':['九宫照片旋转复位','关联规则的动态匹配'],
   'super-linked-gidcd5jrz7':['未知屏障线机制'],
-  'super-linked-vaz2rx345r':['跨宫等和路径','不可自接触及星格避让','九星全异']
+  'super-linked-vaz2rx345r':['跨宫等和路径','不可自接触及星格避让']
 };
 export const ADVENTURE_HINT_COVERAGE=Object.freeze(Object.fromEntries([
   ...CERTIFIED.map(id=>[id,Object.freeze({status:'certified',unmodelled:[]})]),

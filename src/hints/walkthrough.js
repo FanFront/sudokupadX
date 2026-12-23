@@ -159,6 +159,8 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
     for(const {type,cells,allowed,reason} of lines){
       const keep=allowed(board);
       if(!keep){
+        if(type==='queen_bishop_path')
+          return fail('后象视线路径：左下（R9C1）到右上（R1C9）已无法形成不被王后（9）或主教（8）看到的平地路径。',cells);
         const detail=reason?reason+'，没有可行的位置组合':type==='snake'?'必经点已无法连成不自接触的合法蛇线':
           type==='shared_ten'?'按交叉格分摊后，无法在格子边界把整条线分成每段和为 10 的组合':
           type==='skyscraper'?'没有一种排列能满足外侧可见楼数':

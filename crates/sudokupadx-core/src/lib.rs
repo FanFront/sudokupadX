@@ -397,6 +397,10 @@ fn bundled_legacy_hint_constraints(input: &str, root: &Value,
             include_str!("../../../public/puzzles/hint-constraints/super-linked-jo12qmyc5v.json"),
         "fnv1a-39b08d6fbcbaaf76" =>
             include_str!("../../../public/puzzles/hint-constraints/super-linked-80kqa7jo0h.json"),
+        "fnv1a-56f573337ad0d792" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-y4o6cjk9ao.json"),
+        "fnv1a-f9c8af8773059f24" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-vaz2rx345r.json"),
         _ => return Vec::new(),
     };
     let Ok(manifest) = serde_json::from_str::<Value>(json) else {
@@ -1663,6 +1667,7 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
             (include_str!("../../../public/puzzles/super-linked-gidcd5jrz7.scl"), 11),
             (include_str!("../../../public/puzzles/super-linked-dxr2zdfldv.scl"), 13),
             (include_str!("../../../public/puzzles/super-linked-64c4lkb5ss.scl"), 9),
+            (include_str!("../../../public/puzzles/super-linked-y4o6cjk9ao.scl"), 2),
             (include_str!("../../../public/puzzles/boss-boss-clones-quad.scl"), 28),
             (include_str!("../../../public/puzzles/boss-boss-big-little-lines.scl"), 22),
             (include_str!("../../../public/puzzles/boss-boss-in10sity.scl"), 16),
@@ -1672,6 +1677,17 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
             assert_eq!((puzzle.rows, puzzle.cols), (9, 9), "{}", puzzle.key);
             assert_eq!(puzzle.hint_constraints.len(), count, "{}", puzzle.key);
         }
+    }
+
+    #[test]
+    fn saving_the_world_loads_shifted_boxes_and_star_set() {
+        let puzzle = load(include_str!("../../../public/puzzles/super-linked-vaz2rx345r.scl")).unwrap();
+        assert_eq!((puzzle.rows, puzzle.cols), (11, 11));
+        assert_eq!(puzzle.hint_constraints.len(), 10);
+        assert_eq!(
+            puzzle.hint_constraints.iter().filter(|r| r["type"] == "unique_set").count(),
+            10
+        );
     }
 
     #[test]

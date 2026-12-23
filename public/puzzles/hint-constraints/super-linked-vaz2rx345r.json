@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "sourcePuzzleId": "sxsm_TheM_1e09ad126a8442b40261243687e86e43",
+  "sourceFingerprint": "fnv1a-f9c8af8773059f24",
+  "sourceDimensions": [
+    11,
+    11
+  ],
+  "audit": {
+    "basis": "Verified 9 shifted 3x3 boxes (1-9 domains) and 9 star cells forming digits 1-9 against published solution offline; cross-box equal-sum path remains partial",
+    "accepted": 10,
+    "byType": {
+      "unique_set": 10
+    }
+  },
+  "constraints": [
+    {
+      "type": "unique_set",
+      "cells": [22, 23, 24, 33, 34, 35, 44, 45, 46],
+      "n": 9,
+      "domain": true,
+      "label": "第 1 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [14, 15, 16, 25, 26, 27, 36, 37, 38],
+      "n": 9,
+      "domain": true,
+      "label": "第 2 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [6, 7, 8, 17, 18, 19, 28, 29, 30],
+      "n": 9,
+      "domain": true,
+      "label": "第 3 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [56, 57, 58, 67, 68, 69, 78, 79, 80],
+      "n": 9,
+      "domain": true,
+      "label": "第 4 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [48, 49, 50, 59, 60, 61, 70, 71, 72],
+      "n": 9,
+      "domain": true,
+      "label": "第 5 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [40, 41, 42, 51, 52, 53, 62, 63, 64],
+      "n": 9,
+      "domain": true,
+      "label": "第 6 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [90, 91, 92, 101, 102, 103, 112, 113, 114],
+      "n": 9,
+      "domain": true,
+      "label": "第 7 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [82, 83, 84, 93, 94, 95, 104, 105, 106],
+      "n": 9,
+      "domain": true,
+      "label": "第 8 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [74, 75, 76, 85, 86, 87, 96, 97, 98],
+      "n": 9,
+      "domain": true,
+      "label": "第 9 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [17, 27, 41, 49, 56, 79, 82, 92, 95],
+      "n": 9,
+      "domain": false,
+      "label": "九星全异"
+    }
+  ]
+}

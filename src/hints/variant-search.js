@@ -4,6 +4,7 @@ import {adventureLine} from './adventure-lines.js';
 import {blinkFilter,blinkReason} from './blink.js';
 import {creatorLine,derive,explain,cheaper,groupPeers} from './walkthrough.js';
 import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
+import {queenBishopFilter} from './queen-bishop.js';
 import {pairRules} from './constraint-propagation.js';
 import {adventureHintCoverage} from './coverage.js';
 
@@ -362,6 +363,9 @@ export function compileVariant(puzzle,houses,rules,start){
     const allowed=snakeFilter(r,initial);
     if(!allowed)return {status:'search_limit',level:5,step:null};
     lines.push({type:r.type,cells:Array.from(initial.keys()),allowed});
+  }
+  for(const r of rules)if(r.type==='queen_bishop_path'&&rules.some(x=>x.type==='classic_sudoku')){
+    lines.push({type:r.type,cells:Array.from(initial.keys()),allowed:queenBishopFilter(r)});
   }
   return {initial,groups,pairs,sums,lines,houses,n:puzzle.cols};
 }

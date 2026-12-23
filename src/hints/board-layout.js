@@ -173,6 +173,13 @@ export function gridsAndHouses(puzzle,typedRules=[]){
       }
     }
   }
+  for(const r of typedRules){
+    if(r.type!=='unique_set')continue;
+    if(r.domain&&r.n){
+      for(const i of r.cells)domains[i]=domains[i]?Math.min(domains[i],r.n):r.n;
+    }
+    add(r.cells,r.domain?'box':'unique',r.n||0,r.label||'题面指定的不重复组');
+  }
   for(const region of authoredRegions){
     if(Array.isArray(region)){
       const cells=region.map(p=>point(p,rows,cols));

@@ -18,7 +18,8 @@ const TYPES=new Set([
   'classic_sudoku','anti_knight_anchors','anti_kropki_black',
   'anti_whisper_anchors','odd','even','inequality','clone',
   'indexing_rows','numbered_room','little_killer','x_sums','sandwich',
-  'skyscraper','ambiguous_thermo','shared_ten','snake'
+  'skyscraper','ambiguous_thermo','shared_ten','snake',
+  'queen_bishop_path','unique_set'
 ]);
 const pos=(value,rows,cols)=>{
   if(Number.isInteger(value))return value>=0&&value<rows*cols?value:-1;
@@ -182,6 +183,17 @@ export function typedConstraints(puzzle,progress){
       const blocked=list(raw.blocked),books=list(raw.books);
       if(!blocked||!books||blocked.some(i=>cells.includes(i)))continue;
       Object.assign(rule,{kind:raw.kind,blocked,books});
+    }
+    if(type==='queen_bishop_path'){
+      if(rows!==9||cols!==9||cells.length!==2||
+         progress.visible.length!==81||!progress.visible.every(v=>v===true))continue;
+    }
+    if(type==='unique_set'){
+      if(cells.length<2||cells.length>9)continue;
+      if(raw.n!==undefined&&(!([4,6,9].includes(raw.n))||raw.n!==cells.length))continue;
+      rule.n=[4,6,9].includes(raw.n)?raw.n:0;
+      rule.domain=raw.domain===true;
+      rule.label=typeof raw.label==='string'&&raw.label.trim()?raw.label.trim():'';
     }
     if(type==='numbered_room'){
       if(rows!==9||cols!==9||cells.length!==9||!validDigit(raw.clue))continue;

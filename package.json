@@ -20,6 +20,7 @@
     "android:dev": "tauri android dev",
     "android:build": "node scripts/android-release.mjs version && node scripts/android-release.mjs sign && tauri android build --apk --target aarch64",
     "test": "node --test tests/*.test.mjs",
+    "bench:hints": "node scripts/benchmark-hints.mjs",
     "fetch:prologue": "node scripts/fetch-prologue.mjs",
     "assets:regenerate": "python3 scripts/prepare_assets.py --force"
   },
