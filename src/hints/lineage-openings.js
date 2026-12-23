@@ -59,16 +59,7 @@ function counts(route,cell,side){
   return page([cell,...groups.flat()],name(cell)+text+'。同一行的候选只算一次。',[trace]);
 }
 function iceOpening(){
-  const iceRoutes=getIceRoutes();
-  // Check each structural premise on every surviving geometry. No digit
-  // assignment, selected route or winning orientation is stored here.
-  const lastBox=iceRoutes.map(r=>r.segments.find(s=>s.length===5&&s.includes(71)&&
-    s.every(i=>[60,61,69,70,71,79,80].includes(i))));
-  if(!endpoints||lastBox.some(s=>!s)||!iceRoutes.every(r=>pairColumn.every(pair=>contains(r,pair))&&
-     r.marks.every(m=>m[0]===0&&m[8]===71)))return [];
-  const alternatives=[...new Map(lastBox.map(s=>[s.slice().sort().join(),s])).values()];
-  const minimum=1+2+3+4+5,maximum=(9+8+7+6)/2;
-  const routes=iceRoutes.filter(r=>r.total>=minimum&&r.total<=maximum);
+  if(!endpoints)return [];
   const lowerLeft={label:'左下宫为什么分成五格和两格',region:[54,56,63,65,72,73,74],steps:[
     page([54,63,72,73],'R9C1 不是端点，必须向上穿过冰面到 R7C1，向右接 R9C2。',[[54,63,72,73]]),
     page([54,63,72,73,64,55],'R9C2 向上就要穿过两格冰。此时 R7C1 不能再向右接 R7C3，七格互异加一次交叉，至少 28＋1－5＝24，超过 21。',[[56,55,54,63,72,73,64,55]]),
@@ -77,20 +68,47 @@ function iceOpening(){
     page([56,65,74],'R7C3 不能单独成段，必须接 R8C3。再接 R9C3 会把七格串成一段，至少 28－2＝26。',[[54,63,72,73,74,65,56]]),
     page([54,63,72,73,74,56,65],'因此左下宫固定为五格段和两格段。R7C3 与 R8C3 合计等于段和。',[[54,63,72,73,74],[56,65]])
   ],conclusion:'第 3 列下方的两格段已确定。'};
+  const right={label:'右下宫为什么是五格段',region:[60,61,69,70,71,78,79,80],steps:[
+    page([56,65],'左下宫已有两格段，两个不同数字最多 9＋8＝17。所有宫的段和都不超过 17。',[pairColumn[1]]),
+    page([71,80,79],'R9C9 不是端点，只有两条边，必须接 R8C9 和 R9C8。R8C9 是端点，不能再接 R8C8。',[[71,80,79]]),
+    page([79,78,70,61,69],'若 R9C8 向左，R8C8 就只能接上方和左侧。R7C7 不能单独成段，必须接入这三格，且不能闭环。',[[71,80,79,78],[61,70,69]]),
+    page([60,61,69,70,71,78,79,80],'这样两段共用八个不同的格子，合计至少 1 到 8 的和减一根冰柱，即 36－1＝35。两段最多 17×2＝34。'),
+    page([71,80,79,70,61,69],'因此 R9C8 必须向上。R8C8 再接上方或左侧，已有五格。余下两格不能落单，也不能全接上，七格至少 28。',[[71,80,79,70,61],[71,80,79,70,69]]),
+    page([71,80,79,70],'这五格都没有冰柱，至少 1＋2＋3＋4＋5＝15。结合左下宫的上限，段和只能是 15、16 或 17。')
+  ],conclusion:'右下宫端点所在段恰有五格，段和在 15～17 之间。'};
+  const middle=[27,28,29,36,37,38,45,46,47];
+  const crossing={label:'左中宫哪里必须交叉',region:middle,steps:[
+    page([10,11,19,28,37],'R2C2 不是端点，只能向右和向下。向下直穿 R4C2，所以 R4C2 至少经过一次。',[[12,11,10,19,28,37]]),
+    page([28,46,73],'左中宫只有两格冰。R9C2 的两条边已经接满，R6C2 不能纵穿，只能横穿或空着。',[[72,73,74],[45,46,47]]),
+    page(middle,'每段 15～17。两段最多 34，三段至少 45。整宫各段合计不可能在 35～44 之间。'),
+    page(middle,'若 R4C2 只走一次，R6C2 也走一次，九格全用，扣掉冰柱后是 45－1－2＝42。'),
+    page(middle.filter(i=>i!==46),'若只漏掉 R6C2，八格数字和在 36～44 之间。R4C2 扣 1 后剩 35～43，仍不可能。'),
+    page([27,28,29,37],'所以 R4C2 要走两次，横向连接 R4C1 和 R4C3，纵向接到 R5C2。',[[27,28,29],[19,28,37]])
+  ],conclusion:'横向与纵向在 R4C2 交叉，计算时两次都要扣 1。'};
+  const thirdColumn={label:'第 3 列的另一对',region:middle,steps:[
+    page([18,27,0,20],'R3C1 若不向下出宫，就必须同时接 R1C1 和 R3C3。R1C1 是端点，不能再接 R1C3。',[[0,9,18,19,20]]),
+    page([2,20,18,27],'这会迫使 R1C3 接 R3C3，七格至少 28－4＝24，超过 17。所以 R3C1 必须向下接 R4C1。',[[0,9,18,19,20,11,2]]),
+    page([18,27,28,29,36,37,45],'R4C1 已向上和向右接满。R5C1 只剩右、下两条边，必须接 R5C2 和 R6C1。',[[18,27,28,29],[37,36,45]]),
+    page([54,45,47,38,56],'R6C1 还要接左下宫，不能再右转。于是 R6C3 只能上下直走。',[[36,45,54],[38,47,56]]),
+    page([29,38,39,37],'R5C2 已向上和向左接满。R5C3 若再向上接 R4C3，全宫就只剩两段。',[[27,28,29,38,47],[28,37,36,45]]),
+    page(middle.filter(i=>i!==46),'两段共八格，交叉格多算一次，至少 36＋1－2＝35，超过 34。R5C3 只能向右出宫，与 R6C3 单独成段。',[[39,38,47,56]])
+  ],conclusion:'第 3 列有两对等和的格子，四个数字互不相同。'};
   const detail=[
     page([0,2,18],'从 R1C1 可以直穿冰面到 R1C3 或 R3C1。每个非冰格恰好经过一次，两端各接一条边，其余非冰格各接两条。',[[0,1,2],[0,9,18]]),
     ...endpoints.steps,
     page([54,63,72,73,74,56,65],'左下宫若从 R9C2 向上走，两段要平分 41。向右走则留下 R7C3、R8C3 单独成段，可展开左下宫核对。',[[54,63,72,73,74],[56,65]]),
-    page([38,47,71],'按已确定的端点和左下宫接线，程序检查其余冰道。所有可行走法都让 R5C3、R6C3 单独成段，右下宫端点所在段都有五格。',[pairColumn[0]]),
-    ...alternatives.map((s,k)=>page(s,'右下宫的走法 '+(k+1)+'。这段经过五个非冰格，同宫互异，至少是 1＋2＋3＋4＋5＝15。',[s])),
+    page([71,80,79,70,56,65],'左下宫两格最多合计 17。右下宫若从 R9C8 向左，两段至少合计 35，超过 34。因此必须向上，端点所在段有五格，至少合计 15。',[[71,80,79,70],[56,65]]),
+    page(middle,'每段 15～17，左中宫两段最多 34，三段至少 45。R4C2 只走一次会让整宫合计落在 35～43，故这里必须交叉。',[[27,28,29],[19,28,37]]),
+    page([38,47,39,56],'沿交叉处接线，R6C3 必须上下直走。R5C3 向上会让两段合计至少 35，所以只能向右出宫。展开「第 3 列的另一对」可核对。',[[39,38,47,56]]),
     page(pairColumn.flat(),'第 3 列有两段，每段都是两个非冰格。四个数同列互异，最多 9＋8＋7＋6＝30。',pairColumn),
     page(pairColumn.flat(),'两段等和，每段至多 30÷2＝15。结合右下宫的下限，每段恰好是 15，第 3 列这四格用完 6、7、8、9。',pairColumn),
     page([71,0],'右下宫五格只能用 1～5。端点只能是 1 或 9，R8C9 在五格段内，所以是起点。')
   ];
   const result=[
-    {cell:71,digit:1,label:'确定每段的和',steps:detail,checks:[...endpoints.checks,lowerLeft]},
+    {cell:71,digit:1,label:'确定每段的和',steps:detail,checks:[...endpoints.checks,lowerLeft,right,crossing,thirdColumn]},
     {cell:0,digit:9,label:'确定终点',steps:[page([0,71],'两个端点分别是 1 和 9。R8C9 已经是起点，另一个端点 R1C1 必须是 9。')]}
   ];
+  const routes=getIceRoutes();
   // Verify the row groups against the structural route data. Keep the
   // full generated set as a fallback if a puzzle revision changes it.
   if(!routes.length||!routes.every(r=>r.marks.length&&r.marks.every(m=>

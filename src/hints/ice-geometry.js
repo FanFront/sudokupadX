@@ -1,10 +1,12 @@
 // Build the route candidates from ice runs, without importing the offline
-// route table. Endpoints and the bottom-left corner are proved in the guide.
+// route table. The opening proves these runs before the first digit is placed.
 import {ice,endpointProof} from './iceEndpoints.js';
 
 const box=i=>Math.floor(i/27)*3+Math.floor(i%9/3);
 const dry=ice.flatMap((v,i)=>v?[]:[i]);
-const corner=[[45,54,72,73,74,75],[56,65,66]];
+// Interior dry cells of each run have both edges fixed. End cells
+// can still choose their other connection.
+const runs=[[18,27,29],[10,37,36,45,54,72,73,74,75],[39,38,47,56,65,66],[71,80,79,70]];
 
 function connections(){
   const grid=ice.map(()=>[]);
@@ -14,7 +16,7 @@ function connections(){
     if(j<0||j>=81||Math.abs(d)===1&&Math.floor(i/9)!==Math.floor(j/9))continue;
     grid[i].push(j);
   }
-  for(const chain of corner)for(let k=1;k<chain.length-1;k++){
+  for(const chain of runs)for(let k=1;k<chain.length-1;k++){
     const i=chain[k];
     for(const j of grid[i])if(j!==chain[k-1]&&j!==chain[k+1])
       grid[j]=grid[j].filter(v=>v!==i);
@@ -127,7 +129,11 @@ function buildIceRoutes(){
     path.pop();
     seen[i]=0;
   }
-  visit(start,10,21);
+  // The endpoint segment takes one of two five-cell turns. The
+  // two disjoint pairs in column 3 must fit in four distinct digits.
+  const low=Math.min(...[61,69].map(i=>bounds([71,80,79,70,i],1)[0]));
+  const high=bounds([38,47,56,65],2)[1];
+  visit(start,low,high);
   return routes;
 }
 
