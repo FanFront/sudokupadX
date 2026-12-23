@@ -1,4 +1,4 @@
-// Build the route candidates from ice runs, without importing the offline
+// Build the forced route from ice runs, without importing the offline
 // route table. The guide explains each fixed run and the central fork.
 import {ice,endpointProof} from './iceEndpoints.js';
 
@@ -46,7 +46,7 @@ function bounds(cells,count){
 
 // Keep separate lists of possible and required edges. Once a square has
 // enough edges, remove its other options. Never close a partial loop.
-function connect(pair,direct){
+function connect(pair,third){
   const grid=connections();
   const fixed=grid.map(()=>[]);
   const group=ice.map((_,i)=>i);
@@ -67,14 +67,19 @@ function connect(pair,direct){
   // upper middle box downwards (three segments would need 50).
   cut(12,30);
   cut(22,31);
-  if(direct)join(30,39);
-  else{
-    join(30,31);
-    join(31,40);
+  if(third){
+    // Going up from R8C8 would reach rank 3 before the row-seven mark.
+    cut(70,61);
   }
   let changed=true;
   while(changed){
     changed=false;
+    // Only once rank 3 is connected to R5C5, joining it to R5C4
+    // would skip ranks 4 and 5 on the way to R6C3.
+    if(third&&fixed[40].includes(42)&&fixed[39].includes(38)&&grid[40].includes(39)){
+      cut(40,39);
+      changed=true;
+    }
     for(const i of dry){
       for(const j of grid[i]){
         if(fixed[i].includes(j))continue;
@@ -93,12 +98,12 @@ function connect(pair,direct){
   return fixed;
 }
 
-function routeFrom(pair,direct,total){
-  const edges=connect(pair,direct);
-  const path=[pair[0]],segments=[[pair[0]]];
-  while(path.at(-1)!==pair[1]){
+function trace(edges,start){
+  const path=[start],segments=[[start]];
+  for(;;){
     const i=path.at(-1),j=edges[i].find(v=>v!==path.at(-2));
-    if(j==null||path.length>=dry.length)return;
+    if(j==null)return {path,segments};
+    if(path.length>=dry.length)throw Error('Loop in ice path');
     const d=Math.sign(j-i)*(Math.abs(j-i)<9?1:9);
     for(let v=i+d;;v+=d){
       if(box(v)!==box(v-d))segments.push([]);
@@ -107,6 +112,10 @@ function routeFrom(pair,direct,total){
     }
     path.push(j);
   }
+}
+
+function routeFrom(pair,total){
+  const {path,segments}=trace(connect(pair,true),pair[0]);
   if(path.length!==dry.length)return;
   for(const segment of segments){
     const [low,high]=bounds(segment,1);
@@ -121,9 +130,8 @@ function routeFrom(pair,direct,total){
   const fifth=early.indexOf(42);
   if(!middle.length||fifth<0||!upper.every(i=>early.indexOf(i)>fifth)||
     !lower.every(i=>early.includes(i)&&upper.every(j=>early.indexOf(i)<early.indexOf(j))))return;
-  const pairRanks=lower.every(i=>early.indexOf(i)<fifth)?[lower,[42]]:[[42],lower];
-  if(pairRanks[0][0]===42&&!lower.every(i=>early.indexOf(i)>fifth))return;
-  const ranks=restrictColumns([[pair[1]],...pairRanks,upper,[73],[47],middle,[25],[pair[0]]]);
+  if(!lower.every(i=>early.indexOf(i)<fifth))return;
+  const ranks=restrictColumns([[pair[1]],lower,[42],upper,[73],[47],middle,[25],[pair[0]]]);
   if(ranks)return {segments,total,ranks};
 }
 
@@ -148,18 +156,32 @@ export function restrictColumns(ranks,allowed=()=>true){
   }
 }
 
-function buildIceRoutes(){
+function initialGeometry(){
   const pair=endpointProof()?.pair;
-  if(!pair)return [];
+  if(!pair)return;
   // The endpoint segment takes one of two five-cell turns. The
   // two disjoint pairs in column 3 must fit in four distinct digits.
   const low=Math.min(...[61,69].map(i=>bounds([71,80,79,70,i],1)[0]));
   const high=bounds([38,47,56,65],2)[1];
-  if(low!==high)return [];
-  return [true,false].map(direct=>routeFrom(pair,direct,low)).filter(Boolean);
+  if(low!==high)return;
+  // Stop at the two open ends in the central box. The unfinished
+  // segments cannot constrain any digits yet.
+  const edges=connect(pair,false);
+  const top=trace(edges,pair[0]),left=trace(edges,32);
+  if(top.path.at(-1)!==30||left.path.at(-1)!==39)return;
+  const segments=[...top.segments.slice(0,-1),...left.segments.slice(1,-1)];
+  const early=[42,58,59];
+  const ranks=[[pair[1]],early,early,[12,13,14],[73],[47],[30,31],[25],[pair[0]]];
+  return {pair,total:low,segments,ranks};
 }
 
-let cached;
-export function iceRoutes(){
-  return cached??=buildIceRoutes();
+let initial,complete;
+export function icePrefix(){
+  return initial??=initialGeometry();
+}
+
+export function iceRoute(fifthRowDigit){
+  const prefix=icePrefix();
+  if(!prefix||fifthRowDigit!==3)return;
+  return complete??=routeFrom(prefix.pair,prefix.total);
 }

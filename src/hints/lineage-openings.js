@@ -1,7 +1,7 @@
 // Project only the clues needed for the opening. These deductions are
 // checked against the live solver before they can become an edit.
 import {ice,endpointProof} from './iceEndpoints.js';
-import {iceRoutes as getIceRoutes} from './ice-geometry.js';
+import {icePrefix} from './ice-geometry.js';
 
 const page=(cells,text,traces)=>({kind:'deduction',cells,text,traces});
 const link=[73,74,75,66,65,56,47];
@@ -12,7 +12,6 @@ const contains=(route,cells)=>route.segments.some(s=>same(s,cells));
 
 export {ice};
 const endpoints=endpointProof();
-const tracesFor=route=>route.segments.slice().reverse().map(s=>s.slice().reverse());
 const positions={
   label:'哪些格必经',region:[71],steps:[
     page([0,71,45,47],'路径点只能在非冰格。第六行只有 R6C1、R6C3 可选，第一列已有终点，所以选 R6C3。'),
@@ -41,12 +40,13 @@ const centralTurn={label:'第 7 个点在哪一行',region:[30,31,39,40],steps:[
   page([30,31,40,39,42],'第五行的路径点已锁在 R5C7，不能在这两条接线里。第 7 个点只能在 R4C4 或 R4C5。',[[30,39],[30,31,40,39]])
 ],conclusion:'第四行的 7 在中央宫。'};
 export const iceTurnChecks=[upperBox,centralTurn,{
-  label:'为什么不能绕到 R4C5',region:[42,30,31],steps:[
-    page([30,31,40,39],'沿绕行接法，R5C5 左边和上边都接满，不能再向右接 R5C7。',[[30,31,40,39]]),
-    page([25,43,61,42],'R3C8 已经接满。R5C8 只能向左、向下，接通 R5C7 和 R7C8。',[[42,43,52,61]]),
-    page([42,60,61],'R5C7 向右之外只能向下接 R7C7。R7C8 不能再接 R7C7，否则形成闭环。',[[42,43,52,61,60,51,42]]),
-    page([71,80,79,70,61,43,42],'于是 R7C8 必须向下接 R8C8。从起点走来，下一个路径点就是 R5C7，它会是 2。但 R5C7 已填 3。',[[71,80,79,70,61,52,43,42]])
-  ],conclusion:'排除绕行，R4C4 直接接 R5C4。'
+  label:'从第 3 个点接回中央宫',region:[42,40,39,30],steps:[
+    page([25,43,61,42],'R3C8 已接满，R5C8 只能向左和向下接。因此 R7C8 与 R5C7 之间是一条没有其他路径点的冰道。',[[61,52,43,42]]),
+    page([71,70,61,42,58,59],'R5C7 已填 3，前面还要经过第七行的 2。起点走到 R8C8，向上会直达 3，所以必须向左。',[[71,80,79,70,69],[70,61,52,43,42]]),
+    page([70,61,60,43,42],'R7C8 下方已接满，只能向左接 R7C7。这样 R7C7 已经连到 R5C7，两格不能再直接相接，否则会闭环。',[[60,61,52,43,42]]),
+    page([42,40,39,38,47],'R5C7 右边已接，下方不能接，上方是冰且没有落点，只能向左穿冰到 R5C5。再向左就直达第 6 个点，跳过了 4 和 5。',[[42,41,40],[40,39,38,47]]),
+    page([47,38,39,66,30],'R5C4 左边已接，右边不能接，下方的 R8C4 也已接满。因此 R5C4 必须向上接 R4C4。',[[47,38,39,30],[65,66,75]])
+  ],conclusion:'从第 6 个点出发，冰道经 R5C4 直达 R4C4。'
 }];
 
 function iceOpening(){
@@ -132,21 +132,19 @@ function iceOpening(){
     page([73,47,25],'R6C3 若为 7，相邻的 R9C2 只能是 6 或 8，两者都不行。因此 R6C3 为 6。'),
     page([73,47],'与 6 相邻又不能是 7，R9C2 只能是 5。',[link])
   ]});
-  const last=getIceRoutes();
-  result.push(...sharedIceSteps(last));
-  result.at(-1).survivors=last;
+  result.push(...sharedIceSteps(icePrefix()));
   return result;
 }
 
 // Both paths share these segments. Use only their common ranks, never
 // the final orientation of a waypoint pair, to work down the left band.
-function sharedIceSteps(last){
+function sharedIceSteps(route){
   function sharesLink(route){
-    const path=tracesFor(route).flat(),start=path.indexOf(link[0]);
+    const path=route.segments.flat(),start=path.indexOf(link[0]);
     return link.every((i,k)=>path[start+k]===i);
   }
   const top=[2,1,0],elbow=[11,10,19],third=[18,19,20],fourth=[29,28,27],bend=[28,37,36,45];
-  if(!last.length||!last.every(route=>route.total===15&&
+  if(!route||!(route.total===15&&
     [top,elbow,third,fourth,bend,...pairColumn].every(s=>contains(route,s))&&
     sharesLink(route)&&
     route.ranks[5][0]===47&&route.ranks[6].every(i=>[30,31].includes(i))&&
@@ -251,7 +249,7 @@ function hookOpening(){
 
 let freezerOpening;
 const openings={get 'stalking-the-freezer'(){return freezerOpening??=iceOpening();},'through-the-ringer':hookOpening()};
-export const iceSurvivors=()=>openings['stalking-the-freezer'].at(-1)?.survivors||[];
+
 
 const prompts={
   71:'右下宫有几条跨宫通道？再看 R2C2 所在段最多能有几格。',
