@@ -146,7 +146,19 @@ function runColourAndAic(graph,progress,state,targets,assumed){
     return make(target.id,method,component,reason,proof);
   }
   // AIC: target true -> weak false -> strong true -> ... -> target false.
+  // Any non-target node reached via a weak edge (truth=0) must have at least
+  // one strong edge to continue; pruning dead ends is 100% equivalent and avoids
+  // wasted BFS on sparse-strong-link boards.
+  const hasStrong=new Uint8Array(nodes.length);
+  let anyStrong=false;
+  for(let i=0;i<nodes.length;i++){
+    if(strong[i].size){hasStrong[i]=1;anyStrong=true;}
+  }
+  if(!anyStrong)return null;
   for(const {id} of targets.slice(0,256)){
+    let canStart=false;
+    for(const u of weak[id])if(hasStrong[u]){canStart=true;break;}
+    if(!canStart)continue;
     const start=id*2+1,end=id*2;
     const prev=new Map([[start,-1]]),queue=[{key:start,depth:0}];
     for(let k=0;k<queue.length;k++){
@@ -154,6 +166,7 @@ function runColourAndAic(graph,progress,state,targets,assumed){
       if(depth>=12||queue.length>3000)continue;
       const truth=key%2,node=Math.floor(key/2);
       for(const other of (truth?weak[node]:strong[node])){
+        if(truth&&other!==id&&!hasStrong[other])continue;
         const next=other*2+(truth?0:1);
         if(prev.has(next))continue;
         prev.set(next,key);
@@ -345,7 +358,160 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
     }
   }
 
+  // Level 3: Finned X-Wing (requires row, column, and box houses)
+  if(rowHouses.length>=2&&colHouses.length>=2&&boxHouses.length){
+    const boxOf=new Map(),rowOf=new Map(),colOf=new Map();
+    boxHouses.forEach((h,idx)=>h.cells.forEach(c=>boxOf.set(c,idx)));
+    rowHouses.forEach((h,idx)=>h.cells.forEach(c=>rowOf.set(c,idx)));
+    colHouses.forEach((h,idx)=>h.cells.forEach(c=>colOf.set(c,idx)));
+    const checkFinned=(baseGroup,coverGroup,coverOf,isRow)=>{
+      const maxD=Math.max(...baseGroup.map(h=>h.n));
+      for(let d=1;d<=maxD;d++){
+        const linePos=baseGroup.map(h=>h.cells.some(i=>values[i]===d)?null:
+          h.cells.filter(i=>visible(i)&&!values[i]&&domains[i]&&candidates[i]?.includes(d)));
+        for(let a=0;a<baseGroup.length;a++){
+          const pa=linePos[a];
+          if(!pa||pa.length!==2)continue;
+          const c1=coverOf.get(pa[0]),c2=coverOf.get(pa[1]);
+          if(c1===undefined||c2===undefined||c1===c2)continue;
+          const cov1=new Set(coverGroup[c1].cells),cov2=new Set(coverGroup[c2].cells);
+          const aSet=new Set(baseGroup[a].cells);
+          for(let b=0;b<baseGroup.length;b++){
+            if(b===a)continue;
+            const pb=linePos[b];
+            if(!pb||pb.length<3||pb.length>4)continue;
+            const inCover=[],fins=[];
+            for(const cell of pb){
+              if(cov1.has(cell)||cov2.has(cell))inCover.push(cell);
+              else fins.push(cell);
+            }
+            if(!inCover.length||!fins.length)continue;
+            const finBox=boxOf.get(fins[0]);
+            if(finBox===undefined||fins.some(f=>boxOf.get(f)!==finBox))continue;
+            const bSet=new Set(baseGroup[b].cells);
+            const targets=boxHouses[finBox].cells.filter(t=>
+              !aSet.has(t)&&!bSet.has(t)&&(cov1.has(t)||cov2.has(t))&&
+              visible(t)&&!values[t]&&domains[t]&&candidates[t]?.includes(d)&&candidates[t].length>1);
+            if(!targets.length)continue;
+            const body=[...pa,...pb];
+            const baseAxis=isRow?'row':'col',coverAxis=isRow?'col':'row';
+            const baseIdx=cell=>isRow?Math.floor(cell/cols):cell%cols;
+            const coverIdx=cell=>isRow?cell%cols:Math.floor(cell/cols);
+            consider(makeBatchedStep(candidates,targets,d,'finned_x_wing',3,body,
+              '两条'+(isRow?'行':'列')+'上的 '+d+' 构成带鳍二阶鱼（Finned X-Wing），同宫鳍格与覆盖线共同可见的格可排除 '+d+'。',
+              assumed,{
+                kind:'fish',
+                nodes:body.map(cell=>({cell,digit:d})),
+                bands:[
+                  {axis:baseAxis,index:baseIdx(pa[0]),role:'base'},
+                  {axis:baseAxis,index:baseIdx(pb[0]),role:'base'},
+                  {axis:coverAxis,index:coverIdx(pa[0]),role:'cover'},
+                  {axis:coverAxis,index:coverIdx(pa[1]),role:'cover'}
+                ]
+              }));
+          }
+        }
+      }
+    };
+    checkFinned(rowHouses,colHouses,colOf,true);
+    checkFinned(colHouses,rowHouses,rowOf,false);
+  }
+
   if(tier>=4){
+    // Level 4: XYZ-Wing
+    const trivalues=openCells.filter(i=>candidates[i].length===3);
+    for(const pivot of trivalues){
+      const pPeers=peers.get(pivot)||new Set();
+      const pCands=candidates[pivot];
+      const wings=bivalues.filter(c=>c!==pivot&&pPeers.has(c)&&candidates[c].every(d=>pCands.includes(d)));
+      for(let i=0;i<wings.length;i++)for(let j=i+1;j<wings.length;j++){
+        const a=wings[i],b=wings[j];
+        const shared=candidates[a].filter(d=>candidates[b].includes(d));
+        if(shared.length!==1)continue;
+        if(new Set([...candidates[a],...candidates[b]]).size!==3)continue;
+        const z=shared[0];
+        const targets=commonPeersWithDigit(a,b,z).filter(c=>c!==pivot&&pPeers.has(c));
+        if(!targets.length)continue;
+        consider(makeBatchedStep(candidates,targets,z,'xyz_wing',4,[pivot,a,b],
+          '三候选枢纽格与两个双候选翼格构成 XYZ-Wing，共同数字 '+z+' 必出现在三格之一，同时看见三格的位置可排除 '+z+'。',
+          assumed,{
+            kind:'wing',
+            nodes:[
+              {cell:pivot,digit:z,role:'pivot'},
+              {cell:a,digit:z,role:'pincer'},
+              {cell:b,digit:z,role:'pincer'}
+            ],
+            edges:[{from:0,to:1,strong:false},{from:0,to:2,strong:false}]
+          }));
+      }
+    }
+
+    // Level 4: Empty Rectangle
+    if(rowHouses.length&&colHouses.length&&boxHouses.length){
+      const boxOf=new Map(),rowOf=new Map(),colOf=new Map();
+      boxHouses.forEach((h,idx)=>h.cells.forEach(c=>boxOf.set(c,idx)));
+      rowHouses.forEach((h,idx)=>h.cells.forEach(c=>rowOf.set(c,idx)));
+      colHouses.forEach((h,idx)=>h.cells.forEach(c=>colOf.set(c,idx)));
+      const cellAtRC=new Map();
+      for(const c of openCells){
+        const r=rowOf.get(c),cl=colOf.get(c);
+        if(r!==undefined&&cl!==undefined)cellAtRC.set(r+':'+cl,c);
+      }
+      const maxD=Math.max(...boxHouses.map(h=>h.n));
+      for(let d=1;d<=maxD;d++){
+        const rPairs=rowHouses.map((h,idx)=>({idx,pair:conjugatePairs(h,d)})).filter(x=>x.pair);
+        const cPairs=colHouses.map((h,idx)=>({idx,pair:conjugatePairs(h,d)})).filter(x=>x.pair);
+        for(let bi=0;bi<boxHouses.length;bi++){
+          const box=boxHouses[bi];
+          if(box.cells.some(i=>values[i]===d))continue;
+          const bCells=box.cells.filter(i=>visible(i)&&!values[i]&&domains[i]&&candidates[i]?.includes(d));
+          if(bCells.length<2)continue;
+          const bRows=[...new Set(bCells.map(i=>rowOf.get(i)).filter(x=>x!==undefined))];
+          const bCols=[...new Set(bCells.map(i=>colOf.get(i)).filter(x=>x!==undefined))];
+          if(bRows.length<2||bCols.length<2)continue;
+          for(const erRow of bRows)for(const erCol of bCols){
+            if(!bCells.every(i=>rowOf.get(i)===erRow||colOf.get(i)===erCol))continue;
+            const inRowCell=bCells.find(i=>rowOf.get(i)===erRow&&colOf.get(i)!==erCol)||bCells[0];
+            const inColCell=bCells.find(i=>colOf.get(i)===erCol&&rowOf.get(i)!==erRow)||bCells[0];
+            for(const {idx:ci,pair:[s1,s2]} of cPairs){
+              if(ci===erCol||boxOf.get(s1)===bi||boxOf.get(s2)===bi)continue;
+              for(const [nearEnd,farEnd] of [[s1,s2],[s2,s1]]){
+                if(rowOf.get(nearEnd)!==erRow)continue;
+                const farRow=rowOf.get(farEnd);
+                const target=cellAtRC.get(farRow+':'+erCol);
+                if(target===undefined||target===farEnd||boxOf.get(target)===bi)continue;
+                if(!candidates[target]?.includes(d)||candidates[target].length<2)continue;
+                consider(makeBatchedStep(candidates,[target],d,'empty_rectangle',4,[...bCells,s1,s2],
+                  '宫内 '+d+' 形成空矩形，配合外部列强链接构成交替推理，可从交叉目标格排除 '+d+'。',
+                  assumed,{
+                    kind:'chain',
+                    nodes:[{cell:farEnd,digit:d},{cell:nearEnd,digit:d},{cell:inRowCell,digit:d},{cell:inColCell,digit:d}],
+                    edges:[{from:0,to:1,strong:true},{from:1,to:2,strong:false},{from:2,to:3,strong:true}]
+                  }));
+              }
+            }
+            for(const {idx:ri,pair:[s1,s2]} of rPairs){
+              if(ri===erRow||boxOf.get(s1)===bi||boxOf.get(s2)===bi)continue;
+              for(const [nearEnd,farEnd] of [[s1,s2],[s2,s1]]){
+                if(colOf.get(nearEnd)!==erCol)continue;
+                const farCol=colOf.get(farEnd);
+                const target=cellAtRC.get(erRow+':'+farCol);
+                if(target===undefined||target===farEnd||boxOf.get(target)===bi)continue;
+                if(!candidates[target]?.includes(d)||candidates[target].length<2)continue;
+                consider(makeBatchedStep(candidates,[target],d,'empty_rectangle',4,[...bCells,s1,s2],
+                  '宫内 '+d+' 形成空矩形，配合外部行强链接构成交替推理，可从交叉目标格排除 '+d+'。',
+                  assumed,{
+                    kind:'chain',
+                    nodes:[{cell:farEnd,digit:d},{cell:nearEnd,digit:d},{cell:inColCell,digit:d},{cell:inRowCell,digit:d}],
+                    edges:[{from:0,to:1,strong:true},{from:1,to:2,strong:false},{from:2,to:3,strong:true}]
+                  }));
+              }
+            }
+          }
+        }
+      }
+    }
+
     // Level 4: W-Wing
     const byPair=new Map();
     for(const cell of bivalues){
@@ -375,7 +541,7 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
           if(!foundBridge)continue;
           consider(makeBatchedStep(candidates,targets,elimDigit,'w_wing',4,[w1,w2,...foundBridge],
             '两格双候选翼格由 '+bridgeDigit+' 的强链接桥接，因此两翼至少一处含 '+elimDigit+'，共同可见格可排除 '+elimDigit+'。',
-            false,{
+            assumed,{
               kind:'chain',
               nodes:[
                 {cell:w1,digit:elimDigit},{cell:w1,digit:bridgeDigit},
@@ -387,6 +553,63 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
                 {from:2,to:3,strong:true},{from:3,to:4,strong:false},{from:4,to:5,strong:true}
               ]
             }));
+        }
+      }
+    }
+
+    // Level 4: XY-Chain (bounded bivalue chain up to length 6)
+    if(bivalues.length>=3){
+      const biSet=new Set(bivalues);
+      const biPeers=new Map();
+      for(const c of bivalues){
+        const list=[];
+        for(const p of peers.get(c)||[])if(biSet.has(p))list.push(p);
+        biPeers.set(c,list);
+      }
+      let budget=4000;
+      for(const start of bivalues){
+        if(budget<=0)break;
+        for(const targetDigit of candidates[start]){
+          const firstLink=candidates[start][0]===targetDigit?candidates[start][1]:candidates[start][0];
+          const path=[start];
+          const inPath=new Set([start]);
+          const dfs=(cur,link)=>{
+            if(--budget<=0||path.length>=6)return;
+            for(const next of biPeers.get(cur)||[]){
+              if(inPath.has(next)||!candidates[next].includes(link))continue;
+              const nextLink=candidates[next][0]===link?candidates[next][1]:candidates[next][0];
+              if(nextLink===targetDigit&&path.length>=2){
+                const targets=commonPeersWithDigit(start,next,targetDigit).filter(c=>!inPath.has(c));
+                if(targets.length){
+                  const chain=[...path,next];
+                  const nodes=[];
+                  const edges=[];
+                  let incoming=targetDigit;
+                  for(let k=0;k<chain.length;k++){
+                    const cell=chain[k];
+                    const outgoing=candidates[cell][0]===incoming?candidates[cell][1]:candidates[cell][0];
+                    const aIdx=nodes.length;
+                    nodes.push({cell,digit:incoming});
+                    const bIdx=nodes.length;
+                    nodes.push({cell,digit:outgoing});
+                    edges.push({from:aIdx,to:bIdx,strong:true});
+                    if(k+1<chain.length)edges.push({from:bIdx,to:bIdx+1,strong:false});
+                    incoming=outgoing;
+                  }
+                  consider(makeBatchedStep(candidates,targets,targetDigit,'xy_chain',4,chain,
+                    '双候选格沿强弱链接构成 XY-Chain，链首与链尾至少一处为 '+targetDigit+'，共同可见格可排除 '+targetDigit+'。',
+                    assumed,{kind:'chain',nodes,edges}));
+                  if(budget<=0)return;
+                }
+              }else if(path.length<5){
+                path.push(next);inPath.add(next);
+                dfs(next,nextLink);
+                path.pop();inPath.delete(next);
+                if(budget<=0)return;
+              }
+            }
+          };
+          dfs(start,firstLink);
         }
       }
     }

@@ -1,7 +1,7 @@
 //! Bounded Almost Locked Set (ALS) wing, chain and blossom deductions.
 //! Every ALS is N cells in one house with N+1 possible digits.
 use super::*;
-use std::collections::{HashSet,BTreeSet};
+use std::collections::HashSet;
 
 #[derive(Clone)]
 struct Als { cells:Vec<usize>,digits:Mask }

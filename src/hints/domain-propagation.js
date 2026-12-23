@@ -34,7 +34,7 @@ function hasMatching(cellMasks,digitMask){
   return true;
 }
 
-function uniqueSumMandatory(cellMasks,goals){
+export function uniqueSumMandatory(cellMasks,goals){
   const k=cellMasks.length;
   if(k<2||k>9)return {valid:false,mandatory:0};
   let union=0;
@@ -53,7 +53,7 @@ function uniqueSumMandatory(cellMasks,goals){
   return {valid,mandatory:valid?mandatory:0};
 }
 
-function renbanMandatory(cellMasks){
+export function renbanMandatory(cellMasks){
   const k=cellMasks.length;
   if(k<2||k>9)return {valid:false,mandatory:0};
   const base=(1<<k)-1;
@@ -77,12 +77,16 @@ const METHOD_NAMES={
   hidden_subset:'隐性数组',
   constraint_locked_digit:'变体必含数字锁定',
   x_wing:'X-Wing',
+  finned_x_wing:'Finned X-Wing',
   swordfish:'Swordfish',
   jellyfish:'Jellyfish',
   xy_wing:'XY-Wing',
+  xyz_wing:'XYZ-Wing',
+  empty_rectangle:'空矩形',
   skyscraper:'摩天楼',
   two_string_kite:'双弦风筝',
   w_wing:'W-Wing',
+  xy_chain:'XY-Chain',
   simple_coloring:'简单染色',
   medusa_wrap:'3D Medusa',
   medusa_trap:'3D Medusa',

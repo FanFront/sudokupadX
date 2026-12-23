@@ -333,6 +333,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
   currentHint=null;
   hintGuide=null;
   $('hintGuide').hidden=true;
+  if($('hintTryNotes'))$('hintTryNotes').hidden=true;
   showHintProof(null);
   $('hintPanel').hidden=false;
   $('hintBody').scrollTop=0;
@@ -498,8 +499,10 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
       data.description='常规推理暂时停住。点「找反证」自动比较候选，或在设置中选等级 5，让提示+在需要时自动反证。';
     else if(result.status==='stalled'&&typed&&tier>=4)
       data.description='已检查当前可见区域的已知规则。可检查已填数字、切换区域或查看本题尚未支持的规则。';
-    if(!trustNotes&&['stalled','notes_current','fog_stalled'].includes(result.status)&&
-       trustedNotes.some(list=>list.length)){
+    const canTryNotes=!trustNotes&&['stalled','notes_current','fog_stalled'].includes(result.status)&&
+       trustedNotes.some(list=>list.length);
+    if($('hintTryNotes'))$('hintTryNotes').hidden=!canTryNotes;
+    if(canTryNotes){
       data.description+=' 若您已在手记中通过额外推理排除了部分候选，可点击「按手记执行」基于当前手记继续推导。';
     }
     if(technique&&!typed){
@@ -2346,6 +2349,7 @@ $('snakePreviewButton').addEventListener('click',()=>requestHint(false,false,fal
 $('hintFocusButton').addEventListener('click',()=>requestHint(false,false,true));
 $('hintButton').addEventListener('click',()=>requestHint());
 $('hintNotesButton').addEventListener('click',()=>requestHint(true,true));
+$('hintTryNotes')?.addEventListener('click',()=>requestHint(true,true));
 $('hintPlusButton').addEventListener('click',()=>requestHint(true));
 $('hintOptions').addEventListener('click',()=>hintSettings($('hintSettings').hidden));
 $('hintRefresh').addEventListener('click',()=>requestHint());

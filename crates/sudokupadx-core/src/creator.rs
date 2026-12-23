@@ -12,7 +12,6 @@ mod advanced;
 mod als_advanced;
 mod core_adapted;
 
-const DIGITS: usize = 9;
 type Mask = u16;
 fn bit(d: u8) -> Mask { 1u16 << (d - 1) }
 fn full(n: usize) -> Mask { (1u16 << n) - 1 }
@@ -196,7 +195,7 @@ struct Proof {
 fn level_of(method: &str) -> u8 {
     match method {
         "naked_subset"|"hidden_subset"|"locked_candidate"|"constraint_locked_digit" => 2,
-        "x_wing"|"swordfish"|"xy_wing"|"skyscraper"|
+        "x_wing"|"finned_x_wing"|"swordfish"|"xy_wing"|"skyscraper"|
         "two_string_kite" => 3,
         "jellyfish"|"xyz_wing"|"xy_chain"|"x_chain"|
         "w_wing"|"simple_coloring"|
@@ -214,7 +213,7 @@ fn allowed_focus(method: &str) -> bool {
         "clone"|"thermo_unknown"|"little_killer"|
         "anti_knight_anchors"|"anti_whisper_anchors"|
         "naked_subset"|"hidden_subset"|"locked_candidate"|"constraint_locked_digit"|
-        "x_wing"|"swordfish"|"xy_wing"|"skyscraper"|
+        "x_wing"|"finned_x_wing"|"swordfish"|"xy_wing"|"skyscraper"|
         "two_string_kite"|"w_wing"|"simple_coloring"|"x_chain"|
         "jellyfish"|"xyz_wing"|"xy_chain"|
         "aic"|"medusa_wrap"|"medusa_trap"|"franken_fish"|
@@ -730,6 +729,61 @@ impl Solver {
         }}
         Ok(changed)
     }
+    fn finned_x_wing(&mut self)->Result<bool,String>{
+        let n=self.n;
+        let mut changed=false;
+        for axis in 0..2 {for digit in 1..=n as u8{
+            let locations:Vec<Vec<usize>>=(0..n).map(|line|
+                (0..n).filter(|&col|{
+                    let cell=if axis==0{line*n+col}else{col*n+line};
+                    self.masks[cell]&bit(digit)!=0
+                }).collect()
+            ).collect();
+            for a in 0..n {
+                if locations[a].len()!=2 {continue;}
+                let (c1,c2)=(locations[a][0],locations[a][1]);
+                for b in 0..n {
+                    if b==a || locations[b].len()<3 || locations[b].len()>4 {continue;}
+                    let mut in_cover=Vec::new();
+                    let mut fins=Vec::new();
+                    for &c in &locations[b] {
+                        let cell=if axis==0{b*n+c}else{c*n+b};
+                        if c==c1 || c==c2 {in_cover.push(cell);}else{fins.push(cell);}
+                    }
+                    if in_cover.is_empty() || fins.is_empty() {continue;}
+                    let fin_box=box_id(n,fins[0]);
+                    if fins.iter().any(|&f|box_id(n,f)!=fin_box) {continue;}
+                    let body:Vec<usize>=[
+                        if axis==0{a*n+c1}else{c1*n+a},
+                        if axis==0{a*n+c2}else{c2*n+a},
+                    ].into_iter().chain(in_cover.iter().copied()).chain(fins.iter().copied()).collect();
+                    let base_axis=if axis==0{"row"}else{"col"};
+                    let cover_axis=if axis==0{"col"}else{"row"};
+                    let bands=vec![
+                        ProofBand{axis:base_axis.into(),index:a,role:"base".into()},
+                        ProofBand{axis:base_axis.into(),index:b,role:"base".into()},
+                        ProofBand{axis:cover_axis.into(),index:c1,role:"cover".into()},
+                        ProofBand{axis:cover_axis.into(),index:c2,role:"cover".into()},
+                    ];
+                    let nodes:Vec<ProofNode>=body.iter().map(|&bc|ProofNode{
+                        cell:bc,digit,colour:None,role:None
+                    }).collect();
+                    let proof=StepProof::fish(nodes,bands);
+                    for &cover in &[c1,c2] {
+                        for line in 0..n {
+                            if line==a || line==b {continue;}
+                            let target=if axis==0{line*n+cover}else{cover*n+line};
+                            if box_id(n,target)!=fin_box {continue;}
+                            if self.masks[target]&bit(digit)==0 {continue;}
+                            self.reason=body.clone();
+                            changed|=self.reduce_with_proof(target,!bit(digit),"finned_x_wing",proof.clone())?;
+                        }
+                    }
+                }
+            }
+        }}
+        Ok(changed)
+    }
     fn xy_wing(&mut self)->Result<bool,String>{
         let n=self.n;
         let mut changed=false;
@@ -910,6 +964,7 @@ impl Solver {
             if self.tier>=2{changed|=self.subsets()?;}
             if !changed && self.tier>=3{
                 changed|=self.fish(3)?;
+                if !changed{changed|=self.finned_x_wing()?;}
                 if !changed{changed|=self.xy_wing()?;}
                 if !changed{changed|=self.skyscraper()?;}
                 if !changed{changed|=self.two_string_kite()?;}
@@ -965,7 +1020,7 @@ fn validate_hint_rule(n:usize,rule:&Rule)->bool {
 fn is_batchable_method(method:&str)->bool {
     matches!(method,
         "locked_candidate"|"naked_subset"|"hidden_subset"|"constraint_locked_digit"|
-        "x_wing"|"swordfish"|"jellyfish"|"franken_fish"|"mutant_fish"|
+        "x_wing"|"finned_x_wing"|"swordfish"|"jellyfish"|"franken_fish"|"mutant_fish"|
         "xy_wing"|"xyz_wing"|"w_wing"|"wxyz_wing"|
         "skyscraper"|"two_string_kite"|"empty_rectangle"|"sue_de_coq"|
         "simple_coloring"|"medusa_wrap"|"medusa_trap"|
@@ -2610,5 +2665,25 @@ mod tests{
         let step=result.step.expect("should fall back to unmarked cell elimination");
         assert_eq!(step.method,"naked_subset");
         assert!(step.removed.contains(&1)||step.removed.contains(&2));
+    }
+
+    #[test]
+    fn finned_x_wing_proves_elimination_with_fish_proof(){
+        // Row 0 has digit 5 only in cols 0 and 3; Row 3 has digit 5 in cols 0, 3, and fin col 4 (Box 4).
+        // Cell (4, 3) = index 39 is in Box 4 and col 3 -> must eliminate 5 with a fish proof.
+        let mut masks=vec![full(9);81];
+        for c in 0..9 {
+            if c!=0 && c!=3 {masks[c]&=!bit(5);}
+            if c!=0 && c!=3 && c!=4 {masks[3*9+c]&=!bit(5);}
+        }
+        let mut solver=Solver::from_masks(9,masks,&[],3).unwrap();
+        solver.trace=true;
+        assert!(solver.finned_x_wing().unwrap());
+        assert_eq!(solver.masks[39]&bit(5),0,"Finned X-Wing must eliminate 5 at R5C4");
+        assert_eq!(solver.masks[48]&bit(5),0,"Finned X-Wing must eliminate 5 at R6C4");
+        assert_ne!(solver.masks[66]&bit(5),0,"Cell outside fin box must retain 5");
+        let step=solver.steps.iter().find(|s|s.method=="finned_x_wing"&&s.cell==39)
+            .expect("finned_x_wing step expected");
+        assert_eq!(step.proof.as_ref().map(|p|p.kind.as_str()),Some("fish"));
     }
 }

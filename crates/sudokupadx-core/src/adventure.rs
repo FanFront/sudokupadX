@@ -23,6 +23,7 @@ pub struct FogTrigger {
 
 /// SudokuPad uses one-based rNcN coordinates. A run of coordinates means
 /// a set, not a single numeric identifier.
+#[allow(dead_code)]
 pub fn cell_refs(text: &str, rows: usize, cols: usize) -> Vec<usize> {
     let mut result = Vec::new();
     let bytes = text.as_bytes();

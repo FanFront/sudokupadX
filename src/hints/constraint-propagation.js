@@ -2,6 +2,7 @@
 // marks enters candidate domains. A constraint propagates only supported
 // values, then verified all-different houses can use the strengthened domains.
 // This supports arbitrary naked N-tuples and forced digits in a sum group.
+import {uniqueSumMandatory,renbanMandatory} from './domain-propagation.js';
 const unique=a=>[...new Set(a)];
 const digits=n=>Array.from({length:n},(_,i)=>i+1);
 const visible=(progress,i)=>progress.visible?.[i]!==false;
@@ -344,22 +345,40 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
       }
     }
   }
-  // A sum group may guarantee a digit occurs somewhere inside its shaft
+  // A sum/renban group may guarantee a digit occurs somewhere inside its cells
   // without fixing which cell. All common all-different houses can remove
   // that digit outside the possible-holder cells (constraint -> locked digit).
   for(const rule of localRules){
-    if(!['arrow','killer','little_killer'].includes(rule.type))continue;
+    if(!['arrow','killer','little_killer','renban'].includes(rule.type))continue;
     const shaft=rule.type==='arrow'?rule.cells.slice(1):rule.cells;
-    const circles=rule.type==='arrow'?bound[rule.cells[0]]:[rule.sum];
+    if(shaft.length<2)continue;
     const lists=shaft.map(i=>bound[i]);
-    if(!circles?.length||lists.some(list=>!list?.length))continue;
-    const maxSum=Math.max(...circles);
-    const actual=sumsPossible(lists,maxSum);
-    if(!circles.some(d=>actual.has(d)))continue; // contradictory premises
-    const allDigits=new Set(lists.flat());
-    for(const d of allDigits){
-      const without=sumsPossible(lists,maxSum,d);
-      if(circles.some(sum=>without.has(sum)))continue;
+    if(lists.some(list=>!list?.length))continue;
+    const shaftMasks=shaft.map(i=>boundMask[i]);
+    const circles=rule.type==='arrow'?bound[rule.cells[0]]:rule.type==='renban'?null:[rule.sum];
+    if(rule.type!=='renban'&&!circles?.length)continue;
+    const mustDistinct=rule.type==='renban'||rule.unique===true||
+      houseList.some(h=>shaft.every(i=>h.cells.includes(i)));
+    let mandatoryDigits=[];
+    if(rule.type==='renban'){
+      const res=renbanMandatory(shaftMasks);
+      if(!res.valid||!res.mandatory)continue;
+      mandatoryDigits=DIGITS_OF[res.mandatory];
+    }else if(mustDistinct&&shaft.length<=9){
+      const res=uniqueSumMandatory(shaftMasks,circles);
+      if(!res.valid||!res.mandatory)continue;
+      mandatoryDigits=DIGITS_OF[res.mandatory];
+    }else{
+      const maxSum=Math.max(...circles);
+      const actual=sumsPossible(lists,maxSum);
+      if(!circles.some(d=>actual.has(d)))continue; // contradictory premises
+      const allDigits=new Set(lists.flat());
+      for(const d of allDigits){
+        const without=sumsPossible(lists,maxSum,d);
+        if(!circles.some(sum=>without.has(sum)))mandatoryDigits.push(d);
+      }
+    }
+    for(const d of mandatoryDigits){
       const holders=shaft.filter(i=>bound[i].includes(d));
       const earliestHolders=shaft.filter(i=>
         (earliestSupported?.[i]||bound[i]).includes(d));
@@ -377,26 +396,26 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
         // they already prove this locked digit within the very same house.
         // Never use them if the early digit might still be outside the house.
         let proofLists=lists,proofCircles=circles;
-        if(earliestSupported&&rule.cells.every(i=>earliestSupported[i]?.length)){
+        if(rule.type!=='renban'&&earliestSupported&&rule.cells.every(i=>earliestSupported[i]?.length)){
           const earlyLists=shaft.map(i=>earliestSupported[i]);
           const earlyCircles=rule.type==='arrow'
             ?earliestSupported[rule.cells[0]]:[rule.sum];
-          const possible=sumsPossible(earlyLists,Math.max(...earlyCircles));
-          const withoutD=sumsPossible(earlyLists,Math.max(...earlyCircles),d);
           const earlyHolders=shaft.filter((i,j)=>earlyLists[j].includes(d));
-          if(earlyCircles.some(sum=>possible.has(sum))&&
-             !earlyCircles.some(sum=>withoutD.has(sum))&&
-             earlyHolders.every(i=>house.cells.includes(i))){
+          const earlyOk=mustDistinct&&shaft.length<=9
+            ?Boolean(uniqueSumMandatory(earlyLists.map(toMask),earlyCircles).mandatory&(1<<(d-1)))
+            :(earlyCircles.some(sum=>sumsPossible(earlyLists,Math.max(...earlyCircles)).has(sum))&&
+              !earlyCircles.some(sum=>sumsPossible(earlyLists,Math.max(...earlyCircles),d).has(sum)));
+          if(earlyOk&&earlyHolders.every(i=>house.cells.includes(i))){
             proofLists=earlyLists;proofCircles=earlyCircles;
           }
         }
-        const label=rule.type==='arrow'?'箭头求和':'求和约束';
+        const label=rule.type==='arrow'?'箭头求和':rule.type==='renban'?'连续数线':'求和约束';
         const fmt=i=>'R'+(Math.floor(i/cols)+1)+'C'+(i%cols+1);
         const sourceDetails=shaft.map((i,j)=>fmt(i)+'∈{'+
           proofLists[j].join('、')+'}').join('、');
         const circleDetail=rule.type==='arrow'
           ?'，圆圈 '+fmt(rule.cells[0])+'∈{'+proofCircles.join('、')+'}'
-          :'，总和为 '+rule.sum;
+          :rule.type==='renban'?'，连续不重复':'，总和为 '+rule.sum;
         // Two-shaft arrows admit a compact exhaustive list that a person
         // can read and check without any hidden solver search.
         const triples=rule.type==='arrow'&&shaft.length===2
@@ -409,7 +428,8 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
           :'';
         const reason=label+'要求 '+sourceDetails+circleDetail+'。'+
           combinationsText+
-          '如果所有这些格都不填 '+d+'，就无法满足总和；因此至少一格必有 '+d+
+          '如果所有这些格都不填 '+d+'，就无法满足'+(rule.type==='renban'?'连续数要求':'总和')+
+          '；因此至少一格必有 '+d+
           '。这些可能位置同时落在'+
           unique(sharedHouses.map(h=>h.description)).join('、')+
           '中，可以从这些行、列或宫里的其他格排除 '+d+'。';
