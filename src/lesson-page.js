@@ -261,7 +261,7 @@ export function setupLessonPage({showHome,showGame,launchPractice,
     renderList();renderDetail();
     if(scroll)$('lessonDetail').scrollTop=0;
   }
-  function open(){
+  function open(lessonId=null){
     origin=$('gameScreen').hidden?'home':'game';
     if(origin==='game'){
       // Board state and camera remain alive; caller saves before hiding.
@@ -269,7 +269,15 @@ export function setupLessonPage({showHome,showGame,launchPractice,
     }
     $('homeScreen').hidden=true;
     $('lessonScreen').hidden=false;
-    renderFilters();select(selected.id,{scroll:false});
+    const target=lessonId!=null?all.find(item=>item.id===Number(lessonId)):null;
+    if(target){
+      filter='all';
+      query='';
+      const search=$('lessonSearch');
+      if(search)search.value='';
+      selected=target;
+    }
+    renderFilters();select(selected.id,{scroll:Boolean(target)});
   }
   function close(){
     $('lessonScreen').hidden=true;

@@ -48,8 +48,37 @@ impl Solver {
         links
     }
 
+    fn als_proof(&self,nodes:&[Als],group_indices:&[usize],rccs:&[(usize,usize,u8)],stem:Option<(usize,u8)>)->StepProof {
+        let labels=["ALS A","ALS B","ALS C","ALS D"];
+        let groups:Vec<ProofGroup>=group_indices.iter().enumerate().map(|(pos,&idx)|{
+            let g=&nodes[idx];
+            ProofGroup{
+                label:labels.get(pos).copied().unwrap_or("ALS").into(),
+                cells:g.cells.clone(),
+                digits:values(g.digits,9),
+            }
+        }).collect();
+        let mut pnodes:Vec<ProofNode>=Vec::new();
+        let mut edges:Vec<ProofLink>=Vec::new();
+        if let Some((stem_cell,stem_digit))=stem {
+            pnodes.push(ProofNode{cell:stem_cell,digit:stem_digit,colour:None,role:Some("stem".into())});
+        }
+        for &(ga,gb,d) in rccs {
+            let ca=nodes[ga].cells.iter().copied().find(|&i|self.masks[i]&bit(d)!=0);
+            let cb=nodes[gb].cells.iter().copied().find(|&i|self.masks[i]&bit(d)!=0);
+            if let (Some(a_cell),Some(b_cell))=(ca,cb) {
+                let from=pnodes.len();
+                pnodes.push(ProofNode{cell:a_cell,digit:d,colour:None,role:Some("rcc".into())});
+                let to=pnodes.len();
+                pnodes.push(ProofNode{cell:b_cell,digit:d,colour:None,role:Some("rcc".into())});
+                edges.push(ProofLink{from,to,strong:false});
+            }
+        }
+        StepProof::als(pnodes,edges,groups)
+    }
+
     fn als_eliminate_ext(&mut self,nodes:&[Als],ends:&[usize],digit:u8,
-        method:&str,sources:&[usize])->Result<bool,String>{
+        method:&str,sources:&[usize],proof:StepProof)->Result<bool,String>{
         let positions:Vec<_>=ends.iter().flat_map(|&i|nodes[i].cells.iter().copied())
             .filter(|&cell|self.masks[cell]&bit(digit)!=0).collect();
         if positions.is_empty(){return Ok(false);}
@@ -58,7 +87,7 @@ impl Solver {
                 ||self.masks[target]&bit(digit)==0{continue;}
             if positions.iter().all(|&cell|target!=cell&&linked(9,target,cell)){
                 self.reason=sources.to_vec();
-                if self.reduce(target,!bit(digit),method)?{return Ok(true);}
+                if self.reduce_with_proof(target,!bit(digit),method,proof.clone())?{return Ok(true);}
             }
         }
         Ok(false)
@@ -82,8 +111,9 @@ impl Solver {
                     for z in values(common,9){
                         let reason:Vec<_>=[a,center,c].iter()
                             .flat_map(|&i|nodes[i].cells.iter().copied()).collect();
+                        let proof=self.als_proof(&nodes,&[a,center,c],&[(a,center,x),(center,c,y)],None);
                         if self.als_eliminate_ext(&nodes,&[a,c],z,
-                            "als_xy_wing",&reason)?{return Ok(true);}
+                            "als_xy_wing",&reason,proof)?{return Ok(true);}
                     }
                 }
             }
@@ -105,8 +135,9 @@ impl Solver {
                         for z in values(common,9){
                             let reason:Vec<_>=[a,b,c,d].iter()
                                 .flat_map(|&i|nodes[i].cells.iter().copied()).collect();
+                            let proof=self.als_proof(&nodes,&[a,b,c,d],&[(a,b,x),(b,c,y),(c,d,w)],None);
                             if self.als_eliminate_ext(&nodes,&[a,d],z,
-                                "als_xy_chain",&reason)?{return Ok(true);}
+                                "als_xy_chain",&reason,proof)?{return Ok(true);}
                         }
                     }
                 }
@@ -145,13 +176,24 @@ impl Solver {
                             let reason:Vec<_>=std::iter::once(stem).chain(
                                 [a,b,c].iter().flat_map(|&i|
                                     nodes[i].cells.iter().copied())).collect();
+                            let mut proof=self.als_proof(&nodes,&[a,b,c],&[],None);
+                            for (k,&petal) in [a,b,c].iter().enumerate() {
+                                let d=digits[k];
+                                let s_idx=proof.nodes.len();
+                                proof.nodes.push(ProofNode{cell:stem,digit:d,colour:None,role:Some("stem".into())});
+                                if let Some(pc)=nodes[petal].cells.iter().copied().find(|&i|self.masks[i]&bit(d)!=0) {
+                                    let p_idx=proof.nodes.len();
+                                    proof.nodes.push(ProofNode{cell:pc,digit:d,colour:None,role:Some("rcc".into())});
+                                    proof.edges.push(ProofLink{from:s_idx,to:p_idx,strong:false});
+                                }
+                            }
                             for target in 0..81{
                                 if target==stem||[a,b,c].iter().any(
                                     |&i|nodes[i].cells.contains(&target))
                                     ||self.masks[target]&bit(z)==0 {continue;}
                                 if positions.iter().all(|&i|linked(9,target,i)){
                                     self.reason=reason.clone();
-                                    if self.reduce(target,!bit(z),"death_blossom")? {
+                                    if self.reduce_with_proof(target,!bit(z),"death_blossom",proof.clone())? {
                                         return Ok(true);
                                     }
                                 }

@@ -198,7 +198,7 @@ impl Solver {
                                !linked(n,target,start)||
                                !linked(n,target,node) {continue;}
                             let proof=StepProof::chain(path.iter().map(|&cell|
-                                ProofNode{cell,digit,colour:None}).collect());
+                                ProofNode{cell,digit,colour:None,role:None}).collect());
                             self.reason=path.clone();
                             if self.reduce_with_proof(target,!mask,"x_chain",proof)?{
                                 return Ok(true);

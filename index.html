@@ -233,7 +233,7 @@
               <strong id="hintProofName">交替推理链</strong>
               <button id="hintProofToggle" type="button" aria-pressed="true">隐藏连线</button>
             </div>
-            <div class="hint-proof-legend" aria-label="候选数颜色与链接图例">
+            <div id="hintProofLegend" class="hint-proof-legend" aria-label="候选数颜色与链接图例">
               <span><i class="hint-colour-swatch blue"></i>蓝组 / 链中</span>
               <span><i class="hint-colour-swatch purple"></i>紫组 / 端点</span>
               <span><i class="hint-link-swatch"></i>强链接</span>
@@ -243,6 +243,13 @@
               <summary>按顺序查看候选数链接</summary>
               <ol id="hintProofLinks"></ol>
             </details>
+          </div>
+          <div id="hintLessonLink" class="hint-lesson-link" hidden>
+            <span id="hintLessonLabel"></span>
+            <div class="hint-lesson-buttons">
+              <button id="hintLessonOpen" type="button">看技巧图解</button>
+              <button id="hintLessonPractice" type="button" hidden>练一题同类</button>
+            </div>
           </div>
           </div>
           <div id="hintWalk" hidden>
@@ -259,12 +266,14 @@
               <button id="walkEnd">结论</button>
             </div>
           </div>
+          <div id="hintTools" class="hint-tools" hidden>
+            <button id="bossLayout" type="button" aria-pressed="false" hidden>布局</button>
+            <button id="snakePreviewButton" type="button" hidden>蛇线</button>
+            <button id="hintAutoProof" type="button" hidden>找反证</button>
+          </div>
           <div id="hintActions">
-          <button id="bossLayout" type="button" aria-pressed="false" hidden>布局</button>
-          <button id="snakePreviewButton" type="button" hidden>蛇线</button>
-          <button id="hintDiagnoseButton" type="button" title="检查当前格或全盘的错误填数与错误手记">诊断手记</button>
-          <button id="hintDiagnoseNext" type="button" hidden>下一处</button>
-          <button id="hintAutoProof" type="button" hidden>找反证</button>
+            <button id="hintDiagnoseButton" type="button" title="检查当前格或全盘的错误填数与错误手记">诊断手记</button>
+            <button id="hintDiagnoseNext" type="button" hidden>下一处</button>
             <button id="walkOpen" hidden>看推导</button>
             <button id="hintUndo" type="button">撤销</button>
             <button id="hintRefresh" type="button">提示</button>

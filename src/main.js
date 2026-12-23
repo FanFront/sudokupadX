@@ -36,6 +36,8 @@ import {guideView,mapLocation} from './hints/guide.js';
 import {diagnoseMistakes,buildRegionOptions,resolveRegionScope} from './hints/coach.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
+import {readHintPreferences,writeHintPreferences} from './hints/preferences.js';
+import {resolveHintLesson} from './hints/lesson-link.js';
 import {nativeChainMethod,createNativeChainPractice} from './lesson-native-chain.js';
 import {startGeneration} from './creator/runner.js';
 import {currentDomains,proofRecord,verifiedUpdates} from './hints/verified.js';
@@ -67,7 +69,10 @@ let currentHint = null;
 let hintGuide=null;
 let walk=null;
 let confirmedPreview=null;
-let showHintProofLines = true;
+let hintPrefs = readHintPreferences(localStorage);
+let showHintProofLines = hintPrefs.showProofLines;
+let activeHintLesson = null;
+let hintScopeSeeded = false;
 let hintTask = null;
 let hintSerial = 0;
 let diagnosisState = null;
@@ -116,10 +121,20 @@ function hintSettings(open){
   $('hintPanel').classList.toggle('configuring',open);
   if(open)$('hintSettings').scrollTop=0;
 }
+function updateHintLessonLink(step,visibleFlag){
+  activeHintLesson=visibleFlag?resolveHintLesson(step):null;
+  const box=$('hintLessonLink');
+  if(!box)return;
+  box.hidden=!activeHintLesson;
+  if(!activeHintLesson)return;
+  $('hintLessonLabel').textContent='相关技巧：'+activeHintLesson.title;
+  $('hintLessonPractice').hidden=!activeHintLesson.canPractice;
+}
 function resetHintView(){
   walk=null;
   confirmedPreview=null;
   diagnosisState=null;
+  updateHintLessonLink(null,false);
   const nextDiag=$('hintDiagnoseNext');
   if(nextDiag)nextDiag.hidden=true;
   $('hintApply').textContent='提示+';
@@ -191,6 +206,13 @@ function focusHintTarget(index){
   camera.y=y;
   scheduleViewSave();
 }
+function legendItem(swatchClass,label){
+  const span=document.createElement('span');
+  const icon=document.createElement('i');
+  icon.className=swatchClass;
+  span.append(icon,label);
+  return span;
+}
 function showHintProof(proof,size){
   const panel=$('hintProofPanel');
   panel.hidden=!proof;
@@ -198,6 +220,25 @@ function showHintProof(proof,size){
   $('hintProofName').textContent=proofLabel(proof);
   $('hintProofToggle').textContent=showHintProofLines?'隐藏连线':'显示连线';
   $('hintProofToggle').setAttribute('aria-pressed',String(showHintProofLines));
+  const legend=$('hintProofLegend');
+  if(legend){
+    const items=proof.kind==='fish'
+      ?[legendItem('hint-colour-swatch blue','基准线 / 鱼体'),
+        legendItem('hint-colour-swatch purple','覆盖线'),
+        legendItem('hint-colour-swatch amber','鳍')]
+      :proof.kind==='wing'
+        ?[legendItem('hint-colour-swatch amber','枢纽格'),
+          legendItem('hint-colour-swatch blue','翼格')]
+        :proof.kind==='als'
+          ?[legendItem('hint-colour-swatch blue','ALS 集合'),
+            legendItem('hint-colour-swatch teal','受限公共候选 RCC'),
+            legendItem('hint-colour-swatch amber','花蕊格')]
+          :[legendItem('hint-colour-swatch blue','蓝组 / 链中'),
+            legendItem('hint-colour-swatch purple','紫组 / 端点'),
+            legendItem('hint-link-swatch','强链接'),
+            legendItem('hint-link-swatch weak','弱链接')];
+    legend.replaceChildren(...items);
+  }
   const rows=describeProofLinks(proof,size);
   const list=$('hintProofLinks');
   list.replaceChildren();
@@ -277,6 +318,7 @@ function revealHint(stage){
   $('hintDescription').textContent=currentHint.description;
   $('hintCandidates').textContent=currentHint.candidates;
   showHintProof(currentHint.proof,puzzle.cols);
+  updateHintLessonLink(hintGuide.step,stage===4);
   if(stage>=3)focusHintTarget(data.target);
   $('hintBody').scrollTop=0;
   $('hintPanel').scrollTop=0;
@@ -473,13 +515,14 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
         confirmedPreview=result;
         $('hintApply').textContent='执行';
       }
-      hintGuide={data,method:result.step.method};
+      hintGuide={data,method:result.step.method,step:result.step};
       revealHint(autoProof||onlyFocus||technique||result.step.method==='map_reward'?4:1);
       if(walk&&(autoProof||onlyFocus))showWalk();
       return;
     }
     currentHint=result.status==='step'?data:null;
     showHintProof(currentHint?.proof,puzzle.cols);
+    updateHintLessonLink(result.step,result.status==='step');
     if((typed||applyAutomatically)&&currentHint)focusHintTarget(data.target);
     $('hintTitle').textContent=data.title;
     $('hintDescription').textContent=data.description;
@@ -518,6 +561,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
       setWalk(result.step);
       // Keep the reason visible after clearing stale target highlights.
       $('hintPanel').hidden=false;
+      updateHintLessonLink(result.step,true);
       $('hintTitle').textContent=(trustNotes?'已按手记执行 · ':'提示+ 已执行 · ')+(result.step.assumptionBased?data.title.replace('待验证 · ','基于手记 · '):data.title);
       $('hintDescription').textContent=data.description;
       $('hintCandidates').textContent='已更新 '+(change.changes?.length||0)+
@@ -1206,7 +1250,7 @@ function updateControls() {
 function updateSelection() {
   const scopeEl=$('hintScope');
   if(scopeEl){
-    const prev=scopeEl.value||'all';
+    const prev=hintScopeSeeded?(scopeEl.value||'all'):hintPrefs.defaultScope;
     const opts=buildRegionOptions(puzzle,progress,selected);
     scopeEl.innerHTML='';
     for(const opt of opts){
@@ -1215,6 +1259,7 @@ function updateSelection() {
       scopeEl.appendChild(o);
     }
     scopeEl.value=opts.some(o=>o.value===prev)?prev:'all';
+    if(puzzle&&opts.some(o=>o.value===hintPrefs.defaultScope))hintScopeSeeded=true;
     scopeEl.disabled=!puzzle||Boolean(lessonPractice);
   }
   const diagBtn=$('hintDiagnoseButton');
@@ -1231,6 +1276,8 @@ function updateSelection() {
   layoutButton.hidden=!layoutType;
   layoutButton.textContent=layoutType==='cave'?'灯墙':'推宫';
   $('snakePreviewButton').hidden=verify.hidden||!puzzle.hintConstraints.some(r=>r.type==='snake');
+  const hintTools=$('hintTools');
+  if(hintTools)hintTools.hidden=layoutButton.hidden&&$('snakePreviewButton').hidden&&$('hintAutoProof').hidden;
   if(!verify.hidden){
     verify.disabled=selectedCells.length!==1||selected<0||
       puzzle.cells[selected].given!=null||progress.cells[selected].value!=null;
@@ -1924,7 +1971,7 @@ function practiceBanner(active){
     $('lessonProofLinks').append(item);
   }
 }
-async function beginLessonPractice(id,{size=9}={}){
+async function beginLessonPractice(id,{size=9,returnToGame=false}={}){
   if(pending||lessonPractice)throw Error('当前正在载入另一道谜题');
   const nativeMethod=nativeChainMethod(id);
   let practice;
@@ -1943,7 +1990,7 @@ async function beginLessonPractice(id,{size=9}={}){
   }
   if(puzzle)save();
   const previous=snapshotForLesson();
-  lessonPractice={...practice,previous,completed:false};
+  lessonPractice={...practice,previous,completed:false,returnToGame};
   activeSource=null;activeRawInput=practice.input;
   currentEntry=null;navigationStack=[];mainDictionary={};
   $('lessonScreen').hidden=true;
@@ -1968,8 +2015,8 @@ async function beginLessonPractice(id,{size=9}={}){
     try{await restoreOriginalAfterLesson();}catch(restoreError){
       notify('原谜题恢复失败：'+String(restoreError));
     }
-    $('lessonScreen').hidden=false;
-    $('gameScreen').hidden=true;
+    if(returnToGame&&puzzle)showGame();
+    else{$('lessonScreen').hidden=false;$('gameScreen').hidden=true;}
     throw error;
   }finally{pending=false;}
 }
@@ -2016,10 +2063,12 @@ async function restoreOriginalAfterLesson(){
 }
 async function endLessonPractice(){
   if(!lessonPractice||pending)return;
+  const backToGame=Boolean(lessonPractice.returnToGame);
   pending=true;
   try{
     await restoreOriginalAfterLesson();
-    lessonPage.returnFromPractice();
+    if(backToGame&&puzzle)showGame();
+    else lessonPage.returnFromPractice();
   }finally{pending=false;}
 }
 async function resetLessonPractice(){
@@ -2230,7 +2279,26 @@ $('hintDiagnoseButton')?.addEventListener('click',runCoachDiagnosis);
 $('hintDiagnoseNext')?.addEventListener('click',()=>{
   if(diagnosisState)showDiagnosisIssue(diagnosisState.index+1);
 });
-$('hintScope')?.addEventListener('change',()=>{if(!$('hintPanel').hidden)requestHint();});
+$('hintTier').value=String(hintPrefs.tier);
+$('hintCleanup').checked=hintPrefs.cleanup;
+$('hintScope')?.addEventListener('change',()=>{
+  hintScopeSeeded=true;
+  hintPrefs=writeHintPreferences(localStorage,{defaultScope:$('hintScope').value});
+  if(!$('hintPanel').hidden)requestHint();
+});
+$('hintCleanup').addEventListener('change',()=>{
+  hintPrefs=writeHintPreferences(localStorage,{cleanup:$('hintCleanup').checked});
+});
+$('hintLessonOpen')?.addEventListener('click',()=>{
+  if(!activeHintLesson)return;
+  if(puzzle)save();
+  lessonPage.open(activeHintLesson.lessonId);
+});
+$('hintLessonPractice')?.addEventListener('click',()=>{
+  if(!activeHintLesson?.canPractice)return;
+  const sz=[4,6,9].includes(puzzle?.cols)?puzzle.cols:9;
+  beginLessonPractice(activeHintLesson.lessonId,{size:sz,returnToGame:true}).catch(notify);
+});
 $('hintAutoProof').addEventListener('click',()=>requestHint(false,false,false,false,true));
 $('walkOpen').addEventListener('click',()=>showWalk());
 $('walkDetail').addEventListener('click',()=>{
@@ -2271,7 +2339,10 @@ $('hintRefresh').addEventListener('click',()=>requestHint());
 $('hintApply').addEventListener('click',()=>requestHint(true));
 $('hintUndo').addEventListener('click',()=>history('undo'));
 $('hintClose').addEventListener('click',clearHint);
-$('hintTier').addEventListener('change',()=>{if(!$('hintPanel').hidden)requestHint();});
+$('hintTier').addEventListener('change',()=>{
+  hintPrefs=writeHintPreferences(localStorage,{tier:Number($('hintTier').value)});
+  if(!$('hintPanel').hidden)requestHint();
+});
 $('hintTechnique').addEventListener('change',()=>{
   if($('hintTechnique').value)$('hintTier').value='4';
   if(!$('hintPanel').hidden)requestHint();
@@ -2279,6 +2350,7 @@ $('hintTechnique').addEventListener('change',()=>{
 $('hintAnalyzeButton').addEventListener('click',analyzeCurrentClassicBoard);
 $('hintProofToggle').addEventListener('click',()=>{
   showHintProofLines=!showHintProofLines;
+  hintPrefs=writeHintPreferences(localStorage,{showProofLines:showHintProofLines});
   showHintProof(currentHint?.proof,puzzle?.cols||9);
   requestDraw();
 });

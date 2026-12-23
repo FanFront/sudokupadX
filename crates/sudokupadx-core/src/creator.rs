@@ -77,6 +77,8 @@ pub struct ProofNode {
     pub digit: u8,
     #[serde(skip_serializing_if="Option::is_none")]
     pub colour: Option<u8>,
+    #[serde(skip_serializing_if="Option::is_none")]
+    pub role: Option<String>,
 }
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
@@ -87,10 +89,28 @@ pub struct ProofLink {
 }
 #[derive(Clone,Debug,Serialize)]
 #[serde(rename_all="camelCase")]
+pub struct ProofBand {
+    pub axis: String,
+    pub index: usize,
+    pub role: String,
+}
+#[derive(Clone,Debug,Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct ProofGroup {
+    pub label: String,
+    pub cells: Vec<usize>,
+    pub digits: Vec<u8>,
+}
+#[derive(Clone,Debug,Serialize)]
+#[serde(rename_all="camelCase")]
 pub struct StepProof {
     pub kind: String,
     pub nodes: Vec<ProofNode>,
     pub edges: Vec<ProofLink>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    pub bands: Vec<ProofBand>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    pub groups: Vec<ProofGroup>,
     /// Domains at the exact moment of the deduction. These are solver-
     /// proven candidates, NOT unverified player pencil marks.
     #[serde(skip_serializing_if="Option::is_none")]
@@ -101,12 +121,21 @@ impl StepProof {
         let edges=(1..nodes.len()).map(|i|ProofLink{
             from:i-1,to:i,strong:i%2==1
         }).collect();
-        Self{kind:"chain".into(),nodes,edges,candidates:None}
+        Self{kind:"chain".into(),nodes,edges,bands:vec![],groups:vec![],candidates:None}
+    }
+    fn fish(nodes: Vec<ProofNode>, bands: Vec<ProofBand>) -> Self {
+        Self{kind:"fish".into(),nodes,edges:vec![],bands,groups:vec![],candidates:None}
+    }
+    fn wing(nodes: Vec<ProofNode>, edges: Vec<ProofLink>) -> Self {
+        Self{kind:"wing".into(),nodes,edges,bands:vec![],groups:vec![],candidates:None}
+    }
+    fn als(nodes: Vec<ProofNode>, edges: Vec<ProofLink>, groups: Vec<ProofGroup>) -> Self {
+        Self{kind:"als".into(),nodes,edges,bands:vec![],groups,candidates:None}
     }
     fn colouring_cells(n:usize,digit:u8,component:&[(usize,u8)],
         graph:&[BTreeSet<usize>])->Self {
         let nodes=component.iter().map(|&(cell,colour)|ProofNode{
-            cell,digit,colour:Some(colour)
+            cell,digit,colour:Some(colour),role:None
         }).collect::<Vec<_>>();
         let mut edges=Vec::new();
         let indices:std::collections::HashMap<usize,usize>=component.iter()
@@ -120,11 +149,11 @@ impl StepProof {
         }
         edges.sort_by_key(|e|(e.from,e.to));
         let _=n;
-        Self{kind:"colour".into(),nodes,edges,candidates:None}
+        Self{kind:"colour".into(),nodes,edges,bands:vec![],groups:vec![],candidates:None}
     }
     fn colouring(n:usize,component:&[(usize,u8)],graph:&[BTreeSet<usize>])->Self{
         let nodes:Vec<ProofNode>=component.iter().map(|&(node,colour)|ProofNode{
-            cell:node/n,digit:(node%n+1) as u8,colour:Some(colour)
+            cell:node/n,digit:(node%n+1) as u8,colour:Some(colour),role:None
         }).collect();
         let indices:std::collections::HashMap<usize,usize>=component.iter()
             .enumerate().map(|(i,&(node,_))|(node,i)).collect();
@@ -137,7 +166,7 @@ impl StepProof {
             }
         }
         edges.sort_by_key(|e|(e.from,e.to));
-        Self{kind:"colour".into(),nodes,edges,candidates:None}
+        Self{kind:"colour".into(),nodes,edges,bands:vec![],groups:vec![],candidates:None}
     }
 }
 #[derive(Clone,Debug,Serialize)]
@@ -644,10 +673,23 @@ impl Solver {
                         if base.contains(&line){continue;}
                         for &cover in &covers{
                             let cell=if axis==0{line*n+cover}else{cover*n+line};
-                            self.reason=base.iter().flat_map(|&i|
+                            let body:Vec<usize>=base.iter().flat_map(|&i|
                                 locations[i].iter().map(move |&col|
                                     if axis==0{i*n+col}else{col*n+i})).collect();
-                            changed|=self.reduce(cell,!bit(digit),method)?;
+                            let base_axis=if axis==0{"row"}else{"col"};
+                            let cover_axis=if axis==0{"col"}else{"row"};
+                            let mut bands:Vec<ProofBand>=base.iter().map(|&idx|ProofBand{
+                                axis:base_axis.into(),index:idx,role:"base".into()
+                            }).collect();
+                            bands.extend(covers.iter().map(|&idx|ProofBand{
+                                axis:cover_axis.into(),index:idx,role:"cover".into()
+                            }));
+                            let nodes:Vec<ProofNode>=body.iter().map(|&bc|ProofNode{
+                                cell:bc,digit,colour:None,role:None
+                            }).collect();
+                            let proof=StepProof::fish(nodes,bands);
+                            self.reason=body;
+                            changed|=self.reduce_with_proof(cell,!bit(digit),method,proof)?;
                         }
                     }
                 }
@@ -669,11 +711,26 @@ impl Solver {
                 let z=self.masks[a]&!common;
                 for &b in &adjacent{
                     if b==a||self.masks[b]!=(other|z) {continue;}
+                    let z_digit=sole(z);
+                    let p_c=sole(common);
+                    let p_o=sole(other);
+                    let proof=StepProof::wing(
+                        vec![
+                            ProofNode{cell:pivot,digit:p_c,colour:None,role:Some("pivot".into())},
+                            ProofNode{cell:pivot,digit:p_o,colour:None,role:Some("pivot".into())},
+                            ProofNode{cell:a,digit:z_digit,colour:None,role:Some("pincer".into())},
+                            ProofNode{cell:b,digit:z_digit,colour:None,role:Some("pincer".into())},
+                        ],
+                        vec![
+                            ProofLink{from:0,to:2,strong:false},
+                            ProofLink{from:1,to:3,strong:false},
+                        ],
+                    );
                     for cell in 0..n*n{
                         if cell!=pivot&&cell!=a&&cell!=b &&
                            linked(n,cell,a)&&linked(n,cell,b){
                             self.reason=vec![pivot,a,b];
-                            changed|=self.reduce(cell,!z,"xy_wing")?;
+                            changed|=self.reduce_with_proof(cell,!z,"xy_wing",proof.clone())?;
                         }
                     }
                 }
@@ -729,11 +786,23 @@ impl Solver {
                 let shared=self.masks[a]&self.masks[b];
                 if count(shared)!=1||(self.masks[a]|self.masks[b])!=self.masks[pivot]
                     {continue;}
+                let z_digit=sole(shared);
+                let proof=StepProof::wing(
+                    vec![
+                        ProofNode{cell:pivot,digit:z_digit,colour:None,role:Some("pivot".into())},
+                        ProofNode{cell:a,digit:z_digit,colour:None,role:Some("pincer".into())},
+                        ProofNode{cell:b,digit:z_digit,colour:None,role:Some("pincer".into())},
+                    ],
+                    vec![
+                        ProofLink{from:0,to:1,strong:false},
+                        ProofLink{from:0,to:2,strong:false},
+                    ],
+                );
                 for cell in 0..n*n{
                     if cell!=pivot&&cell!=a&&cell!=b&&
                         linked(n,cell,pivot)&&linked(n,cell,a)&&linked(n,cell,b){
                         self.reason=vec![pivot,a,b];
-                        changed|=self.reduce(cell,!shared,"xyz_wing")?;
+                        changed|=self.reduce_with_proof(cell,!shared,"xyz_wing",proof.clone())?;
                     }
                 }
             }}
@@ -785,8 +854,8 @@ impl Solver {
             let mut nodes=Vec::new();
             for &node in &witness {
                 let outgoing=sole(snapshot[node]&!bit(incoming));
-                nodes.push(ProofNode{cell:node,digit:incoming,colour:None});
-                nodes.push(ProofNode{cell:node,digit:outgoing,colour:None});
+                nodes.push(ProofNode{cell:node,digit:incoming,colour:None,role:None});
+                nodes.push(ProofNode{cell:node,digit:outgoing,colour:None,role:None});
                 incoming=outgoing;
             }
             let certificate=StepProof::chain(nodes);
@@ -2411,5 +2480,60 @@ mod tests{
         let hit=next_hint_scoped(9,&grid,&[],2,&[],None,false,Some(&box1)).unwrap();
         assert_eq!(hit.status,"step");
         assert!(box1.contains(&hit.step.unwrap().cell));
+    }
+    #[test]
+    fn structured_proofs_for_fish_wing_and_als(){
+        // X-Wing on digit 5 in rows 0, 3 at cols 0, 4; eliminates 5 from row 6 col 0 (cell 54).
+        let mut masks=vec![full(9)&!bit(5);81];
+        for i in [0,4,27,31,54]{masks[i]|=bit(5);}
+        let mut fish_solver=Solver::from_masks(9,masks,&[],3).unwrap();
+        fish_solver.trace=true;
+        assert!(fish_solver.fish(2).unwrap());
+        let fish_proof=fish_solver.steps[0].proof.as_ref().expect("fish proof missing");
+        assert_eq!(fish_proof.kind,"fish");
+        assert_eq!(fish_proof.bands.len(),4);
+        assert_eq!(fish_proof.nodes.len(),4);
+
+        // XY-Wing: pivot 0={1,2}, pincer 4={1,3}, pincer 27={2,3}; eliminates 3 from cell 31.
+        let mut wmasks=vec![full(9);81];
+        wmasks[0]=bit(1)|bit(2);
+        wmasks[4]=bit(1)|bit(3);
+        wmasks[27]=bit(2)|bit(3);
+        wmasks[31]=bit(3)|bit(4)|bit(5);
+        let mut wing_solver=Solver::from_masks(9,wmasks,&[],3).unwrap();
+        wing_solver.trace=true;
+        assert!(wing_solver.xy_wing().unwrap());
+        let wing_proof=wing_solver.steps[0].proof.as_ref().expect("wing proof missing");
+        assert_eq!(wing_proof.kind,"wing");
+        assert!(wing_proof.nodes.iter().any(|n|n.role.as_deref()==Some("pivot")));
+        assert!(wing_proof.nodes.iter().any(|n|n.role.as_deref()==Some("pincer")));
+        assert!(!wing_proof.edges.is_empty());
+
+        // StepProof::als serialization omits empty bands and keeps groups/nodes/edges.
+        let als_proof=StepProof::als(
+            vec![
+                ProofNode{cell:0,digit:1,colour:None,role:Some("rcc".into())},
+                ProofNode{cell:9,digit:1,colour:None,role:Some("rcc".into())},
+            ],
+            vec![ProofLink{from:0,to:1,strong:false}],
+            vec![
+                ProofGroup{label:"ALS A".into(),cells:vec![0],digits:vec![1,2]},
+                ProofGroup{label:"ALS B".into(),cells:vec![9],digits:vec![1,3]},
+            ],
+        );
+        let json=serde_json::to_value(&als_proof).unwrap();
+        assert_eq!(json["kind"],"als");
+        assert!(json.get("bands").is_none());
+        assert_eq!(json["groups"].as_array().unwrap().len(),2);
+        assert_eq!(json["nodes"][0]["role"],"rcc");
+
+        // Ensure chain/colour proofs omit empty bands/groups/role.
+        let chain_json=serde_json::to_value(StepProof::chain(vec![
+            ProofNode{cell:0,digit:1,colour:None,role:None},
+            ProofNode{cell:1,digit:1,colour:None,role:None},
+        ])).unwrap();
+        assert!(chain_json.get("bands").is_none());
+        assert!(chain_json.get("groups").is_none());
+        assert!(chain_json["nodes"][0].get("role").is_none());
     }
 }

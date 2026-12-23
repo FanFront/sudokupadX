@@ -125,6 +125,48 @@ export function markTrustedResult(result,trust){
     placement:!step.forceElimination&&step.method!=='search_contradiction'&&step.remaining?.length===1}};
 }
 
+const FISH_METHODS=new Set(['x_wing','swordfish','jellyfish','finned_x_wing','finned_swordfish','finned_jellyfish']);
+const WING_METHODS=new Set(['xy_wing','xyz_wing','wxyz_wing']);
+
+function synthesizeCoreProof(method,tip,candidates,elimDigit){
+  const pattern=[...new Set((tip.step?.patternCells||[]).filter(validCell))];
+  if(!pattern.length||!Number.isInteger(elimDigit)||elimDigit<1||elimDigit>N)return null;
+  if(FISH_METHODS.has(method)&&pattern.length>=4){
+    const rows=[...new Set(pattern.map(i=>Math.floor(i/N)))];
+    const cols=[...new Set(pattern.map(i=>i%N))];
+    const expected=method.includes('x_wing')?2:method.includes('swordfish')?3:4;
+    const baseIsRow=rows.length===expected;
+    const baseLines=baseIsRow?rows:cols;
+    const coverLines=baseIsRow?cols:rows;
+    const bands=[];
+    if(baseLines.length<=4&&coverLines.length<=5){
+      for(const idx of baseLines)bands.push({axis:baseIsRow?'row':'col',index:idx,role:'base'});
+      for(const idx of coverLines)bands.push({axis:baseIsRow?'col':'row',index:idx,role:'cover'});
+    }
+    const nodes=pattern.filter(i=>Array.isArray(candidates[i])&&candidates[i].includes(elimDigit))
+      .map(cell=>({cell,digit:elimDigit}));
+    return normalizeCandidateProof({
+      kind:'fish',
+      nodes,
+      bands
+    },N);
+  }
+  if(WING_METHODS.has(method)&&pattern.length>=3){
+    const [pivot,...pincers]=pattern;
+    const nodes=[{cell:pivot,digit:elimDigit,role:'pivot'}];
+    const edges=[];
+    for(const pc of pincers){
+      const d=Array.isArray(candidates[pc])&&candidates[pc].includes(elimDigit)?elimDigit:null;
+      if(!d)continue;
+      const idx=nodes.length;
+      nodes.push({cell:pc,digit:d,role:'pincer'});
+      edges.push({from:0,to:idx,strong:false});
+    }
+    if(nodes.length>=3)return normalizeCandidateProof({kind:'wing',nodes,edges},N);
+  }
+  return null;
+}
+
 export function adaptCoreTeaching(tip,board,tier=4,unique=false){
   if(!tip?.step||!Array.isArray(board)||board.length!==81)return null;
   const title=String(tip.strategy||tip.step.strategy||'').replace(/ Strategy$/,'');
@@ -140,7 +182,7 @@ export function adaptCoreTeaching(tip,board,tier=4,unique=false){
   const sources=[...new Set([...(tip.step.patternCells||[]),...(tip.relatedCells||[]),
     ...(tip.step.regionCells||[])].filter(validCell))];
   const label=String(tip.label||title);
-  const proof=normalizeCandidateProof(tip.step.proof,N);
+  const directProof=normalizeCandidateProof(tip.step.proof,N);
   for(const u of relevant) {
     if(!Number.isInteger(u.filledValue)||u.filledValue<1||u.filledValue>9)continue;
     const before=candidates[u.index];
@@ -149,7 +191,7 @@ export function adaptCoreTeaching(tip,board,tier=4,unique=false){
       method,cell:u.index,removed:before.filter(d=>d!==u.filledValue),
       remaining:[u.filledValue],before:[...before],sources,
       placement:true,source:'sudoku-core',label,reason,
-      ...(proof?{proof}:{})
+      ...(directProof?{proof:directProof}:{})
     }};
   }
   for(const u of relevant){
@@ -161,6 +203,7 @@ export function adaptCoreTeaching(tip,board,tier=4,unique=false){
       update.eliminatedCandidate===digit &&
       candidates[update.index]?.includes(digit)&&
       candidates[update.index]?.length>1).map(update=>update.index);
+    const proof=directProof||synthesizeCoreProof(method,tip,candidates,digit);
     return {status:'step',level,step:{
       method,cell:u.index,removed:[digit],
       remaining:before.filter(d=>d!==digit),before:[...before],sources,

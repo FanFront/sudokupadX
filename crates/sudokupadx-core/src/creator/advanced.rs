@@ -40,12 +40,25 @@ impl Solver {
                     for &b in &choices[1]{
                         for &c in &choices[2]{
                             if a==b||a==c||b==c{continue;}
+                            let proof=StepProof::wing(
+                                vec![
+                                    ProofNode{cell:pivot,digit:z,colour:None,role:Some("pivot".into())},
+                                    ProofNode{cell:a,digit:z,colour:None,role:Some("pincer".into())},
+                                    ProofNode{cell:b,digit:z,colour:None,role:Some("pincer".into())},
+                                    ProofNode{cell:c,digit:z,colour:None,role:Some("pincer".into())},
+                                ],
+                                vec![
+                                    ProofLink{from:0,to:1,strong:false},
+                                    ProofLink{from:0,to:2,strong:false},
+                                    ProofLink{from:0,to:3,strong:false},
+                                ],
+                            );
                             for cell in 0..81{
                                 if [pivot,a,b,c].contains(&cell)
                                     ||![pivot,a,b,c].iter().all(|&i|linked(9,cell,i))
                                     {continue;}
                                 self.reason=vec![pivot,a,b,c];
-                                if self.reduce(cell,!bit(z),"wxyz_wing")?{
+                                if self.reduce_with_proof(cell,!bit(z),"wxyz_wing",proof.clone())?{
                                     return Ok(true);
                                 }
                             }
@@ -286,7 +299,7 @@ impl Solver {
                         let digit=(target%n+1) as u8;
                         let proof=StepProof::chain(path.iter().map(|&node|
                             ProofNode{cell:node/n,digit:(node%n+1) as u8,
-                                colour:None}).collect());
+                                colour:None,role:None}).collect());
                         if self.reduce_with_proof(target/n,!bit(digit),"aic",proof)?{
                             return Ok(true);
                         }

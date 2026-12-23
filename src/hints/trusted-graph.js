@@ -255,9 +255,23 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
         if(a===b||!candidates[b].includes(z))continue;
         const targets=commonPeersWithDigit(a,b,z);
         if(!targets.length)continue;
+        const [px,py]=candidates[pivot];
+        const wingProof={
+          kind:'wing',
+          nodes:[
+            {cell:pivot,digit:px,role:'pivot'},
+            {cell:pivot,digit:py,role:'pivot'},
+            {cell:a,digit:z,role:'pincer'},
+            {cell:b,digit:z,role:'pincer'}
+          ],
+          edges:[
+            {from:0,to:2,strong:false},
+            {from:1,to:3,strong:false}
+          ]
+        };
         consider(makeBatchedStep(candidates,targets,z,'xy_wing',3,[pivot,a,b],
           '双候选枢纽格与两个翼格构成 XY-Wing，共同尾数 '+z+' 必出现在翼格之一，因此可从共同可见格排除 '+z+'。',
-          false,null));
+          false,wingProof));
       }
     }
   }
