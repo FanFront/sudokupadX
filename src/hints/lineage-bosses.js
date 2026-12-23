@@ -1,6 +1,6 @@
 import {galaxyHint} from './galaxy-logic.js';
 import {ringerHint} from './ringer-logic.js';
-import {openingHint,iceSurvivors,ice} from './lineage-openings.js';
+import {openingHint,iceSurvivors,ice,iceTurnChecks} from './lineage-openings.js';
 import {galaxyLayouts} from './galaxyLayouts.js';
 import {blinkFilter} from './blink.js';
 import {iceRoutes} from './ice-geometry.js';
@@ -438,13 +438,13 @@ function onIce(start,board,focus){
   if(!routes.length||routes.some(p=>p.route!==routes[0].route))return;
   const {marks,route}=routes[0];
   const traces=route.segments.slice().reverse().map(s=>s.slice().reverse());
-  function hint(cell,digit,label,guidePrompt,steps){
+  function hint(cell,digit,label,guidePrompt,steps,checks=[]){
     if(board[cell]!==bit(digit)||start[cell]!==511)return;
     const conclusion=name(cell)+' 填 '+digit+'。';
     return {status:'step',level:4,step:{method:'lineage_boss',level:4,placement:true,adventure:true,
       cell,guidePrompt,sources:[...new Set(steps.flatMap(e=>e.cells))].filter(i=>i!==cell),
       before:[],removed:[],remaining:[digit],reason:steps.at(-1).text,
-      walks:[{region:[cell],label,steps,conclusion}]}};
+      walks:[{region:[cell],label,steps,conclusion},...checks]}};
   }
   const wanted=i=>start[i]===511&&(focus<0||focus===i);
   const path=traces.flat();
@@ -452,10 +452,10 @@ function onIce(start,board,focus){
   const page=(cells,text,trace)=>({kind:'deduction',cells,text,traces:trace?[trace]:undefined});
   if(wanted(30)&&one(start[47])&&routes.every(p=>p.marks[6]===30)){
     return hint(30,7,'沿冰道计数','第 6 和第 8 个点之间，哪一格能当第四行的路径点？',[
-      page([42,58,59,71],'R5C7 是第 3 个点。先经过它再到第七行的走法会让它排第 2，所以从起点先走到第七行。',part(71,42)),
-      page([47,25,30,31,32],'第 6 和第 8 个点之间还缺第四行的点。它在中央宫，但 R4C5、R4C6 都在第 6 个点之前经过。',part(42,47)),
-      page([47,30,25],'从 R6C3 到 R3C8，第四行在中央宫只经过 R4C4，所以 R4C4 填 7。',part(47,25))
-    ]);
+      page([30,31,39,40],'R4C4 可以直接向下，也可以绕经 R4C5、R5C5。两种接法都经过 R5C4。'),
+      page([42,71,30,31],'绕行会让 R5C7 紧跟起点，必须填 2。这里已填 3，排除绕行。展开「为什么不能绕到 R4C5」可逐段检查。'),
+      page([47,30,25],'因此从 R6C3 走向 R3C8，第四行在中央宫只经过 R4C4，所以 R4C4 填 7。',part(47,25))
+    ],iceTurnChecks);
   }
   if(one(start[30])&&routes.length===1){
     // The two rows must use different columns. Show the actual blocker,

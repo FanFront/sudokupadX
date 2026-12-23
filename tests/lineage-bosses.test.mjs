@@ -182,6 +182,37 @@ test('local pair and sum restrictions preserve all viable orders from the unrest
   assert.equal(expected.length,5);
   assert.deepEqual(iceSurvivors(),expected);
 });
+test('central fork explains the upper box total and both attainable connections',()=>{
+  const key='stalking-the-freezer';
+  const {puzzle:p,progress:g}=fixture(key);
+  const rules=typedConstraints(p,g);
+  for(let n=0;n<21;n++){
+    const {cell,remaining}=bossHint(key,p,g,rules,-1,1).step;
+    g.cells[cell].value=String(remaining[0]);
+  }
+  const [main,upper,center,detour]=bossHint(key,p,g,rules,-1,1).step.walks;
+  const parts=upper.steps[4].traces;
+  assert.deepEqual(parts.flat().sort((a,b)=>a-b),[3,4,5,12,13,14,21,22,23]);
+  assert.deepEqual(parts.map(s=>15+s.reduce((v,i)=>v+ice[i],0)),[18,16,16]);
+  const paths=runtimeRoutes().map(r=>r.segments.flat());
+  for(const [i,t] of center.steps.at(-1).traces.entries()){
+    const path=paths[i],at=path.indexOf(30);
+    assert.deepEqual(path.slice(at,at+t.length),t);
+  }
+  const via=detour.steps.at(-1).traces[0];
+  assert.deepEqual(paths[1].slice(-via.length).reverse(),via);
+  assert.equal(g.cells[42].value,'3');
+  assert.equal(main.region[0],30);
+  for(const {steps} of [upper,center,detour])for(const e of steps){
+    assert.equal(e.kind,'deduction');
+    for(const t of e.traces||[])for(let k=1;k<t.length;k++){
+      const i=t[k-1],j=t[k];
+      assert.equal(Math.abs(i%9-j%9)+Math.abs(Math.floor(i/9)-Math.floor(j/9)),1);
+      if(ice[j]&&k+1<t.length)assert.equal(i+t[k+1],2*j);
+    }
+  }
+});
+
 test('one propagation node suffices for the complete freezer replay',()=>{
   const key='stalking-the-freezer';
   const {input,puzzle:p,progress:g}=fixture(key);
@@ -260,7 +291,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           }
         }
         if(n>=4&&n<=20){
-          assert.equal(checks.length,0);
+          assert.equal(checks.length,[7,9].includes(n)?2:0);
           assert.ok(main.steps.length<=6);
           assert.ok(main.steps.every(e=>e.kind==='deduction'&&!e.batch&&!e.waypoints));
           for(const e of main.steps)for(const trace of e.traces||[])
@@ -272,7 +303,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           if(n===20)assert.match(hint.step.reason,/R5C2 已填 2/);
         }
         if(n===21){
-          assert.equal(checks.length,0);
+          assert.deepEqual(checks.map(w=>w.steps.length),[6,4,4]);
           assert.equal(main.label,'沿冰道计数');
           assert.deepEqual(main.steps.at(-1).traces[0].filter(i=>[30,31,32].includes(i)),[30]);
           assert.ok(main.steps.every(e=>e.kind==='deduction'&&!e.waypoints));
@@ -396,7 +427,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         continue;
       }
       for(const path of hint.step.walks.slice(1)){
-        if(key==='stalking-the-freezer'&&[0,2,3].includes(n))continue;
+        if(key==='stalking-the-freezer'&&[0,2,3,7,9,21].includes(n))continue;
         assert.equal(path.steps.at(-1).kind,'conflict');
         branches++;
       }
