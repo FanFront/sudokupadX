@@ -62,30 +62,61 @@ function pair(a,b){
   return (m,cut)=>cut(a,table[m[b]],[a,b],'黑点两格数值成倍')&&cut(b,table[m[a]],[a,b],'黑点两格数值成倍');
 }
 
-// A segment may visit the same ice square twice. Distinct cells in
-// a segment belong to one box, so assign each digit at most once.
-function segment(path,total,examples){
-  const cells=[...new Set(path)],weights=cells.map(i=>path.filter(j=>j===i).length);
-  const target=total+path.reduce((s,i)=>s+ice[i],0);
-  const text='跨宫前本段数值和为 '+total+'，加回冰柱后数字和为 '+target+(cells.length<path.length?'，交叉格计两次':'');
+// Reserve the fixed digits first. For two remaining cells one digit
+// determines its partner. Longer remainders use only necessary bounds:
+// both the individual cells and the pool of distinct digits must fit.
+function fitsSum(rest,left,used){
+  if(!rest.length)return left===0;
+  const [a,b]=rest;
+  if(rest.length===1)return digits[a.mask&~used].some(d=>d*a.weight===left);
+  if(rest.length===2)return digits[a.mask&~used].some(d=>{
+    const other=(left-d*a.weight)/b.weight;
+    return Number.isInteger(other)&&other>=1&&other<=9&&other!==d&&(b.mask&~used&bit(other));
+  });
+  let pool=0,min=0,max=0;
+  for(const {mask,weight} of rest){
+    const available=mask&~used;
+    if(!available)return false;
+    pool|=available;
+    min+=weight*digits[available][0];
+    max+=weight*digits[available].at(-1);
+  }
+  if(left<min||left>max||digits[pool].length<rest.length)return false;
+  // The heaviest crossing takes the smallest digit for the lower bound.
+  let low=0,high=0;
+  for(const [k,{weight}] of rest.entries()){
+    low+=weight*digits[pool][k];
+    high+=weight*digits[pool].at(-1-k);
+  }
+  return left>=low&&left<=high;
+}
+
+function segment(path,total){
+  const cells=[...new Set(path)],target=total+path.reduce((s,i)=>s+ice[i],0);
+  const parts=cells.map(i=>({i,weight:path.filter(j=>j===i).length})).sort((a,b)=>b.weight-a.weight);
+  const text='本段数字和为 '+target+(target!==total?'（段和 '+total+' 加回冰柱 '+(target-total)+'）':'')+
+    (cells.length<path.length?'，交叉格计两次':'');
   return (m,cut)=>{
-    const support=cells.map(()=>0);
-    const tuple=examples?[]:null;
-    function walk(k,left,used){
-      if(k===cells.length){
-        if(!left&&examples&&examples.length<4)examples.push(tuple.join(''));
-        return left===0;
+    let left=target,used=0;
+    const open=[];
+    for(const {i,weight} of parts){
+      const mask=m[i];
+      if(!one(mask))open.push({i,weight,mask});
+      else{
+        if(used&mask)return cut(i,0,cells,text+'，同宫数字重复');
+        used|=mask;
+        left-=digits[mask][0]*weight;
       }
-      let ok=false;
-      for(const d of digits[m[cells[k]]&~used]){
-        if(d*weights[k]>left)break;
-        if(tuple)tuple[k]=d;
-        if(walk(k+1,left-d*weights[k],used|bit(d))){support[k]|=bit(d);ok=true;}
-      }
-      return ok;
     }
-    if(!walk(0,target,0))return cut(cells[0],0,cells,text+'，没有可行组合');
-    return cells.every((i,k)=>cut(i,support[k],cells,text));
+    if(!open.length)return left===0||cut(cells[0],0,cells,text+'，已填数字和不符');
+    for(const cell of open){
+      const rest=open.filter(c=>c!==cell);
+      let keep=0;
+      for(const d of digits[cell.mask&~used])
+        if(fitsSum(rest,left-d*cell.weight,used|bit(d)))keep|=bit(d);
+      if(!cut(cell.i,keep,cells,text))return false;
+    }
+    return true;
   };
 }
 
@@ -550,6 +581,52 @@ function onIce(start,board,focus){
     }
     return evidence[i];
   }
+  // If even the union of the candidates cannot supply the remainder,
+  // exclude a digit from the whole segment in one explanation.
+  function exclusions(restricted,d){
+    const pending=new Set(restricted),proof=[];
+    for(const s of traces){
+      if(new Set(s).size!==s.length||s.filter(i=>pending.has(i)).length<2)continue;
+      const open=s.filter(i=>!one(start[i]));
+      if(open.length<2||open.length>3)continue;
+      const total=route.total+s.reduce((a,i)=>a+ice[i],0);
+      const known=s.filter(i=>one(start[i])).map(i=>digits[start[i]][0]);
+      const need=total-d-known.reduce((a,b)=>a+b,0);
+      const union=open.reduce((mask,i)=>mask|basic[i],0);
+      const pool=digits[union&~bit(d)];
+      const options=digits[union],extra=options.length-open.length;
+      if(!known.length&&(extra===1||extra===2)){
+        const sum=options.reduce((a,b)=>a+b,0),unused=sum-total;
+        const pairs=options.filter(x=>x<unused-x&&options.includes(unused-x));
+        const excluded=extra===1?[unused]:pairs.length===1?[pairs[0],unused-pairs[0]]:[];
+        if(excluded.includes(d)&&options.includes(d)){
+          const missing=extra===1?'未用的数是 '+sum+'－'+total+'＝'+d:
+            '没用的两个数合计 '+sum+'－'+total+'＝'+unused+'，只能是 '+pairs[0]+' 和 '+(unused-pairs[0]);
+          proof.push({kind:'deduction',cells:s,traces:[s],
+            text:'这段的 '+open.length+' 格同宫互异，候选合起来只有 '+options.join('、')+'。'+
+              options.join('＋')+'＝'+sum+'。本段数字和为 '+(total===route.total?'':route.total+'＋'+(total-route.total)+'＝')+total+'。'+missing+'。'});
+          for(const i of s)pending.delete(i);
+          continue;
+        }
+      }
+      if(pool.length<open.length-1)continue;
+      const equation=[total,...known,d].join('－')+'＝'+need;
+      let why;
+      if(open.length===2){
+        if(pool.includes(need))continue;
+        why='另一格要填 '+equation+'，'+(need>9||need<1?'超出 1～9 的范围':'候选中没有 '+need);
+      }else{
+        if(pool.some(x=>x!==need-x&&pool.includes(need-x)))continue;
+        const [a,b]=pool.slice(-2);
+        why='另两格要凑 '+equation+'。同行、同列和同宫排除后，剩下的数字只有 '+pool.join('、')+'，'+
+          (a+b<need?'互异两数最多 '+b+'＋'+a+'＝'+(a+b):'没有两个不同的数能凑出 '+need);
+      }
+      proof.push({kind:'deduction',cells:s,traces:[s],
+        text:'如果这段含有 '+d+'，'+why+'。整段排除 '+d+'。'});
+      for(const i of s)pending.delete(i);
+    }
+    return [...new Set([...proof,...[...pending].flatMap(i=>exclusion(i,d))])];
+  }
   function positions(){
     for(const h of classic)for(let d=1;d<=9;d++){
       const possible=h.filter(i=>m[i]&bit(d));
@@ -566,7 +643,7 @@ function onIce(start,board,focus){
       offer(i,d,'唯一位置','逐个检查'+houseName(h)+'的空格，找出只有一个落点的数字。',{
         kind:'deduction',cells:[i,...h.filter(j=>j!==i),...sources],
         text:reason+houseName(h)+'只有 '+name(i)+' 能填 '+d+'。'
-      },[...new Set(restricted.flatMap(j=>exclusion(j,d)))]);
+      },exclusions(restricted,d));
     }
   }
   positions();
@@ -576,25 +653,41 @@ function onIce(start,board,focus){
     for(const s of traces){
       const empty=s.filter(i=>!one(start[i]));
       if(empty.length<2)continue;
-      const deps=collect(empty),updates=[],examples=[];
-      segment(s,route.total,examples)(m,(i,mask,cells,rule)=>{
+      const deps=collect(empty),updates=[];
+      segment(s,route.total)(m,(i,mask,cells,rule)=>{
         const before=m[i],after=before&mask;
         if(before===after||!after)return true;
+        const total=route.total+s.reduce((a,j)=>a+ice[j],0);
         const minimum=cells.length*(cells.length+1)/2;
-        const tight=s.length===cells.length&&route.total+s.reduce((a,j)=>a+ice[j],0)===minimum;
-        const why=examples.length<4?'依次看 '+cells.map(name).join('、')+'，仅有 '+examples.join('、')+'。':
-          tight?'同宫互异，最小和 '+minimum+' 要用齐 1～'+cells.length+'。对照各格候选，':'同宫数字互异，';
+        const pending=cells.filter(j=>!one(m[j]));
+        let why='同宫数字互异，',proof=deps;
+        if(s.length===cells.length&&total===minimum&&(before&((1<<cells.length)-1))===after){
+          const sum=digits[(1<<cells.length)-1].join('＋');
+          why='同宫数字互异，最小和正好是 '+sum+'＝'+minimum+'，所以每格都不能超过 '+cells.length+'。';
+          proof=collect([i]);
+        }else if(s.length===cells.length&&pending.length===2){
+          const j=pending.find(j=>j!==i);
+          const known=cells.filter(k=>one(m[k])).map(k=>digits[m[k]][0]);
+          const left=total-known.reduce((a,d)=>a+d,0);
+          const equation=known.length?[total,...known].join('－')+'＝'+left:String(left);
+          const pairs=digits[after].map(d=>d+'＋'+(left-d));
+          const half=left/2;
+          const repeat=Number.isInteger(half)&&half>=1&&half<=9&&(before&m[j]&bit(half));
+          why=name(i)+' 和 '+name(j)+' 要凑 '+equation+'。'+
+            (repeat?'同宫不能用 '+half+'＋'+half+'。':'')+
+            '按这两格的顺序，只剩 '+pairs.join('、')+'。';
+        }
         const event={kind:'deduction',cells:[i,...cells.filter(j=>j!==i)],traces:[s],before,after,
           text:rule+'。'+why+name(i)+(one(after)?' 只能填 ':' 只可取 ')+digits[after].join('、')+'。'};
-        if(one(after))offer(i,digits[after][0],'冰道配数','把同一段各格的候选与段和对照。',event,deps);
-        updates.push(event);
+        if(one(after))offer(i,digits[after][0],'冰道配数','把同一段各格的候选与段和对照。',event,proof);
+        updates.push({event,proof});
         return true;
       });
-      for(const e of updates){
+      for(const {event:e,proof} of updates){
         changed=true;
         const i=e.cells[0];
         m[i]=e.after;
-        evidence[i]=[...deps,e];
+        evidence[i]=[...proof,e];
       }
     }
     if(changed)positions();

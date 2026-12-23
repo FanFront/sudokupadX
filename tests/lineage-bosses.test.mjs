@@ -234,6 +234,31 @@ test('central fork explains the upper box total and both attainable connections'
   }
 });
 
+test('freezer explains unused digits, minimum sums and complements without ordered tuples',()=>{
+  const key='stalking-the-freezer';
+  const {puzzle:p,progress:g}=fixture(key),rules=typedConstraints(p,g);
+  const expected=new Map([
+    [24,[24,2,/15＋2＝17.*21－17＝4.*1 和 3/]],
+    [25,[26,2,/20－17＝3/]],
+    [27,[80,2,/1＋2＋3＋4＋5＝15.*R9C9 只能填 4/]],
+    [30,[52,3,/17－3＝14.*7＋7.*9＋5/]],
+    [34,[8,2,/18－3－5＝10/]],
+    [45,[75,3,/9＋6.*R9C4 只能填 9/]]
+  ]);
+  for(let n=1;n<=45;n++){
+    const {cell,remaining,walks}=bossHint(key,p,g,rules,-1,1).step;
+    const steps=walks[0].steps;
+    if(expected.has(n)){
+      const [i,count,proof]=expected.get(n);
+      assert.equal(cell,i);
+      assert.equal(steps.length,count);
+      assert.ok(steps.some(e=>proof.test(e.text)&&e.traces?.[0].includes(n===24||n===25?21:n===34?4:i)));
+    }
+    assert.doesNotMatch(steps.map(e=>e.text).join(''),/仅有 [0-9]{2,}/);
+    g.cells[cell].value=String(remaining[0]);
+  }
+});
+
 test('one propagation node suffices for the complete freezer replay',()=>{
   const key='stalking-the-freezer';
   const {input,puzzle:p,progress:g}=fixture(key);
