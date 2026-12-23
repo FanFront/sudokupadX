@@ -1,20 +1,14 @@
-import {lineageBoss} from './lineage-boss-id.js';
-import {bossHint} from './lineage-bosses.js';
-import {lineage,lineageHint} from './lineage.js';
 import {jointLineStep} from './chaos-lines.js';
 import {nextChaosMark} from './chaos-proof.js';
-import {caveHint} from './boss-layout.js';
-import {originalMap} from './map-crossings.js';
-import {overworldHint,prepareOverworld,mapIssue} from './overworld.js';
+import {fogSubset} from './map-thermo.js';
+import {
+  runRegisteredPhase,
+  prepareRegisteredOverworld,
+  registeredOverworldIssue
+} from './rule-registry.js';
 // Conservative, read-only hint engine for overlapping adventure Sudoku maps.
 // Every inference is derived from *visible* values and explicitly authored
 // all-different sets and explicitly typed variants, not colors or fogged givens.
-import {mapDotHint} from './map-dots.js';
-import {factoryHint} from './map-factory.js';
-import {mapWhispers} from './map-whispers.js';
-import {mapArrows} from './map-arrows.js';
-import {mapReward} from './map-rewards.js';
-import {mapThermoBox,fogSubset} from './map-thermo.js';
 import {starSupports} from './star-count.js';
 import {adventureLine} from './adventure-lines.js';
 import {blinkFilter,blinkReason} from './blink.js';
@@ -286,11 +280,12 @@ function score(step,notes,focus,tier,variant=false){
   else if(focus>=0)points+=Math.max(0,90-Math.abs(step.cell-focus));
   return points-step.level*7;
 }
-function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
+function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus,scopeSet=null){
   const {rows,cols}=puzzle,total=rows*cols,{values,candidates,peers,assumed}=state;
   const notes=Array.from({length:total},(_,i)=>noteDigits(progress.cells[i],domains[i]||9));
   const options=[];
   const add=(method,cell,removed,remaining,sources,reason,level=1,variant=false,beforeOverride=null)=>{
+    if(scopeSet&&!scopeSet.has(cell))return;
     if(!isVisible(progress,cell)||values[cell]||!removed.length)return;
     const original=beforeOverride||candidates[cell]||whole(domains[cell]||9);
     const allowed=remaining||original.filter(d=>!removed.includes(d));
@@ -512,11 +507,8 @@ function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus){
   let diagonalBudget=24;
   const active=typedConstraints(puzzle,progress);
   const mapped=active.some(r=>r.type==='map_grid');
-  if(mapped&&tier>=3)mapThermoBox(active,houses,progress,state,add);
-  if(mapped&&tier>=3){
-    const entry=mapArrows(active,houses,progress,state,cols,add);
-    if(entry&&!state.assumed)return entry;
-  }
+  const mapEntry=runRegisteredPhase('map_rules',{active,houses,progress,state,cols,add,mapped,tier});
+  if(mapEntry&&!state.assumed&&(!scopeSet||scopeSet.has(mapEntry.cell)))return mapEntry;
   for(const rule of active){
     const {cells,type}=rule;
     // Direct two-cell relations and regional neighbor rules are handled
@@ -1220,20 +1212,15 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
      !Number.isInteger(tier)||tier<1||tier>5){
     return {status:'unsupported',level:0,step:null};
   }
-  if(progress.entryId==='lineage-of-logic'&&lineage(puzzle))return lineageHint(puzzle,progress,tier);
+  const scopeSet=Array.isArray(progress.scopeCells)&&progress.scopeCells.length
+    ?new Set(progress.scopeCells):null;
   const activeRules=typedConstraints(puzzle,progress);
-  const boss=lineageBoss(puzzle,progress.entryId);
-  if(boss&&tier>=4&&!trustNotes&&!progress.pathPreview){
-    const result=bossHint(boss,puzzle,progress,activeRules,focus);
-    if(result)return result;
+  const map=prepareRegisteredOverworld(puzzle,progress,activeRules);
+  if(!scopeSet){
+    const preResult=runRegisteredPhase('pre_solve',{puzzle,progress,activeRules,tier,focus,trustNotes,map});
+    if(preResult)return preResult;
   }
-  const map=progress.entryId==='digits-of-despair'&&originalMap(puzzle)&&progress.cells[1126].value==='8'
-    ?prepareOverworld(puzzle,progress,activeRules):null;
-  if(map?.conflict)return {status:'variant_conflict',step:null,issue:mapIssue(puzzle,progress,map,focus)};
-  if(!trustNotes&&!progress.onlyFocus&&!progress.pathPreview&&!progress.autoProof){
-    const reward=mapReward(puzzle,progress);
-    if(reward)return reward;
-  }
+  if(map?.conflict)return {status:'variant_conflict',step:null,issue:registeredOverworldIssue(puzzle,progress,map,focus)};
   const chaos=activeRules.find(r=>r.type==='chaos');
   if(chaos?.marks.issues.length)
     return {status:'mark_conflict',step:null,issue:chaos.marks.issues[0]};
@@ -1258,11 +1245,9 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       return {status:'conflict',level:0,step:null};
   }
   if(state.notesConflict)return {status:'notes_conflict',level:0,step:null};
-  if(tier>=4&&!trustNotes&&!progress.onlyFocus&&!progress.pathPreview&&!progress.autoProof&&
-    map){
-    const step=overworldHint(puzzle,progress,map);
-    if(step?.status)return step;
-    if(step)return {status:'step',level:step.level,step};
+  if(!scopeSet){
+    const postResult=runRegisteredPhase('post_candidates',{puzzle,progress,activeRules,state,tier,focus,trustNotes,map});
+    if(postResult)return postResult;
   }
   if(progress.pathPreview){
     const rule=activeRules.find(r=>r.type==='snake');
@@ -1276,15 +1261,6 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
     const summary={};
     if(!filter(board,summary))return {status:'variant_conflict',step:null};
     return {status:'path_preview',step:null,summary};
-  }
-  const cave=activeRules.find(r=>r.type==='cave');
-  if(cave&&!trustNotes){
-    if(cave.counts.some(({cell,digit})=>state.values[cell]?state.values[cell]!==digit:
-      !state.candidates[cell]?.includes(digit)))return {status:'variant_conflict',level:0,step:null};
-    if(tier>=3&&!progress.autoProof&&!progress.onlyFocus){
-      const step=caveHint(cave,state,focus);
-      if(step)return {status:'step',level:step.level,step};
-    }
   }
   const searchable=tier===5&&!trustNotes&&canSearchVariant(puzzle,progress.visible,progress.entryId);
   if(searchable)state.marks=progress.cells.map(c=>noteDigits(c,9));
@@ -1302,9 +1278,10 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   if(state.values.every(Boolean)&&domains.every(n=>n===9)&&rows===9&&cols===9)
     return {status:progress.solved?'complete':'filled',level:0,step:null};
   let step=chooseStep(puzzle,progress,domains,houses,sectors,state,
-    Math.min(tier,4),focus);
+    Math.min(tier,4),focus,scopeSet);
   if(state.assumed&&tier>=4){
-    const graph=trustedGraphHint(progress,{domains,houses},state,cols,focus);
+    const rawGraph=trustedGraphHint(progress,{domains,houses},state,cols,focus);
+    const graph=rawGraph&&(!scopeSet||scopeSet.has(rawGraph.cell))?rawGraph:null;
     const impact=s=>s?hintImpact(s,noteDigits(progress.cells[s.cell],domains[s.cell]||9)): {rank:0,count:0};
     const a=impact(step),b=impact(graph);
     if(graph&&(b.rank>a.rank||b.rank===a.rank&&(b.count>a.count||
@@ -1313,8 +1290,9 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   // Join independently proven variant arithmetic with Sudoku all-different
   // reasoning. A sum group can guarantee a digit within a house without
   // fixing which of its arrow-shaft cells contains it.
-  const combined=findCombinedConstraintHint(puzzle,progress,
+  const rawCombined=findCombinedConstraintHint(puzzle,progress,
     {domains,houses},state,activeRules,Math.min(tier,4),focus);
+  const combined=rawCombined&&(!scopeSet||scopeSet.has(rawCombined.cell))?rawCombined:null;
   if(combined&&state.assumed)combined.assumptionBased=true;
   // Keep a direct, immediately explained variant proof if one exists.
   // Generalized N-subsets should not drown out arrow/thermo/clone/odd hints
@@ -1456,12 +1434,10 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       step.reason='结合此前已验证的候选排除，'+step.reason;
   }
   if(step)return {status:'step',level:step.level,step};
-  if(!trustNotes&&tier>=3&&activeRules.some(r=>r.type==='map_grid')){
-    const extra=mapDotHint(activeRules,houses,progress,state,cols)||
-      mapWhispers(activeRules,houses,progress,state,cols)||
-      (tier>=4&&factoryHint(puzzle,activeRules,houses,progress,state));
-    if(extra)return {status:'step',level:extra.level,step:extra};
-  }
+  const mapped=activeRules.some(r=>r.type==='map_grid');
+  const extra=runRegisteredPhase('map_fallback',{puzzle,activeRules,houses,progress,state,cols,mapped,tier,trustNotes});
+  if(extra&&(!scopeSet||scopeSet.has(extra.cell)))return {status:'step',level:extra.level,step:extra};
+  if(scopeSet)return {status:'region_stalled',level:Math.min(tier,4),step:null};
   if(searchable){
     state.preferPlacement=true;
     const proof=variantProof(puzzle,houses,activeRules,state,-1);

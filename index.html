@@ -187,6 +187,14 @@
               <option value="5">5 · 允许穷举反证</option>
             </select>
           </label>
+          <label class="hint-tier-label" for="hintScope">提示范围
+            <select id="hintScope">
+              <option value="all" selected>全盘（默认）</option>
+              <option value="box">仅当前宫</option>
+              <option value="row">仅当前行</option>
+              <option value="col">仅当前列</option>
+            </select>
+          </label>
           <button id="hintFocusButton" type="button" hidden>验证选中格 · 等级 5</button>
           <label id="hintCleanupRow" class="hint-tier-label" hidden>
             提示+ 同步清理相关格的冲突手记
@@ -254,6 +262,7 @@
           <div id="hintActions">
           <button id="bossLayout" type="button" aria-pressed="false" hidden>布局</button>
           <button id="snakePreviewButton" type="button" hidden>蛇线</button>
+          <button id="hintDiagnoseButton" type="button" title="检查当前格或全盘的错误填数与错误手记">诊断手记</button>
           <button id="hintAutoProof" type="button" hidden>找反证</button>
             <button id="walkOpen" hidden>看推导</button>
             <button id="hintUndo" type="button">撤销</button>

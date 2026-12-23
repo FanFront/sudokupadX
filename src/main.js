@@ -33,6 +33,7 @@ import {canSearchVariant} from './hints/variant-search.js';
 import {hintOffset,replayBoard,replayDetail,replayIntro,replayCaption,replayPosition,replayJump,replayConclusion,drawReplayMark} from './hints/replay-board.js';
 import {typedConstraints} from './hints/constraint-data.js';
 import {guideView,mapLocation} from './hints/guide.js';
+import {diagnoseMistakes,buildRegionOptions,resolveRegionScope} from './hints/coach.js';
 import {describeHint} from './hints/format.js';
 import {drawProofLinks,drawProofNodes,describeProofLinks,proofLabel,candidatePosition} from './hints/proof-view.js';
 import {nativeChainMethod,createNativeChainPractice} from './lesson-native-chain.js';
@@ -342,11 +343,17 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     const targetTechnique=typed?'':technique;
     const last=undoStack.at(-1);
     const regionTurn=last?.kind==='cell'&&!last.region;
+    const scopeKind=$('hintScope')?.value||'all';
+    const regionScope=resolveRegionScope(puzzle,progress,selected,scopeKind);
+    if(regionScope){
+      $('hintSupportNote').textContent='仅在'+regionScope.label+'内查找下一步逻辑推理，不剧透其他区域。 '+$('hintSupportNote').textContent;
+    }
     const adventureProgress={cells,visible,proven,autoProof,entryId:currentEntry?.id,onlyFocus,
       pathPreview,solved:progress.solved,regionTurn,regionOnly,
+      scopeCells:regionScope?regionScope.cells:null,
       penLines:['boss-mtrhhm8g95','digits-of-despair'].includes(currentEntry?.id)?penLines:[]};
-    const task=cached?{promise:Promise.resolve(cached)}:typed||autoProof
-      ?computeAdventureHint(puzzle,adventureProgress,tier,focus,trustNotes)
+    const task=cached?{promise:Promise.resolve(cached)}:typed||autoProof||regionScope
+      ?computeAdventureHint(puzzle,adventureProgress,tier,regionScope?regionScope.cells[0]:focus,trustNotes)
       :native?{promise:call(targetTechnique?'hint_step_focus':'hint_step',
           targetTechnique?{tier,focus:targetTechnique,trustNotes}:{tier,trustNotes})}
         :computeBrowserHint(activeRawInput,cells,tier,targetTechnique,trustNotes);
@@ -1190,6 +1197,21 @@ function updateControls() {
   updateSelection();
 }
 function updateSelection() {
+  const scopeEl=$('hintScope');
+  if(scopeEl){
+    const prev=scopeEl.value||'all';
+    const opts=buildRegionOptions(puzzle,progress,selected);
+    scopeEl.innerHTML='';
+    for(const opt of opts){
+      const o=document.createElement('option');
+      o.value=opt.value;o.textContent=opt.label;
+      scopeEl.appendChild(o);
+    }
+    scopeEl.value=opts.some(o=>o.value===prev)?prev:'all';
+    scopeEl.disabled=!puzzle||Boolean(lessonPractice);
+  }
+  const diagBtn=$('hintDiagnoseButton');
+  if(diagBtn)diagBtn.hidden=!puzzle||Boolean(lessonPractice);
   const verify=$('hintFocusButton');
   verify.hidden=!!lessonPractice||!usesTypedHintEngine(puzzle)||
     !canSearchVariant(puzzle,progress?.visible,currentEntry?.id);
@@ -2107,6 +2129,30 @@ $('hintGuide').addEventListener('click',event=>{
   const button=event.target.closest('button[data-stage]');
   if(button)revealHint(Number(button.dataset.stage));
 });
+function runCoachDiagnosis(){
+  if(!puzzle||!progress)return;
+  clearHint();
+  $('hintPanel').hidden=false;
+  const proven=currentDomains(undoStack,progress.visible||[]);
+  const report=diagnoseMistakes(puzzle,progress,{focus:selected,proven});
+  if(report.status==='mistake'&&report.primary){
+    const item=report.primary;
+    currentHint={target:item.cell,sources:item.sources,conflict:true,concealed:true};
+    $('hintTitle').textContent=item.title;
+    $('hintDescription').textContent=item.description;
+    $('hintCandidates').textContent=report.summary;
+    $('hintSupportNote').textContent='诊断仅核对当前可见数字、题面变体规则和已验证推导，不会泄露答案。';
+    focusHintTarget(item.cell);
+    requestDraw();
+  }else{
+    $('hintTitle').textContent='手记与填数检查通过';
+    $('hintDescription').textContent=report.summary;
+    $('hintCandidates').textContent='';
+    $('hintSupportNote').textContent='未发现与当前可见数字或已声明变体规则直接矛盾的填数或手记。';
+  }
+}
+$('hintDiagnoseButton')?.addEventListener('click',runCoachDiagnosis);
+$('hintScope')?.addEventListener('change',()=>{if(!$('hintPanel').hidden)requestHint();});
 $('hintAutoProof').addEventListener('click',()=>requestHint(false,false,false,false,true));
 $('walkOpen').addEventListener('click',()=>showWalk());
 $('walkDetail').addEventListener('click',()=>{
