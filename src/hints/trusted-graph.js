@@ -77,7 +77,7 @@ function makeBatchedStep(candidates,cells,digit,method,level,sources,reason,assu
     adventure:true,
     assumptionBased:assumed,
     forceElimination:remaining.length>1,
-    placement:!assumed&&remaining.length===1,
+    placement:remaining.length===1,
     ...(uniqueCells.length>1?{affectedCells:uniqueCells}:{}),
     proofDomains,
     ...(proof?{proof}:{})
@@ -172,24 +172,18 @@ function runColourAndAic(graph,progress,state,targets,assumed){
   return null;
 }
 
-export function trustedGraphHint(progress,layout,state,cols,focus=-1){
-  const graph=buildGraph(progress,layout,state,{requireAllVisibleHouses:false});
-  if(!graph)return null;
-  const {candidates}=state;
-  const targets=graph.nodes.map((node,id)=>({...node,id})).filter(({cell,digit})=>
-    candidates[cell].length>1&&cellMarks(progress,cell).includes(digit));
-  targets.sort((a,b)=>Number(b.cell===focus)-Number(a.cell===focus)||a.cell-b.cell||a.digit-b.digit);
-  return runColourAndAic(graph,progress,state,targets,true);
+export function trustedGraphHint(progress,layout,state,cols,focus=-1,tier=4,scopeSet=null){
+  return verifiedGraphHint(progress,layout,state,cols,tier,focus,scopeSet,true);
 }
 
-// Verified candidate-level patterns operating ONLY on solver-proven domains
-// (never treating player pencilmarks as axioms). House strong links require
-// every cell in the house to be visible so fogged values never leak.
-export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,scopeSet=null){
+// Candidate-level patterns operating on solver-proven domains (or explicitly
+// trusted player notes when assumed=true). In verified mode, house strong links
+// require every cell in the house to be visible so fogged values never leak.
+export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,scopeSet=null,assumed=false){
   if(tier<3)return null;
   const {houses,domains}=layout,{values,candidates}=state;
   const visible=i=>progress.visible?.[i]!==false;
-  const graph=buildGraph(progress,layout,state,{requireAllVisibleHouses:true,requireDomains:true});
+  const graph=buildGraph(progress,layout,state,{requireAllVisibleHouses:!assumed,requireDomains:!assumed});
   if(!graph)return null;
   const {peers,byCell}=graph;
   const see=(a,b)=>Boolean(peers.get(a)?.has(b));
@@ -219,12 +213,16 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
   const consider=step=>{
     if(!step)return;
     const rawTargets=step.affectedCells||[step.cell];
-    const allowed=rawTargets.filter(inScope);
+    let allowed=rawTargets.filter(inScope);
+    if(assumed){
+      const markedAllowed=allowed.filter(c=>cellMarks(progress,c).includes(step.removed[0]));
+      if(markedAllowed.length)allowed=markedAllowed;
+    }
     if(!allowed.length)return;
-    const filtered=allowed.length===rawTargets.length
+    const filtered=allowed.length===rawTargets.length&&Boolean(step.assumptionBased)===assumed
       ?step
       :makeBatchedStep(candidates,allowed,step.removed[0],step.method,step.level,
-          step.sources,step.reason,false,step.proof);
+          step.sources,step.reason,assumed,step.proof);
     if(better(filtered,best))best=filtered;
   };
 
@@ -401,7 +399,7 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
       const mb=cellMarks(progress,b.cell).includes(b.digit)?1:0;
       return mb-ma||Number(b.cell===focus)-Number(a.cell===focus)||a.cell-b.cell||a.digit-b.digit;
     });
-    const colourOrAic=runColourAndAic(graph,progress,state,targets,false);
+    const colourOrAic=runColourAndAic(graph,progress,state,targets,assumed);
     consider(colourOrAic);
   }
   return best;

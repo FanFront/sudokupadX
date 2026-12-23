@@ -498,6 +498,10 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
       data.description='常规推理暂时停住。点「找反证」自动比较候选，或在设置中选等级 5，让提示+在需要时自动反证。';
     else if(result.status==='stalled'&&typed&&tier>=4)
       data.description='已检查当前可见区域的已知规则。可检查已填数字、切换区域或查看本题尚未支持的规则。';
+    if(!trustNotes&&['stalled','notes_current','fog_stalled'].includes(result.status)&&
+       trustedNotes.some(list=>list.length)){
+      data.description+=' 若您已在手记中通过额外推理排除了部分候选，可点击「按手记执行」基于当前手记继续推导。';
+    }
     if(technique&&!typed){
       $('hintSupportNote').textContent+=' 本步强弱链接与染色来自 SudokuPadX 原生 Rust / WASM 求解器，'+
         '棋盘将显示该步骤开始前的候选数；'+(trustNotes?'以玩家手记为推理前提。':'不会利用玩家手记作证明。');
@@ -1646,7 +1650,12 @@ async function edit(action,symbol='') {
       :await call('update_cells',{indices,mode:action,symbol});
     applyChange(change);
     if(indices.some((index,i)=>JSON.stringify(progress.cells[index])!==before[i])){
-      undoStack.push({kind:'cell'});redoStack=[];
+      const pureNoteEdit=action==='center'||action==='corner';
+      const priorProven=pureNoteEdit?currentDomains(undoStack,progress.visible):{};
+      undoStack.push(pureNoteEdit&&Object.keys(priorProven).length
+        ?{kind:'cell',domains:priorProven,visibility:progress.visible.join(',')}
+        :{kind:'cell'});
+      redoStack=[];
     }
     if(lessonPractice&&!lessonPractice.completed &&
        checkLessonMove(lessonPractice,practiceBefore,progress.cells,
@@ -1681,7 +1690,11 @@ async function quickNotes(kind) {
     const change=await call('update_notes',{updates});
     applyChange(change);
     if(change.changes?.length){
-      undoStack.push({kind:'cell'});
+      const placedAny=updates.some(u=>u.value!=null);
+      const priorProven=!placedAny?currentDomains(undoStack,progress.visible):{};
+      undoStack.push(!placedAny&&Object.keys(priorProven).length
+        ?{kind:'cell',domains:priorProven,visibility:progress.visible.join(',')}
+        :{kind:'cell'});
       redoStack=[];
     }
     updateControls();scheduleSave();requestDraw();

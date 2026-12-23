@@ -195,7 +195,7 @@ struct Proof {
 }
 fn level_of(method: &str) -> u8 {
     match method {
-        "naked_subset"|"hidden_subset"|"locked_candidate" => 2,
+        "naked_subset"|"hidden_subset"|"locked_candidate"|"constraint_locked_digit" => 2,
         "x_wing"|"swordfish"|"xy_wing"|"skyscraper"|
         "two_string_kite" => 3,
         "jellyfish"|"xyz_wing"|"xy_chain"|"x_chain"|
@@ -213,7 +213,7 @@ fn allowed_focus(method: &str) -> bool {
         "modular"|"between"|"region_sum"|"parity"|"inequality"|
         "clone"|"thermo_unknown"|"little_killer"|
         "anti_knight_anchors"|"anti_whisper_anchors"|
-        "naked_subset"|"hidden_subset"|"locked_candidate"|
+        "naked_subset"|"hidden_subset"|"locked_candidate"|"constraint_locked_digit"|
         "x_wing"|"swordfish"|"xy_wing"|"skyscraper"|
         "two_string_kite"|"w_wing"|"simple_coloring"|"x_chain"|
         "jellyfish"|"xyz_wing"|"xy_chain"|
@@ -498,11 +498,34 @@ impl Solver {
                 let mut supports=vec![0u16;cells.len()];
                 let mut chosen=Vec::new();
                 let mut remaining=40000usize;
-                self.enumerate(rule,0,&mut chosen,&mut supports,&mut remaining)?;
+                let mut mandatory=full(self.n);
+                let mut valid_tuples=0usize;
+                self.enumerate(rule,0,&mut chosen,&mut supports,&mut mandatory,&mut valid_tuples,&mut remaining)?;
                 let mut changed=false;
                 let method=if rule.kind=="killer" {"killer_sum"}else{&rule.kind};
                 for (k,&cell) in cells.iter().enumerate(){
                     changed|=self.reduce(cell,supports[k],method)?;
+                }
+                if self.tier>=2 && valid_tuples>0 && mandatory!=0
+                    && matches!(rule.kind.as_str(),"killer"|"renban"|"arrow")
+                {
+                    let group=if rule.kind=="arrow" {&cells[1..]}else{cells};
+                    for d in values(mandatory,self.n) {
+                        let holders:Vec<usize>=group.iter().copied()
+                            .filter(|&c|self.masks[c]&bit(d)!=0).collect();
+                        if holders.len()<2 || holders.iter().any(|&c|self.masks[c]==bit(d)) {
+                            continue;
+                        }
+                        for house in self.units.clone() {
+                            if !holders.iter().all(|c|house.contains(c)) {continue;}
+                            for &target in &house {
+                                if !group.contains(&target) && (self.masks[target]&bit(d))!=0 {
+                                    self.reason=cells.to_vec();
+                                    changed|=self.reduce(target,!bit(d),"constraint_locked_digit")?;
+                                }
+                            }
+                        }
+                    }
                 }
                 Ok(changed)
             },
@@ -510,7 +533,8 @@ impl Solver {
         }
     }
     fn enumerate(&self,rule:&Rule,depth:usize,chosen:&mut Vec<u8>,
-        supports:&mut [Mask],budget:&mut usize)->Result<(),String>{
+        supports:&mut [Mask],mandatory:&mut Mask,valid_tuples:&mut usize,
+        budget:&mut usize)->Result<(),String>{
         if *budget==0 {return Err("约束搜索超过安全限额".into());}
         *budget-=1;
         if depth==rule.cells.len(){
@@ -541,7 +565,16 @@ impl Solver {
                 },
                 _=>false
             };
-            if valid {for (i,&d) in chosen.iter().enumerate(){supports[i]|=bit(d);}}
+            if valid {
+                *valid_tuples+=1;
+                let mut tuple_mask=0u16;
+                let start=if rule.kind=="arrow" {1}else{0};
+                for (i,&d) in chosen.iter().enumerate(){
+                    supports[i]|=bit(d);
+                    if i>=start {tuple_mask|=bit(d);}
+                }
+                *mandatory&=tuple_mask;
+            }
             return Ok(());
         }
         let cell=rule.cells[depth];
@@ -558,7 +591,7 @@ impl Solver {
             if chosen.iter().enumerate().any(|(k,&old)|
                 old==d&&linked(self.n,cell,rule.cells[k])) {continue;}
             chosen.push(d);
-            self.enumerate(rule,depth+1,chosen,supports,budget)?;
+            self.enumerate(rule,depth+1,chosen,supports,mandatory,valid_tuples,budget)?;
             chosen.pop();
         }
         Ok(())
@@ -931,7 +964,7 @@ fn validate_hint_rule(n:usize,rule:&Rule)->bool {
 
 fn is_batchable_method(method:&str)->bool {
     matches!(method,
-        "locked_candidate"|"naked_subset"|"hidden_subset"|
+        "locked_candidate"|"naked_subset"|"hidden_subset"|"constraint_locked_digit"|
         "x_wing"|"swordfish"|"jellyfish"|"franken_fish"|"mutant_fish"|
         "xy_wing"|"xyz_wing"|"w_wing"|"wxyz_wing"|
         "skyscraper"|"two_string_kite"|"empty_rectangle"|"sue_de_coq"|
@@ -1277,7 +1310,7 @@ fn trusted_domain_hint(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
             .filter_map(|step|scope_step(step,scope_cells,notes))
             .collect();
     }
-    let mut best:Option<((u8,usize,usize),&Step)>=None;
+    let mut best:Option<((u8,u8,usize,u8,usize),&Step)>=None;
     for (index,step) in options.iter().enumerate(){
         if grid[step.cell]!=0 {continue;}
         if let Some(method)=focus {
@@ -1290,9 +1323,10 @@ fn trusted_domain_hint(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
         }
         let (any_marked,count)=step_actionable_metrics(step,notes);
         let placement=step.remaining.len()==1;
-        if !placement&&(!any_marked||count==0){continue;}
+        if !placement&&count==0{continue;}
         let category=if placement{3}else if count>=2{2}else{1};
-        let rank=(category,count,usize::MAX-index);
+        let actionable=placement||any_marked;
+        let rank=(actionable as u8,category,count,5-level_of(&step.method),usize::MAX-index);
         if best.as_ref().is_none_or(|(prior,_)|rank>*prior){best=Some((rank,step));}
     }
     if let Some((_,step))=best {
@@ -2535,5 +2569,46 @@ mod tests{
         assert!(chain_json.get("bands").is_none());
         assert!(chain_json.get("groups").is_none());
         assert!(chain_json["nodes"][0].get("role").is_none());
+    }
+
+    #[test]
+    fn killer_and_renban_mandatory_digits_lock_shared_houses(){
+        // 4-cell killer cage summing to 12 in row 0 ({1,2,3,6} or {1,2,4,5}):
+        // union is {1..6} (not a naked subset), yet 1 and 2 are mandatory in row 0.
+        let grid=vec![0u8;81];
+        let killer=Rule{kind:"killer".into(),cells:vec![0,1,2,3],sum:Some(12),dot:None};
+        let mut solver=Solver::new(9,&grid,&[killer.clone()],2,true,None).unwrap();
+        assert!(solver.rule(&killer).unwrap());
+        assert_eq!(solver.masks[4]&bit(1),0,"1 must be locked out of rest of row 0");
+        assert_eq!(solver.masks[4]&bit(2),0,"2 must be locked out of rest of row 0");
+        assert_ne!(solver.masks[4]&bit(3),0,"3 is optional so must remain in row 0");
+        assert!(solver.steps.iter().any(|s|s.method=="constraint_locked_digit"&&s.cell==4));
+
+        // 4-cell renban in box 0 (cells 0,1,2,9) restricted to {2..7}:
+        // valid sets are {2,3,4,5}, {3,4,5,6}, {4,5,6,7} -> 4 and 5 are mandatory in box 0.
+        let mut rmasks=vec![full(9);81];
+        let rmask=bit(2)|bit(3)|bit(4)|bit(5)|bit(6)|bit(7);
+        for c in [0,1,2,9] {rmasks[c]=rmask;}
+        let renban=Rule{kind:"renban".into(),cells:vec![0,1,2,9],sum:None,dot:None};
+        let mut rsolver=Solver::from_masks(9,rmasks,&[renban.clone()],2).unwrap();
+        rsolver.trace=true;
+        assert!(rsolver.rule(&renban).unwrap());
+        assert_eq!(rsolver.masks[10]&bit(4),0,"4 must be locked out of rest of box 0");
+        assert_eq!(rsolver.masks[10]&bit(5),0,"5 must be locked out of rest of box 0");
+        assert_ne!(rsolver.masks[10]&bit(3),0,"3 is optional so must remain in box 0");
+    }
+
+    #[test]
+    fn trusted_domain_hint_falls_back_to_unmarked_eliminations_on_partial_notes(){
+        // Player annotates only cells 0 & 1 with a naked pair {1,2}, leaving cell 2 unmarked.
+        let grid=vec![0u8;81];
+        let mut notes=vec![Vec::new();81];
+        notes[0]=vec![1,2];
+        notes[1]=vec![1,2];
+        let result=next_hint_trusting_notes(9,&grid,&[],2,&notes,None).unwrap();
+        assert_eq!(result.status,"step");
+        let step=result.step.expect("should fall back to unmarked cell elimination");
+        assert_eq!(step.method,"naked_subset");
+        assert!(step.removed.contains(&1)||step.removed.contains(&2));
     }
 }

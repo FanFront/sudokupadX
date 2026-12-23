@@ -11,7 +11,7 @@ import {diagonalSupport} from './diagonal.js';
 import {queenBishopSupport} from './queen-bishop.js';
 import {equalSumPathSupport} from './equal-sum-path.js';
 
-export function evaluateVariantRules({puzzle,progress,domains,houses,state,active,tier,focus,scopeSet,add,options,notes}){
+export function evaluateVariantRules({puzzle,progress,domains,houses,state,active,tier,focus,scopeSet,add,options,notes,skipMapRules=false}){
   const {rows,cols}=puzzle,{values,candidates,peers}=state;
   function relation(a,b,method,test,description){
     if(!isVisible(progress,a)||!isVisible(progress,b))return;
@@ -75,7 +75,7 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
   const constraints=[];
   let diagonalBudget=24;
   const mapped=active.some(r=>r.type==='map_grid');
-  const mapEntry=runRegisteredPhase('map_rules',{active,houses,progress,state,cols,add,mapped,tier});
+  const mapEntry=skipMapRules?null:runRegisteredPhase('map_rules',{active,houses,progress,state,cols,add,mapped,tier});
   if(mapEntry&&!state.assumed&&(!scopeSet||scopeSet.has(mapEntry.cell)))return {earlyReturn:mapEntry};
   for(const rule of active){
     const {cells,type}=rule;

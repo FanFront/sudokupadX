@@ -18,6 +18,7 @@ import {whole,distinct,isVisible,noteDigits,gridsAndHouses} from './board-layout
 import {runCandidates,scoreStep,evaluateClassicTactics} from './classic-tactics.js';
 import {evaluateVariantRules} from './variant-evaluators.js';
 import {findFogEntryStep} from './fog-entries.js';
+import {findDeepPropagatedHint} from './domain-propagation.js';
 
 function chooseStep(puzzle,progress,domains,houses,sectors,state,tier,focus,scopeSet=null){
   const {rows,cols}=puzzle,total=rows*cols,{values,candidates,assumed}=state;
@@ -125,8 +126,8 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
     return {status:progress.solved?'complete':'filled',level:0,step:null};
   let step=chooseStep(puzzle,progress,domains,houses,sectors,state,
     Math.min(tier,4),focus,scopeSet);
-  if(state.assumed&&tier>=4){
-    const rawGraph=trustedGraphHint(progress,{domains,houses},state,cols,focus);
+  if(state.assumed&&tier>=3){
+    const rawGraph=trustedGraphHint(progress,{domains,houses},state,cols,focus,Math.min(tier,4),scopeSet);
     const graph=rawGraph&&(!scopeSet||scopeSet.has(rawGraph.cell))?rawGraph:null;
     const impact=s=>s?hintImpact(s,noteDigits(progress.cells[s.cell],domains[s.cell]||9)): {rank:0,count:0};
     const a=impact(step),b=impact(graph);
@@ -169,6 +170,29 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
       if(!step||graphImpact.rank>currentImpact.rank||
          (graphImpact.rank===currentImpact.rank&&graphImpact.count>currentImpact.count)){
         step=graphStep;
+      }
+    }
+  }
+  // Iterative multi-round verified propagation: when the player has already
+  // manually pruned shallow candidates (or a multi-step logical chain is
+  // needed), propagate proven domains forward instead of stalling early.
+  const allNotes=Array.from({length:rows*cols},(_,i)=>notesAt(i));
+  const stepImpact=step?hintImpact(step,allNotes[step.cell]):{rank:0,count:0};
+  const stepHitsMark=Boolean(step&&allNotes[step.cell].some(d=>(step.removed||[]).includes(d)));
+  const boardHasNotes=allNotes.some(list=>list.length>0);
+  if(!progress.regionOnly&&(!step||(boardHasNotes&&stepImpact.rank<3&&!stepHitsMark))){
+    const deep=findDeepPropagatedHint({
+      puzzle,progress,domains,houses,sectors,state,activeRules,
+      tier:Math.min(tier,4),focus,scopeSet,notes:allNotes,allowGraph:!step
+    });
+    if(deep?.conflict){
+      return {status:state.assumed?'notes_conflict':'variant_conflict',level:0,step:null};
+    }
+    if(deep?.step){
+      const deepImpact=hintImpact(deep.step,allNotes[deep.step.cell]);
+      const deepHitsMark=allNotes[deep.step.cell].some(d=>(deep.step.removed||[]).includes(d));
+      if(!step||deepImpact.rank===3||(deepHitsMark&&!stepHitsMark)){
+        step=deep.step;
       }
     }
   }
