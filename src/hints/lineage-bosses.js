@@ -3,7 +3,7 @@ import {ringerHint} from './ringer-logic.js';
 import {openingHint,iceSurvivors,ice} from './lineage-openings.js';
 import {galaxyLayouts} from './galaxyLayouts.js';
 import {blinkFilter} from './blink.js';
-import {iceRoutes} from './iceRoutes.js';
+import {iceRoutes} from './ice-geometry.js';
 
 const range=n=>Array.from({length:n},(_,i)=>i),all=range(81),nine=range(9);
 const bit=d=>1<<(d-1),digits=range(512).map(m=>nine.map(i=>i+1).filter(d=>m&bit(d)));
@@ -108,12 +108,13 @@ function sharedFreezerOrders(orders){
   // A smaller set can expose new shared ranks and whole segments.
   return kept.length&&kept.length<orders.length?sharedFreezerOrders(kept):orders;
 }
-const freezerOrders=sharedFreezerOrders(iceSurvivors);
+let freezerOrders;
 
 function* freezer(){
+  freezerOrders??=sharedFreezerOrders(iceSurvivors());
   // The opening proves the direction, segment sum and waypoint ranks
   // from geometry alone. Retain the full search if those premises change.
-  const routes=freezerOrders.length?[...new Set(freezerOrders.map(p=>p.route))]:iceRoutes;
+  const routes=freezerOrders.length?[...new Set(freezerOrders.map(p=>p.route))]:iceRoutes();
   for(const route of routes){
     const {segments,total,marks}=route;
     const paths=freezerOrders.length?freezerOrders.filter(p=>p.route===route).map(p=>p.marks):
@@ -432,7 +433,7 @@ function compact(history){
 // already be fixed even when the second and fourth marks are not.
 function onIce(start,board,focus){
   if(![71,0,25,73,42].every(i=>one(start[i])))return;
-  const routes=iceSurvivors.filter(({marks})=>marks.every((i,j)=>(start[i]&bit(j+1))&&
+  const routes=iceSurvivors().filter(({marks})=>marks.every((i,j)=>(start[i]&bit(j+1))&&
     !classic.some(h=>h.includes(i)&&h.some(k=>k!==i&&start[k]===bit(j+1)))));
   if(!routes.length||routes.some(p=>p.route!==routes[0].route))return;
   const {marks,route}=routes[0];

@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readScl} from '../scripts/read-scl.mjs';
 import {iceRank,iceSurvivors} from '../src/hints/lineage-openings.js';
+import {iceRoutes as runtimeRoutes,overfullColumn} from '../src/hints/ice-geometry.js';
 import {endpointProof,ice} from '../src/hints/iceEndpoints.js';
-import {iceRoutes} from '../src/hints/iceRoutes.js';
+import {iceRoutes as referenceRoutes} from '../src/hints/iceRoutes.js';
 import {approaches,grouping,reach} from '../src/hints/galaxy-reach.js';
 import {galaxyLayouts} from '../src/hints/galaxyLayouts.js';
 import {bindLineageGrid,lineageBoss} from '../src/hints/lineage-boss-id.js';
@@ -80,7 +81,7 @@ test('freezer corner proofs use only visible ice and dry waypoint houses',()=>{
   const {pair,checks}=endpointProof();
   assert.deepEqual(pair,[0,71]);
   const [main,...details]=bossHint(key,p,g,typedConstraints(p,g),-1,1).step.walks;
-  assert.deepEqual(details,checks);
+  assert.deepEqual(details.slice(0,3),checks);
   assert.deepEqual(checks[0].steps[1].traces,[[60,51,42],[60,59],[61,52,43],[69,68,67],[79,78,77,76,75]]);
   for(const [branch,mins] of [[1,[24,25]],[2,[20,20]]]){
     assert.deepEqual(checks[branch].steps.slice(-2).map(({traces:[t]})=>{
@@ -100,7 +101,21 @@ test('freezer corner proofs use only visible ice and dry waypoint houses',()=>{
 test('ice routes visit every dry cell once and turn only on dry cells',()=>{
   const {input}=fixture('stalking-the-freezer');
   const ice=new Set(readScl(input.trim()).data.o.map(({ct:[r,c]})=>9*Math.floor(r)+Math.floor(c)));
-  assert.equal(iceRoutes.length,21);
+  const iceRoutes=runtimeRoutes();
+  assert.equal(iceRoutes,runtimeRoutes());
+  assert.deepEqual(iceRoutes,referenceRoutes.filter(r=>r.total!==14));
+  const fifteen=iceRoutes.filter(r=>r.total===15);
+  assert.equal(fifteen.length,9);
+  assert.deepEqual(fifteen.map(overfullColumn).filter(Boolean).map(c=>c.c),[2,2,2,3,6]);
+  assert.equal(iceRoutes.length,12);
+  for(const r of referenceRoutes.filter(r=>r.total===14))
+    assert.ok(r.segments.some(s=>s.length===5&&new Set(s).size===5&&s.every(i=>!ice.has(i))));
+  for(const r of referenceRoutes.filter(r=>r.total===16)){
+    const column=r.segments.filter(s=>s.every(i=>i%9===2));
+    assert.equal(column.length,2);
+    assert.equal(new Set(column.flat()).size,4);
+    assert.ok(column.flat().every(i=>!ice.has(i)));
+  }
   for(const {segments,marks} of iceRoutes){
     const path=segments.flat();
     for(let i=0;i<81;i++)if(!ice.has(i))assert.equal(path.filter(j=>j===i).length,1);
@@ -118,7 +133,7 @@ test('ice routes visit every dry cell once and turn only on dry cells',()=>{
 });
 test('ice waypoint bounds agree with every generated order before digit solving',()=>{
   const expected=[];
-  for(const route of iceRoutes.filter(r=>r.total===15)){
+  for(const route of runtimeRoutes().filter(r=>r.total===15)){
     for(const cell of [47,42,25,73]){
       const ranks=route.marks.map(m=>9-m.indexOf(cell));
       const {min,max}=iceRank(route,cell);
@@ -132,7 +147,7 @@ test('ice waypoint bounds agree with every generated order before digit solving'
     }
   }
   assert.equal(expected.length,5);
-  assert.deepEqual(iceSurvivors,expected);
+  assert.deepEqual(iceSurvivors(),expected);
 });
 test('one propagation node suffices for the complete freezer replay',()=>{
   const key='stalking-the-freezer';
@@ -189,14 +204,25 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         const [main,...checks]=hint.step.walks;
         if(n===0){
           assert.match(hint.step.reason,/每段恰好是 15/);
+          const lower=checks.at(-1);
+          const cover=lower.steps[2].traces.flat();
+          assert.deepEqual(cover.slice().sort((a,b)=>a-b),[54,55,56,63,64,65,72,73,74]);
+          assert.equal(45-cover.reduce((n,i)=>n+ice[i],0),41);
+          assert.ok(runtimeRoutes().every(r=>lower.steps.at(-1).traces.every(t=>
+            r.segments.some(s=>s.join()===t.join()||s.slice().reverse().join()===t.join()))));
           assert.ok(main.steps.some(e=>e.traces?.length===2));
         }
         if(n===2||n===3){
-          assert.deepEqual(checks.map(w=>w.steps.length),n===2?[6,5,2,2]:[4,4]);
+          assert.deepEqual(checks.map(w=>w.steps.length),n===2?[6,1,1,2,3]:[4,4]);
           for(const e of checks.flatMap(w=>w.steps)){
             assert.equal(e.kind,'deduction');
             assert.equal(e.waypoints,undefined);
             if(!e.traces)continue;
+            if(e.traces.length>1){
+              assert.equal(new Set(e.traces.flat().map(i=>i%9)).size,1);
+              assert.match(e.text,/同列.*最多/);
+              continue;
+            }
             const [path]=e.traces;
             assert.ok(path[0]===71||path.at(-1)===0);
             assert.ok(e.cells.every(i=>path.includes(i)));
@@ -207,7 +233,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           assert.ok(main.steps.length<=6);
           assert.ok(main.steps.every(e=>e.kind==='deduction'&&!e.batch&&!e.waypoints));
           for(const e of main.steps)for(const trace of e.traces||[])
-            assert.ok(iceSurvivors.every(({route})=>{
+            assert.ok(iceSurvivors().every(({route})=>{
               const path=route.segments.flat();
               return path.some((i,j)=>i===trace[0]&&[1,-1].some(dir=>trace.every((v,k)=>path[j+dir*k]===v)));
             }));

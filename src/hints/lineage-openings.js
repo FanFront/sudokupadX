@@ -1,7 +1,7 @@
 // Project only the clues needed for the opening. These deductions are
 // checked against the live solver before they can become an edit.
 import {ice,endpointProof} from './iceEndpoints.js';
-import {iceRoutes} from './iceRoutes.js';
+import {iceRoutes as getIceRoutes,overfullColumn} from './ice-geometry.js';
 
 const page=(cells,text,traces)=>({kind:'deduction',cells,text,traces});
 const pairColumn=[[38,47],[56,65]];
@@ -59,6 +59,7 @@ function counts(route,cell,side){
   return page([cell,...groups.flat()],name(cell)+text+'。同一行的候选只算一次。',[trace]);
 }
 function iceOpening(){
+  const iceRoutes=getIceRoutes();
   // Check each structural premise on every surviving geometry. No digit
   // assignment, selected route or winning orientation is stored here.
   const lastBox=iceRoutes.map(r=>r.segments.find(s=>s.length===5&&s.includes(71)&&
@@ -68,32 +69,57 @@ function iceOpening(){
   const alternatives=[...new Map(lastBox.map(s=>[s.slice().sort().join(),s])).values()];
   const minimum=1+2+3+4+5,maximum=(9+8+7+6)/2;
   const routes=iceRoutes.filter(r=>r.total>=minimum&&r.total<=maximum);
+  const lowerLeft={label:'左下宫为什么分成五格和两格',region:[54,56,63,65,72,73,74],steps:[
+    page([54,63,72,73],'R9C1 不是端点，必须向上穿过冰面到 R7C1，向右接 R9C2。',[[54,63,72,73]]),
+    page([54,63,72,73,64,55],'R9C2 向上就要穿过两格冰。此时 R7C1 不能再向右接 R7C3，七格互异加一次交叉，至少 28＋1－5＝24，超过 21。',[[56,55,54,63,72,73,64,55]]),
+    page([56,65,74],'这时余下三格必须连成一段，拆开必有单格，凑不到 10。九格正好各走一次，扣掉冰柱后 45－2－1－1＝41，不能平分。',[[54,63,72,73,64,55],[56,65,74]]),
+    page([54,63,72,73,74],'所以 R9C2 向右。R7C1 不能横穿冰面再接 R7C3，否则七格至少 28－3＝25。',[[56,55,54,63,72,73,74]]),
+    page([56,65,74],'R7C3 不能单独成段，必须接 R8C3。再接 R9C3 会把七格串成一段，至少 28－2＝26。',[[54,63,72,73,74,65,56]]),
+    page([54,63,72,73,74,56,65],'因此左下宫固定为五格段和两格段。R7C3 与 R8C3 合计等于段和。',[[54,63,72,73,74],[56,65]])
+  ],conclusion:'第 3 列下方的两格段已确定。'};
   const detail=[
     page([0,2,18],'从 R1C1 可以直穿冰面到 R1C3 或 R3C1。每个非冰格恰好经过一次，两端各接一条边，其余非冰格各接两条。',[[0,1,2],[0,9,18]]),
     ...endpoints.steps,
+    page([54,63,72,73,74,56,65],'左下宫若从 R9C2 向上走，两段要平分 41。向右走则留下 R7C3、R8C3 单独成段，可展开左下宫核对。',[[54,63,72,73,74],[56,65]]),
+    page([38,47,71],'按已确定的端点和左下宫接线，程序检查其余冰道。所有可行走法都让 R5C3、R6C3 单独成段，右下宫端点所在段都有五格。',[pairColumn[0]]),
     ...alternatives.map((s,k)=>page(s,'右下宫的走法 '+(k+1)+'。这段经过五个非冰格，同宫互异，至少是 1＋2＋3＋4＋5＝15。',[s])),
     page(pairColumn.flat(),'第 3 列有两段，每段都是两个非冰格。四个数同列互异，最多 9＋8＋7＋6＝30。',pairColumn),
     page(pairColumn.flat(),'两段等和，每段至多 30÷2＝15。结合右下宫的下限，每段恰好是 15，第 3 列这四格用完 6、7、8、9。',pairColumn),
     page([71,0],'右下宫五格只能用 1～5。端点只能是 1 或 9，R8C9 在五格段内，所以是起点。')
   ];
   const result=[
-    {cell:71,digit:1,label:'确定每段的和',steps:detail,checks:endpoints.checks},
+    {cell:71,digit:1,label:'确定每段的和',steps:detail,checks:[...endpoints.checks,lowerLeft]},
     {cell:0,digit:9,label:'确定终点',steps:[page([0,71],'两个端点分别是 1 和 9。R8C9 已经是起点，另一个端点 R1C1 必须是 9。')]}
   ];
   // Verify the row groups against the structural route data. Keep the
   // full generated set as a fallback if a puzzle revision changes it.
   if(!routes.length||!routes.every(r=>r.marks.length&&r.marks.every(m=>
     rows.every(group=>group.some(i=>m.includes(i))))))return result;
-  const pairs=routes.filter(r=>contains(r,[42,51]));
-  const rest=routes.filter(r=>!pairs.includes(r));
+  const cuts=new Map();
+  const candidates=routes.filter(r=>{
+    const cut=overfullColumn(r);
+    if(!cut)return true;
+    const key=cut.cells.slice().sort((a,b)=>a-b).join();
+    cuts.set(key,{...cut,count:(cuts.get(key)?.count||0)+1});
+    return false;
+  });
+  const columnSteps=[...cuts.values()].map(({c,groups,cells,target,maximum,count})=>{
+    const loss=target-15*groups.length;
+    return page(cells,'第 '+(c+1)+' 列有 '+groups.length+' 段，合计 '+groups.length+'×15'+
+      (loss?'＋'+loss+'（加回冰柱）':'')+'＝'+target+'。同列 '+cells.length+' 格最多 '+
+      cells.map((_,k)=>9-k).join('＋')+'＝'+maximum+'，排除 '+count+' 条路线。',groups);
+  });
+  const pairs=candidates.filter(r=>contains(r,[42,51]));
+  const rest=candidates.filter(r=>!pairs.includes(r));
   const early=rest.filter(r=>iceRank(r,47).max<6);
   const kept=rest.filter(r=>!early.includes(r));
   if(!pairs.length||!early.length||kept.length!==2||!pairs.every(r=>iceRank(r,42).max<=6)||
     !kept.every(r=>iceRank(r,25).min===8&&iceRank(r,25).max===8))return result;
   const steps=[
     page([47,25,42,73],'先标出四个必经路径点。切换「哪些格必经」可核对。接下来每行只数一次，不必先定出全部九格。'),
-    page([42,51],'有 '+pairs.length+' 条路线让 R5C7 与 R6C7 单独成段。冰柱扣 1，两格要凑 16，只能用 7 和 9。',[[42,51]]),
-    page([42,71,0],'这些路线在 R5C7 之后都至少还要经过三个路径点。它最晚排第 6，填不了 7 或 9。'),
+    page([...new Set(columnSteps.flatMap(e=>e.cells))],routes.length+' 条路线中，有 '+(routes.length-candidates.length)+' 条把太多段放在同一列。展开「同列总和」可核对，余下 '+candidates.length+' 条。'),
+    page([42,51],'其中一条路线让 R5C7 与 R6C7 单独成段。冰柱扣 1，两格要凑 16，只能用 7 和 9。',[[42,51]]),
+    page([42,71,0],'这条路线在 R5C7 之后都至少还要经过三个路径点。它最晚排第 6，填不了 7 或 9。'),
     page([47,38,56,65],'第三列两段用完 6～9，R6C3 最早排第 6。另有 '+early.length+' 条路线过早经过它，也排除。',pairColumn),
     page([25,0],'剩下两条路线中，经过 R3C8 后只剩终点这一个路径点。因此 R3C8 排第 8。')
   ];
@@ -101,6 +127,7 @@ function iceOpening(){
     {label:'数 R5C7 后面的点',region:[42],steps:pairs.map(r=>counts(r,42,'after')),conclusion:'最晚排第 6，所以不能单独与 R6C7 成段。'},
     {label:'数 R6C3 后面的点',region:[47],steps:early.map(r=>counts(r,47,'after')),conclusion:'到得太早，无法填 6～9。'},
     {label:'最后两条路线',region:[25],steps:kept.map(r=>counts(r,25,'after')),conclusion:'两条路线都只剩一个路径点。'}];
+  if(columnSteps.length)checks.push({label:'同列总和',region:[25],steps:columnSteps,conclusion:'整段都在同一列，段内数字和不能超过这一列能提供的最大值。'});
   result.push({cell:25,digit:8,label:'从终点倒数',checks,steps});
   if(!kept.every(r=>{
     const a=iceRank(r,73),b=iceRank(r,47);
@@ -240,8 +267,9 @@ function hookOpening(){
     .map(([cell,label,steps])=>({cell,label,steps,digit:cases[0][cell]}));
 }
 
-const openings={'stalking-the-freezer':iceOpening(),'through-the-ringer':hookOpening()};
-export const iceSurvivors=openings['stalking-the-freezer'].at(-1)?.survivors||[];
+let freezerOpening;
+const openings={get 'stalking-the-freezer'(){return freezerOpening??=iceOpening();},'through-the-ringer':hookOpening()};
+export const iceSurvivors=()=>openings['stalking-the-freezer'].at(-1)?.survivors||[];
 
 const prompts={
   71:'右下宫有几条跨宫通道？再看 R2C2 所在段最多能有几格。',
@@ -269,7 +297,7 @@ export function openingHint(key,start,board,focus){
   const conclusion=name(cell)+' 填 '+digit+'。';
   const reason=first.prompt?steps.at(-1).text:cell===48?'中央宫三个普通短抓钩用完 1～3，尾格至少为 4。走一格会落在 2，走两格会落在 1～3，只能走三格。':
     cell===32?'尾格至少为 4。走一格落在 2，走三格落在最多为 3 的短抓钩上。'+steps.at(-1).text:
-    cell===25?'R5C7 若在两格段里就要填 7 或 9，却最晚排第 6。再排除过早经过 R6C3 的路线。'+steps.at(-1).text:
+    cell===25?'同列总和排除五条路线。另两条分别让 R5C7、R6C3 过早出现。'+steps.at(-1).text:
     (steps.length>1?steps.at(-2).text:'')+steps.at(-1).text;
   return {status:'step',level:4,step:{method:'lineage_boss',level:4,placement:true,adventure:true,
     cell,guidePrompt:first.prompt||prompts[cell],sources:[...new Set(steps.flatMap(e=>e.cells))].filter(i=>i!==cell),
