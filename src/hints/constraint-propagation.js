@@ -7,7 +7,10 @@ const digits=n=>Array.from({length:n},(_,i)=>i+1);
 const visible=(progress,i)=>progress.visible?.[i]!==false;
 const noteSet=cell=>new Set((cell?.center?.length?cell.center:cell?.corner||[])
   .map(Number).filter(x=>Number.isInteger(x)&&x>=1&&x<=9));
-const countBits=n=>{let c=0;while(n){n&=n-1;c++;}return c;};
+const POP=Uint8Array.from({length:512},(_,m)=>{let c=0,x=m;while(x){x&=x-1;c++;}return c;});
+const DIGITS_OF=Array.from({length:512},(_,m)=>Array.from({length:9},(_,i)=>i+1).filter(d=>m&(1<<(d-1))));
+const toMask=arr=>arr.reduce((m,d)=>m|(1<<(d-1)),0);
+const ctz=m=>31-Math.clz32(m&-m);
 function sumsPossible(lists,limit,exclude=0){
   let sums=new Set([0]);
   for(const list of lists){
@@ -116,6 +119,8 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
     if(!visible(progress,i)||!domains[i]&&!values[i])return null;
     return values[i]?[values[i]]:baseline[i]?[...baseline[i]]:null;
   });
+  const boundMask=new Uint16Array(total);
+  for(let i=0;i<total;i++)if(bound[i])boundMask[i]=toMask(bound[i]);
   const houseList=houses.filter(h=>h.cells.length>=2&&h.cells.length<=12);
   const localRules=rules.filter(r=>r.cells.every(i=>visible(progress,i)&&bound[i]));
   const relevant=localRules.filter(r=>
@@ -125,13 +130,27 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
   if(!relevant.length&&!houseList.some(h=>h.cells.length>=4))return null;
   const hasNote=i=>noteSet(progress.cells[i]);
   let invalid=false,changed=false;
+  function restrictMask(i,keepMask){
+    const prev=boundMask[i];
+    if(!prev)return false;
+    const next=prev&keepMask;
+    if(!next){invalid=true;return false;}
+    if(next===prev)return false;
+    boundMask[i]=next;
+    bound[i]=DIGITS_OF[next];
+    changed=true;
+    return true;
+  }
   function restrict(i,supported){
     const prior=bound[i];
     if(!prior)return false;
     const keep=prior.filter(d=>supported.has(d));
     if(!keep.length){invalid=true;return false;}
     if(keep.length===prior.length)return false;
-    bound[i]=keep;changed=true;return true;
+    bound[i]=keep;
+    boundMask[i]=toMask(keep);
+    changed=true;
+    return true;
   }
   // Conservative fixed-point propagation. We do not use unvalidated center
   // pencil marks as premises and do not run speculative solution search.
@@ -141,8 +160,7 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
     changed=false;
     for(const r of localRules){
       if(r.type==='odd'||r.type==='even'){
-        for(const i of r.cells)restrict(i,new Set(bound[i].filter(d=>
-          r.type==='odd'?d%2===1:d%2===0)));
+        for(const i of r.cells)restrictMask(i,r.type==='odd'?341:170);
       }
       if(r.type==='arrow'){
         const circle=r.cells[0],shaft=r.cells.slice(1);
@@ -178,55 +196,94 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
     // often the short human-readable "35 + 45 = 89" aha moment.
     if(pass===0)earliestSupported=bound.map(a=>a?[...a]:null);
     for(const house of houseList){
-      const open=house.cells.filter(i=>bound[i]&&bound[i].length>0);
-      const seen=new Set();
-      for(const i of open)if(bound[i].length===1){
-        const digit=bound[i][0];
-        if(seen.has(digit)){invalid=true;break;}
-        seen.add(digit);
-        for(const j of open)if(j!==i&&bound[j].includes(digit))
-          restrict(j,new Set(bound[j].filter(d=>d!==digit)));
+      const open=house.cells.filter(i=>boundMask[i]);
+      let fixedMask=0;
+      for(const i of open){
+        const m=boundMask[i];
+        if(POP[m]===1){
+          if(fixedMask&m){invalid=true;break;}
+          fixedMask|=m;
+        }
       }
       if(invalid)break;
-      if(open.length>9)continue;
-      // Hall subsets of any size, not just pairs and triples. A set of k
-      // distinct cells restricted to exactly k digits reserves all k digits.
-      for(let mask=1;mask<(1<<open.length)-1;mask++){
-        const count=countBits(mask);
-        if(count<2||count>=open.length)continue;
-        const reserved=new Set();
-        for(let k=0;k<open.length;k++)if(mask&(1<<k))
-          for(const digit of bound[open[k]])reserved.add(digit);
-        if(reserved.size!==count)continue;
-        for(let k=0;k<open.length;k++)if(!(mask&(1<<k))){
-          const i=open[k];
-          if(bound[i].some(d=>reserved.has(d)))
-            restrict(i,new Set(bound[i].filter(d=>!reserved.has(d))));
+      if(fixedMask){
+        const clearMask=~fixedMask;
+        for(const j of open){
+          if(POP[boundMask[j]]>1&&(boundMask[j]&fixedMask)){
+            restrictMask(j,clearMask);
+            if(invalid)break;
+          }
         }
         if(invalid)break;
       }
-      if(invalid)break;
-      // Hidden N-subsets are the dual of naked N-subsets: if N digit
-      // symbols can appear only in N cells of a complete house, every
-      // other candidate can be removed from those cells. N=1 is a
-      // hidden single, and N can grow to the whole 9×9 house.
+      // Hall subsets of any size using O(1) 9-bit bitmask DP.
+      const multi=open.filter(i=>POP[boundMask[i]]>1);
+      if(multi.length>=3&&multi.length<=9){
+        const m=multi.length;
+        const cMasks=multi.map(i=>boundMask[i]);
+        const union=new Uint16Array(1<<m);
+        for(let mask=1,lim=(1<<m)-1;mask<lim;mask++){
+          const lsb=mask&-mask;
+          const u=union[mask]=union[mask^lsb]|cMasks[ctz(lsb)];
+          const count=POP[mask];
+          if(count<2||count>=m||POP[u]!==count)continue;
+          const clearMask=~u;
+          for(let k=0;k<m;k++)if(!(mask&(1<<k))){
+            const i=multi[k];
+            if(boundMask[i]&u){
+              restrictMask(i,clearMask);
+              if(invalid)break;
+              cMasks[k]=boundMask[i];
+            }
+          }
+          if(invalid)break;
+        }
+        if(invalid)break;
+      }
+      // Hidden N-subsets using O(1) 9-bit bitmask DP.
       if(house.n===house.cells.length&&house.n<=9&&
-         house.cells.every(i=>bound[i]?.length)){
-        const fixed=new Set(house.cells.filter(i=>bound[i].length===1)
-          .map(i=>bound[i][0]));
-        const free=digits(house.n).filter(d=>!fixed.has(d));
-        const openCells=house.cells.filter(i=>bound[i].length>1);
-        if(free.length<=9){
-          for(let mask=1;mask<(1<<free.length);mask++){
-            const selected=free.filter((_,k)=>mask&(1<<k));
-            const group=new Set(selected);
-            const positions=openCells.filter(i=>
-              bound[i].some(d=>group.has(d)));
-            if(positions.length!==selected.length||
-               selected.some(d=>!positions.some(i=>bound[i].includes(d))))
-              continue;
-            for(const i of positions)
-              restrict(i,group);
+         house.cells.every(i=>boundMask[i])){
+        let hFixed=0;
+        const openCells=[];
+        for(const i of house.cells){
+          const m=boundMask[i];
+          if(POP[m]===1)hFixed|=m;
+          else openCells.push(i);
+        }
+        const freeDigits=[];
+        for(let d=1;d<=house.n;d++)if(!(hFixed&(1<<(d-1))))freeDigits.push(d);
+        if(freeDigits.length>=1&&freeDigits.length<=9&&openCells.length<=9){
+          const fLen=freeDigits.length;
+          const dPos=new Uint16Array(fLen);
+          const dBit=new Uint16Array(fLen);
+          let zeroMask=0;
+          for(let k=0;k<fLen;k++){
+            const b=1<<(freeDigits[k]-1);
+            dBit[k]=b;
+            let pm=0;
+            for(let j=0;j<openCells.length;j++)if(boundMask[openCells[j]]&b)pm|=1<<j;
+            dPos[k]=pm;
+            if(!pm)zeroMask|=1<<k;
+          }
+          const posUnion=new Uint16Array(1<<fLen);
+          const digitUnion=new Uint16Array(1<<fLen);
+          for(let mask=1,lim=1<<fLen;mask<lim;mask++){
+            const lsb=mask&-mask;
+            const bi=ctz(lsb);
+            const pu=posUnion[mask]=posUnion[mask^lsb]|dPos[bi];
+            const du=digitUnion[mask]=digitUnion[mask^lsb]|dBit[bi];
+            if((mask&zeroMask)||POP[pu]!==POP[mask])continue;
+            let bits=pu;
+            while(bits){
+              const pb=bits&-bits;
+              bits^=pb;
+              const j=ctz(pb);
+              const ci=openCells[j];
+              if(boundMask[ci]&~du){
+                restrictMask(ci,du);
+                if(invalid)break;
+              }
+            }
             if(invalid)break;
           }
         }
@@ -256,26 +313,30 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
     }});
   };
   // General naked N-tuples made possible by the cross-constraint narrowing.
-  // We compare against the *original* domain so prior propagation does not
-  // hide the useful newly proved elimination.
+  // Use bitmask DP and only materialize strings/arrays when an actual
+  // elimination exists against the original baseline domain.
   for(const h of houseList){
-    const open=h.cells.filter(i=>bound[i]&&!values[i]&&visible(progress,i));
-    if(open.length>9||open.length<3)continue;
-    for(let mask=1;mask<(1<<open.length)-1;mask++){
-      const n=countBits(mask);
-      if(n<2||n>=open.length)continue;
-      const sources=[],union=new Set();
-      for(let k=0;k<open.length;k++)if(mask&(1<<k)){
-        sources.push(open[k]);
-        for(const d of bound[open[k]])union.add(d);
-      }
-      if(union.size!==n)continue;
-      const set=[...union].sort((a,b)=>a-b);
+    const open=h.cells.filter(i=>boundMask[i]&&!values[i]&&visible(progress,i));
+    const m=open.length;
+    if(m>9||m<3)continue;
+    const cMasks=open.map(i=>boundMask[i]);
+    const baselineMasks=open.map(i=>toMask(baseline[i]||digits(domains[i]||9)));
+    const union=new Uint16Array(1<<m);
+    for(let mask=1,lim=(1<<m)-1;mask<lim;mask++){
+      const lsb=mask&-mask;
+      const u=union[mask]=union[mask^lsb]|cMasks[ctz(lsb)];
+      const n=POP[mask];
+      if(n<2||n>=m||POP[u]!==n)continue;
+      let anyHit=false;
+      for(let k=0;k<m;k++)if(!(mask&(1<<k))&&(baselineMasks[k]&u)){anyHit=true;break;}
+      if(!anyHit)continue;
+      const sources=[];
+      for(let k=0;k<m;k++)if(mask&(1<<k))sources.push(open[k]);
+      const set=DIGITS_OF[u];
       const details=sources.map(i=>'R'+(Math.floor(i/cols)+1)+'C'+(i%cols+1)+
         '∈{'+bound[i].join('、')+'}').join('、');
-      for(const i of open){
-        if(sources.includes(i))continue;
-        add('naked_subset',i,set,sources,
+      for(let k=0;k<m;k++)if(!(mask&(1<<k))&&(baselineMasks[k]&u)){
+        add('naked_subset',open[k],set,sources,
           '多轮题面约束传播后，'+h.description+'中的 '+n+
           ' 格恰好被 '+n+' 个数字 '+set.join('、')+
           ' 占满：'+details+'。其他格必须排除这些数字。',

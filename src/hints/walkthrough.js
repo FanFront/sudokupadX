@@ -31,11 +31,13 @@ function relation(type,test){
 
 export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,order,defer,unused,example}={}){
   const {initial,groups,pairs,sums,lines,houses,n}=model;
-  const board=initial.slice(),name=i=>cellName(i,n);
-  const events=[],last=Array(n*n).fill(-1);
+  const cols=model.cols||n,total=model.total||initial.length;
+  const activeCells=model.activeCells||Array.from({length:total},(_,i)=>i);
+  const board=initial.slice(),name=i=>cellName(i,cols);
+  const events=[],last=Array(total).fill(-1);
   // A hidden single only needs the removal of that specific digit from
   // other cells. Later edits to unrelated digits are not prerequisites.
-  const removedAt=new Int32Array(n*n*10).fill(-1);
+  const removedAt=new Int32Array(total*10).fill(-1);
   const restrict=(i,next,event)=>{
     for(const d of ds[board[i]&~next])removedAt[i*10+d]=event;
     board[i]=next;
@@ -161,6 +163,8 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
       if(!keep){
         if(type==='queen_bishop_path')
           return fail('后象视线路径：左下（R9C1）到右上（R1C9）已无法形成不被王后（9）或主教（8）看到的平地路径。',cells);
+        if(type==='equal_sum_path')
+          return fail('跨宫等和路径：从起点到终点已无法构成避开星格、不自接触且各宫段和相等的路径。',cells);
         const detail=reason?reason+'，没有可行的位置组合':type==='snake'?'必经点已无法连成不自接触的合法蛇线':
           type==='shared_ten'?'按交叉格分摊后，无法在格子边界把整条线分成每段和为 10 的组合':
           type==='skyscraper'?'没有一种排列能满足外侧可见楼数':
@@ -171,7 +175,7 @@ export function derive(model,root,digit,{choices=[],branch=false,maxRounds=900,o
     }
     if(events.length!==count)continue;
     if(!branch)break;
-    const open=Array.from(board.keys()).filter(i=>!one(board[i]));
+    const open=activeCells.filter(i=>!one(board[i]));
     open.sort((a,b)=>(defer?Number(defer.has(a))-Number(defer.has(b)):0)||
       ds[board[a]].length-ds[board[b]].length);
     if(!open.length)break;
@@ -231,7 +235,7 @@ export function explain(model,cell,digit,deadline=Infinity){
     if(!fork)return ++plan.leaves>10?null:path;
     if(depth>=4||Date.now()>deadline)return null;
     const prefix=new Map(),branches=[];
-    const name=cellName(fork.cells[0],model.n);
+    const name=cellName(fork.cells[0],model.cols||model.n);
     for(const [index,d] of fork.options.entries()){
       if(plan.leaves>=10||Date.now()>deadline)return null;
       const child=[...choices,d];
@@ -250,7 +254,7 @@ export function explain(model,cell,digit,deadline=Infinity){
       if(prefix.size+branches.length>=110)return null;
     }
     const parent=depth?path.find(e=>e.kind==='split'&&e.depth===depth-1):path[0];
-    const premise=cellName(parent.cells[0],model.n)+'＝'+(parent.digit??digit);
+    const premise=cellName(parent.cells[0],model.cols||model.n)+'＝'+(parent.digit??digit);
     const text=name+' 的候选 '+fork.options.join('、')+' 都导致矛盾，所以'+
       (depth?'当前分支的假设 ':'最初的假设 ')+premise+' 不成立。';
     const shared=[...prefix.values()].sort((a,b)=>order.get(a)-order.get(b));

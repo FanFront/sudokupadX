@@ -2,6 +2,11 @@
 import {whole,distinct,combinations,digit,isVisible,noteDigits} from './board-layout.js';
 import {hintImpact} from './priority.js';
 
+const POP=Uint8Array.from({length:512},(_,m)=>{let c=0,x=m;while(x){x&=x-1;c++;}return c;});
+const DIGITS_OF=Array.from({length:512},(_,m)=>Array.from({length:9},(_,i)=>i+1).filter(d=>m&(1<<(d-1))));
+const toMask=arr=>arr.reduce((m,d)=>m|(1<<(d-1)),0);
+const ctz=m=>31-Math.clz32(m&-m);
+
 export function runCandidates(puzzle,progress,houses,domains,trustNotes=false,activeRules=[]){
   const total=puzzle.rows*puzzle.cols;
   const values=Array(total).fill(0),candidates=Array(total).fill(null),peers=Array.from({length:total},()=>[]);
@@ -124,39 +129,87 @@ export function evaluateClassicTactics({puzzle,progress,domains,houses,sectors,s
     }
   }
   if(tier>=2){
+    const candMask=new Uint16Array(total);
+    for(let i=0;i<total;i++)if(candidates[i])candMask[i]=toMask(candidates[i]);
     // Level 2: candidate-set arguments are computed from the full set of
     // admissible digits, not from untrusted handwritten notes.
     for(const house of completeHouses){
       const open=house.cells.filter(i=>!values[i]&&candidates[i]?.length>1);
-      for(let count=2;count<Math.min(9,open.length);count++){
-        for(const subset of combinations(open.filter(i=>isVisible(progress,i)),count)){
-          const union=distinct(subset.flatMap(i=>candidates[i]));
-          if(union.length!==count)continue;
-          for(const target of open){
-            if(subset.includes(target)||!isVisible(progress,target))continue;
-            const before=candidates[target],remaining=before.filter(d=>!union.includes(d));
+      const maxCount=Math.min(9,open.length);
+      const visOpen=open.filter(i=>isVisible(progress,i));
+      const m=visOpen.length;
+      if(m>=2&&m<=9&&maxCount>2){
+        const cMasks=visOpen.map(i=>candMask[i]);
+        const union=new Uint16Array(1<<m);
+        for(let mask=1,lim=1<<m;mask<lim;mask++){
+          const lsb=mask&-mask;
+          const u=union[mask]=union[mask^lsb]|cMasks[ctz(lsb)];
+          const count=POP[mask];
+          if(count<2||count>=maxCount||POP[u]!==count)continue;
+          let anyHit=false;
+          for(let k=0;k<m;k++)if(!(mask&(1<<k))&&(candMask[visOpen[k]]&u)){anyHit=true;break;}
+          if(!anyHit)continue;
+          const subset=[];
+          for(let k=0;k<m;k++)if(mask&(1<<k))subset.push(visOpen[k]);
+          const unionDigits=DIGITS_OF[u];
+          const text=house.description+'中这 '+count+' 格的候选数恰好只有 '+
+            unionDigits.join('、')+'，这些数不能再出现在该组其他格。';
+          for(let k=0;k<m;k++)if(!(mask&(1<<k))){
+            const target=visOpen[k];
+            if(!(candMask[target]&u))continue;
+            const before=candidates[target],remaining=before.filter(d=>!(u&(1<<(d-1))));
             if(remaining.length===before.length)continue;
-            add('naked_subset',target,before.filter(d=>union.includes(d)),
-              remaining,subset,house.description+'中这 '+count+' 格的候选数恰好只有 '+
-              union.join('、')+'，这些数不能再出现在该组其他格。',2,true);
+            add('naked_subset',target,before.filter(d=>u&(1<<(d-1))),remaining,subset,text,2,true);
           }
         }
-        // Hidden pairs/triples: precisely count where the selected digits
-        // can appear within one complete row, column or box.
-        const available=whole(house.n).filter(d=>
-          !house.cells.some(i=>values[i]===d));
-        for(const ds of combinations(available,count)){
-          const places=house.cells.filter(i=>!values[i]&&
-            candidates[i]?.some(v=>ds.includes(v)));
-          if(places.length!==count||
-             ds.some(d=>!places.some(i=>candidates[i]?.includes(d)))||
-             places.some(i=>!isVisible(progress,i)))continue;
-          for(const target of places){
-            const before=candidates[target],remaining=before.filter(d=>ds.includes(d));
-            if(remaining.length===before.length)continue;
-            add('hidden_subset',target,before.filter(d=>!ds.includes(d)),
-              remaining,places.filter(i=>i!==target),
-              house.description+'中数字 '+ds.join('、')+' 只会出现在这些格，因此可排除其他候选。',2,true);
+      }
+      // Hidden pairs/triples+: precisely count where the selected digits
+      // can appear within one complete row, column or box.
+      if(maxCount>2){
+        const available=whole(house.n).filter(d=>!house.cells.some(i=>values[i]===d));
+        const openAll=house.cells.filter(i=>!values[i]&&candMask[i]);
+        const aLen=available.length;
+        if(aLen>=2&&aLen<=9&&openAll.length<=9){
+          const dPos=new Uint16Array(aLen);
+          const dBit=new Uint16Array(aLen);
+          let zeroMask=0,hiddenCellMask=0;
+          for(let j=0;j<openAll.length;j++)if(!isVisible(progress,openAll[j]))hiddenCellMask|=1<<j;
+          for(let k=0;k<aLen;k++){
+            const b=1<<(available[k]-1);
+            dBit[k]=b;
+            let pm=0;
+            for(let j=0;j<openAll.length;j++)if(candMask[openAll[j]]&b)pm|=1<<j;
+            dPos[k]=pm;
+            if(!pm)zeroMask|=1<<k;
+          }
+          const posUnion=new Uint16Array(1<<aLen);
+          const digitUnion=new Uint16Array(1<<aLen);
+          for(let mask=1,lim=1<<aLen;mask<lim;mask++){
+            const lsb=mask&-mask;
+            const bi=ctz(lsb);
+            const pu=posUnion[mask]=posUnion[mask^lsb]|dPos[bi];
+            const du=digitUnion[mask]=digitUnion[mask^lsb]|dBit[bi];
+            const count=POP[mask];
+            if(count<2||count>=maxCount||(mask&zeroMask)||(pu&hiddenCellMask)||POP[pu]!==count)continue;
+            let anyHit=false;
+            let bits=pu;
+            while(bits){
+              const pb=bits&-bits;bits^=pb;
+              if(candMask[openAll[ctz(pb)]]&~du){anyHit=true;break;}
+            }
+            if(!anyHit)continue;
+            const places=[];
+            bits=pu;
+            while(bits){const pb=bits&-bits;bits^=pb;places.push(openAll[ctz(pb)]);}
+            const ds=DIGITS_OF[du];
+            const text=house.description+'中数字 '+ds.join('、')+' 只会出现在这些格，因此可排除其他候选。';
+            for(const target of places){
+              if(!(candMask[target]&~du))continue;
+              const before=candidates[target],remaining=before.filter(d=>du&(1<<(d-1)));
+              if(remaining.length===before.length)continue;
+              add('hidden_subset',target,before.filter(d=>!(du&(1<<(d-1)))),
+                remaining,places.filter(i=>i!==target),text,2,true);
+            }
           }
         }
       }

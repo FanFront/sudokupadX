@@ -9,6 +9,7 @@ import {skylineCandidates} from './variant-search.js';
 import {linkedGroups} from './linked-groups.js';
 import {diagonalSupport} from './diagonal.js';
 import {queenBishopSupport} from './queen-bishop.js';
+import {equalSumPathSupport} from './equal-sum-path.js';
 
 export function evaluateVariantRules({puzzle,progress,domains,houses,state,active,tier,focus,scopeSet,add,options,notes}){
   const {rows,cols}=puzzle,{values,candidates,peers}=state;
@@ -533,6 +534,24 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
             ?'该格是阻挡王后（9）或主教（8）视线落到必经路径格的唯一位置，因此必须填 1 至 3 作为挡墙。'
             :'必经路径格沿视线方向无挡墙相隔，该格不能填会看到路径的王后（9）或主教（8）。';
         add('queen_bishop_path',i,removed,keep,res.mandatory.filter(j=>j!==i),reason,2,true);
+      }
+      continue;
+    }
+    if(type==='equal_sum_path'){
+      if(tier<2||!progress.visible.every(Boolean))continue;
+      const board=Uint16Array.from(values,(v,i)=>v?1<<(v-1):
+        (candidates[i]||[]).reduce((m,d)=>m|(1<<(d-1)),0));
+      const res=equalSumPathSupport(rule,houses,rows,cols,board);
+      if(!res)continue;
+      const reason='从火箭到武器的跨宫等和路径不可自接触且必须避开星格；检查剩余 '+res.validCount+
+        ' 条可行路径（每宫段和可能为 '+res.sums.join('、')+'）后，可排除该格不满足等和条件的候选。';
+      const sources=[...cells,...res.commonCells];
+      for(const [k,i] of res.activeCells.entries()){
+        if(values[i]||!candidates[i])continue;
+        const keep=candidates[i].filter(d=>res.keep[k]&(1<<(d-1)));
+        const removed=candidates[i].filter(d=>!keep.includes(d));
+        if(!removed.length)continue;
+        add('equal_sum_path',i,removed,keep,sources.filter(j=>j!==i).slice(0,12),reason,2,true);
       }
       continue;
     }

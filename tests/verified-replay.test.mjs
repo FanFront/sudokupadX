@@ -15,7 +15,7 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
   test('verified replay · '+id,()=>{
     const {data:source}=readScl(read(id+'.scl'));
     const rows=source.cells??source.ce;
-    const solution=Array.from(source.metadata.solution,Number);
+    const solution=Array.from(source.metadata.solution,ch=>/^[1-9]$/.test(ch)?Number(ch):0);
     const size=rows.length;
     assert.equal(solution.length,size*size);
     const puzzle={key:source.id,rows:size,cols:size,rules:source.metadata.rules,sectors:[],
@@ -32,7 +32,7 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
     // Direct verification gets no solution field, and must ignore even a
     // deliberately misleading single pencil mark on the selected square.
     const mini=puzzle.hintConstraints.find(r=>r.type==='mini_regions');
-    const target=puzzle.cells.findIndex((c,i)=>c.given==null&&(!mini||mini.cells.includes(i)));
+    const target=puzzle.cells.findIndex((c,i)=>c.given==null&&solution[i]>0&&(!mini||mini.cells.includes(i)));
     const marked=structuredClone(progress);
     if(id==='boss-mtrhhm8g95'){
       // Verify the single-square proof with all player borders present.
@@ -69,7 +69,7 @@ for(const [id,entry] of Object.entries(ADVENTURE_HINT_COVERAGE)){
       }
       progress.regionTurn=true;
       if(full&&base.status==='filled'){
-        const active=mini?.cells??solution.map((_,i)=>i);
+        const active=mini?.cells??solution.map((v,i)=>v>0?i:-1).filter(i=>i>=0);
         for(const i of active)assert.equal(Number(puzzle.cells[i].given??progress.cells[i].value),solution[i]);
         console.log(id,turn,'steps',proofs,'contradictions');
         return;

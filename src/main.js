@@ -1282,7 +1282,7 @@ function updateSelection() {
     verify.disabled=selectedCells.length!==1||selected<0||
       puzzle.cells[selected].given!=null||progress.cells[selected].value!=null;
     verify.textContent=verify.disabled?'选择空格后可单独验证':'仅验证选中格 · 等级 5';
-    verify.title=verify.disabled?'请先选择一个空格':'验证 R'+(Math.floor(selected/9)+1)+'C'+(selected%9+1)+' · 等级 5';
+    verify.title=verify.disabled?'请先选择一个空格':'验证 R'+(Math.floor(selected/puzzle.cols)+1)+'C'+(selected%puzzle.cols+1)+' · 等级 5';
     verify.setAttribute('aria-label',verify.title);
   }
   const highlightLabel=highlightedNumber===null?'':' · 高亮 '+highlightedNumber;

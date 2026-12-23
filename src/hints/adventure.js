@@ -110,7 +110,7 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   if(progress.autoProof&&searchable)
     return variantProof(puzzle,houses,activeRules,state,-1);
   if(progress.onlyFocus){
-    if(!searchable||!Number.isInteger(focus)||focus<0||focus>=81||state.values[focus])
+    if(!searchable||!Number.isInteger(focus)||focus<0||focus>=rows*cols||!domains[focus]||state.values[focus])
       return {status:'focus_unproved',level:0,step:null};
     return variantProof(puzzle,houses,activeRules,state,focus,undefined,true)||
       {status:'focus_unproved',level:5,step:null};
@@ -119,6 +119,9 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   if(mini&&mini.cells.every(i=>state.values[i]))
     return {status:progress.solved?'complete':'filled',level:0,step:null};
   if(state.values.every(Boolean)&&domains.every(n=>n===9)&&rows===9&&cols===9)
+    return {status:progress.solved?'complete':'filled',level:0,step:null};
+  if(activeRules.some(r=>r.type==='equal_sum_path')&&domains.some(Boolean)&&
+     domains.every((n,i)=>!n||state.values[i]))
     return {status:progress.solved?'complete':'filled',level:0,step:null};
   let step=chooseStep(puzzle,progress,domains,houses,sectors,state,
     Math.min(tier,4),focus,scopeSet);

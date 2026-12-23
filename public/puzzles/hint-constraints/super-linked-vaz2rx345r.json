@@ -7,10 +7,11 @@
     11
   ],
   "audit": {
-    "basis": "Verified 9 shifted 3x3 boxes (1-9 domains) and 9 star cells forming digits 1-9 against published solution offline; cross-box equal-sum path remains partial",
-    "accepted": 10,
+    "basis": "Verified 9 shifted 3x3 boxes (1-9 domains), 9-star unique set, and rocket-to-weapon (R10C4=102 to R2C8=18) non-self-touching cross-box equal-sum path avoiding stars against published solution offline",
+    "accepted": 11,
     "byType": {
-      "unique_set": 10
+      "unique_set": 10,
+      "equal_sum_path": 1
     }
   },
   "constraints": [
@@ -83,6 +84,11 @@
       "n": 9,
       "domain": false,
       "label": "九星全异"
+    },
+    {
+      "type": "equal_sum_path",
+      "cells": [102, 18],
+      "blocked": [17, 27, 41, 49, 56, 79, 82, 92, 95]
     }
   ]
 }

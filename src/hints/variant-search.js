@@ -5,12 +5,16 @@ import {blinkFilter,blinkReason} from './blink.js';
 import {creatorLine,derive,explain,cheaper,groupPeers} from './walkthrough.js';
 import {snakeFilter,tenSupport,standardBoxes} from './path-support.js';
 import {queenBishopFilter} from './queen-bishop.js';
+import {equalSumPathFilter,equalSumPathTemplates} from './equal-sum-path.js';
 import {pairRules} from './constraint-propagation.js';
 import {adventureHintCoverage} from './coverage.js';
 
 export function canSearchVariant(puzzle,visible,id){
-  return puzzle?.rows===9&&puzzle.cols===9&&visible?.length===81&&
-    visible.every(v=>v===true)&&adventureHintCoverage(id)?.status==='certified'&&
+  if(!puzzle||!Array.isArray(visible)||visible.length!==puzzle.rows*puzzle.cols||
+     !visible.every(v=>v===true)||adventureHintCoverage(id)?.status!=='certified')return false;
+  if(puzzle.rows===11&&puzzle.cols===11&&
+     puzzle.hintConstraints?.some(r=>r.type==='equal_sum_path'))return true;
+  return puzzle.rows===9&&puzzle.cols===9&&
     (isLineageSpecial(id)?
       Boolean(lineageBoss(puzzle,id)):id==='boss-mtrhhm8g95'?typedConstraints(puzzle,{visible}).some(r=>r.type==='chaos'):
       puzzle.hintConstraints?.some(r=>r.type==='classic_sudoku')&&
@@ -74,25 +78,30 @@ const LIMIT=Symbol('budget');
 // but even this larger set must have no completion before we remove a digit.
 // A witness is only used to choose a branch. It is never returned as a hint.
 export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,onlyFocus=false){
-  const n=puzzle.cols,total=n*n,full=(1<<n)-1;
-  if(!state.creator&&(!rules.some(r=>r.type==='classic_sudoku'||r.type==='chaos')||state.values.length!==81))return null;
+  const rows=puzzle.rows,cols=puzzle.cols,total=rows*cols;
+  const digitMax=state.creator?cols:9,full=(1<<digitMax)-1;
+  const activeCells=Array.from({length:total},(_,i)=>i).filter(i=>state.values[i]||state.candidates[i]?.length);
+  const hasEqualSum=rules.some(r=>r.type==='equal_sum_path');
+  if(!state.creator&&
+     !(rules.some(r=>r.type==='classic_sudoku'||r.type==='chaos')&&state.values.length===81)&&
+     !(hasEqualSum&&activeCells.length===81))return null;
   const start=Uint16Array.from(state.values,(v,i)=>v?bit(v):mask(state.candidates[i]||[]));
   const model=compileVariant(puzzle,houses,rules,start);
   if(!model||model.status)return model;
   const {initial,groups,pairs,sums,lines}=model;
-  const compact=walk=>walk&&({...walk,steps:groupPeers(walk.steps,n)});
+  const compact=walk=>walk&&({...walk,steps:groupPeers(walk.steps,cols)});
   // Compile each binary predicate. A table maps a domain on one
   // side to the union of all compatible digits on the other side.
   const arcs=[],tables=new Map();
   for(const {a,b,test} of pairs){
-    const rows=digits[full].map(x=>mask(digits[full].filter(y=>test(x,y))));
-    const key=rows.join(',');
+    const tableRows=digits[full].map(x=>mask(digits[full].filter(y=>test(x,y))));
+    const key=tableRows.join(',');
     if(!tables.has(key)){
       const forward=new Uint16Array(full+1),reverse=new Uint16Array(full+1);
       for(let m=1;m<=full;m++){
         const low=m&-m,x=min(low);
-        forward[m]=forward[m-low]|rows[x-1];
-        reverse[m]=reverse[m-low]|mask(digits[full].filter(y=>rows[y-1]&low));
+        forward[m]=forward[m-low]|tableRows[x-1];
+        reverse[m]=reverse[m-low]|mask(digits[full].filter(y=>tableRows[y-1]&low));
       }
       tables.set(key,{forward,reverse});
     }
@@ -127,7 +136,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
           twice|=union&v;union|=v;
         }
         if(digits[union].length<cells.length)return null;
-        const unique=cells.length===n?union&~twice:0;
+        const unique=cells.length===digitMax?union&~twice:0;
         for(const i of cells){
           const v=board[i];
           if(single(v))continue;
@@ -156,20 +165,20 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
         const low=sumTotal??min(board[head]),high=sumTotal??max(board[head]);
         if(lo>high||hi<low)return null;
         if(head!==undefined){
-          const next=board[head]&((1<<Math.min(hi,n))-(1<<(lo-1)));
+          const next=board[head]&((1<<Math.min(hi,digitMax))-(1<<(lo-1)));
           if(!next)return null;
           if(next!==board[head]){board[head]=next;changed=true;}
         }
         for(const i of cells){
-          const v=board[i],from=Math.max(1,low-hi+max(v)),to=Math.min(n,high-lo+min(v));
+          const v=board[i],from=Math.max(1,low-hi+max(v)),to=Math.min(digitMax,high-lo+min(v));
           const next=v&((1<<to)-(1<<(from-1)));
           if(!next)return null;
           if(next!==v){board[i]=next;changed=true;}
         }
       }
     }while(changed);
-    let cell=-1,width=n+1;
-    for(let i=0;i<board.length;i++){
+    let cell=-1,width=digitMax+1;
+    for(const i of activeCells){
       const w=digits[board[i]].length;
       if(w>1&&(cell===-1||w*(degree[cell]+1)<width*(degree[i]+1))){cell=i;width=w;}
     }
@@ -185,7 +194,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
   const first=solve(initial.slice());
   if(first===LIMIT)return {status:'search_limit',level:5,step:null};
   if(!first)return {status:'variant_conflict',level:5,step:null};
-  const targets=Array.from(initial.keys()).filter(i=>!state.values[i]&&
+  const targets=activeCells.filter(i=>!state.values[i]&&
     (onlyFocus?i===focus:!single(initial[i])));
   targets.sort((a,b)=>Number(b===focus)-Number(a===focus)||
     digits[initial[a]].length-digits[initial[b]].length);
@@ -367,5 +376,14 @@ export function compileVariant(puzzle,houses,rules,start){
   for(const r of rules)if(r.type==='queen_bishop_path'&&rules.some(x=>x.type==='classic_sudoku')){
     lines.push({type:r.type,cells:Array.from(initial.keys()),allowed:queenBishopFilter(r)});
   }
-  return {initial,groups,pairs,sums,lines,houses,n:puzzle.cols};
+  const rows=puzzle.rows,cols=puzzle.cols,total=rows*cols;
+  const digitMax=rows===cols&&[4,6,9].includes(cols)?cols:9;
+  const activeCells=Array.from({length:total},(_,i)=>i).filter(i=>initial[i]!==0);
+  for(const r of rules)if(r.type==='equal_sum_path'){
+    const tpl=equalSumPathTemplates(r,houses,rows,cols);
+    const allowed=tpl&&equalSumPathFilter(r,houses,rows,cols);
+    if(!allowed)return {status:'search_limit',level:5,step:null};
+    lines.push({type:r.type,cells:tpl.activeCells,allowed});
+  }
+  return {initial,groups,pairs,sums,lines,houses,n:digitMax,cols,total,activeCells};
 }

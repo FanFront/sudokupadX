@@ -19,7 +19,7 @@ const TYPES=new Set([
   'anti_whisper_anchors','odd','even','inequality','clone',
   'indexing_rows','numbered_room','little_killer','x_sums','sandwich',
   'skyscraper','ambiguous_thermo','shared_ten','snake',
-  'queen_bishop_path','unique_set'
+  'queen_bishop_path','unique_set','equal_sum_path'
 ]);
 const pos=(value,rows,cols)=>{
   if(Number.isInteger(value))return value>=0&&value<rows*cols?value:-1;
@@ -187,6 +187,12 @@ export function typedConstraints(puzzle,progress){
     if(type==='queen_bishop_path'){
       if(rows!==9||cols!==9||cells.length!==2||
          progress.visible.length!==81||!progress.visible.every(v=>v===true))continue;
+    }
+    if(type==='equal_sum_path'){
+      if(cells.length!==2||!progress.visible.every(v=>v===true))continue;
+      const blocked=raw.blocked===undefined?[]:positions(raw.blocked,rows,cols,81);
+      if(!blocked||blocked.some(i=>cells.includes(i)))continue;
+      rule.blocked=blocked;
     }
     if(type==='unique_set'){
       if(cells.length<2||cells.length>9)continue;

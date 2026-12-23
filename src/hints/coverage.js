@@ -27,7 +27,7 @@ const CERTIFIED=[
   'super-linked-gnp7aga2sx','super-linked-swxudk82v1',
   'super-linked-kt6bb0wm0k','super-linked-lzer9x4edb',
   'super-linked-jo12qmyc5v','super-linked-80kqa7jo0h',
-  'super-linked-y4o6cjk9ao'
+  'super-linked-y4o6cjk9ao','super-linked-vaz2rx345r'
 ];
 const GAPS={
   'digits-of-despair':['跨维通道数填方、王座厅特殊区域','部分颠倒线索、巡游线与红线','地图外含 0 的算术及剧情机关'],
@@ -39,8 +39,7 @@ const GAPS={
   'super-linked-64c4lkb5ss':['奇偶双蛇','蛇邻域计数'],
   'super-linked-bpij5pdi3x':['未知屏障线机制'],
   'super-linked-dz1iu0r3tl':['九宫照片旋转复位','关联规则的动态匹配'],
-  'super-linked-gidcd5jrz7':['未知屏障线机制'],
-  'super-linked-vaz2rx345r':['跨宫等和路径','不可自接触及星格避让']
+  'super-linked-gidcd5jrz7':['未知屏障线机制']
 };
 export const ADVENTURE_HINT_COVERAGE=Object.freeze(Object.fromEntries([
   ...CERTIFIED.map(id=>[id,Object.freeze({status:'certified',unmodelled:[]})]),

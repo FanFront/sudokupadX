@@ -1683,10 +1683,14 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
     fn saving_the_world_loads_shifted_boxes_and_star_set() {
         let puzzle = load(include_str!("../../../public/puzzles/super-linked-vaz2rx345r.scl")).unwrap();
         assert_eq!((puzzle.rows, puzzle.cols), (11, 11));
-        assert_eq!(puzzle.hint_constraints.len(), 10);
+        assert_eq!(puzzle.hint_constraints.len(), 11);
         assert_eq!(
             puzzle.hint_constraints.iter().filter(|r| r["type"] == "unique_set").count(),
             10
+        );
+        assert_eq!(
+            puzzle.hint_constraints.iter().filter(|r| r["type"] == "equal_sum_path").count(),
+            1
         );
     }
 

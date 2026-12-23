@@ -91,7 +91,7 @@ function benchmarkCache(){
 function replayPuzzle(id,mode){
   const {data:source}=readScl(readPuzzle(id+'.scl'));
   const rows=source.cells??source.ce;
-  const solution=Array.from(source.metadata.solution,Number);
+  const solution=Array.from(source.metadata.solution,ch=>/^[1-9]$/.test(ch)?Number(ch):0);
   const size=rows.length;
   const puzzle={
     key:source.id,rows:size,cols:size,rules:source.metadata.rules,sectors:[],
@@ -132,7 +132,7 @@ function replayPuzzle(id,mode){
     }
     progress.regionTurn=true;
     if(base.status==='filled'||base.status==='complete'){
-      const active=mini?.cells??solution.map((_,i)=>i);
+      const active=mini?.cells??solution.map((v,i)=>v>0?i:-1).filter(i=>i>=0);
       const ok=active.every(i=>Number(puzzle.cells[i].given??progress.cells[i].value)===solution[i]);
       if(!ok)falseEliminations++;
       completed=ok;
