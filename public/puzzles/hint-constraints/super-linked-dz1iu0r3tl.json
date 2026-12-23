@@ -1,0 +1,207 @@
+{
+  "schemaVersion": 1,
+  "sourcePuzzleId": "sxsm_TheM_30eb177234b2741b6d6a2dd8e107688d",
+  "sourceFingerprint": "fnv1a-a8773972fcb86a1c",
+  "sourceDimensions": [
+    11,
+    22
+  ],
+  "audit": {
+    "basis": "Partial classic 9x9 subgrid (rows 1..9, cols 0..8 on 11x22 board) verified against published solution; right-side reference grid and rotation rules remain unmodelled",
+    "accepted": 27,
+    "byType": {
+      "unique_set": 27
+    }
+  },
+  "constraints": [
+    {
+      "type": "unique_set",
+      "cells": [22, 23, 24, 44, 45, 46, 66, 67, 68],
+      "n": 9,
+      "domain": true,
+      "label": "主盘第 1 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [25, 26, 27, 47, 48, 49, 69, 70, 71],
+      "n": 9,
+      "domain": true,
+      "label": "主盘第 2 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [28, 29, 30, 50, 51, 52, 72, 73, 74],
+      "n": 9,
+      "domain": true,
+      "label": "主盘第 3 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [88, 89, 90, 110, 111, 112, 132, 133, 134],
+      "n": 9,
+      "domain": true,
+      "label": "主盘第 4 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [91, 92, 93, 113, 114, 115, 135, 136, 137],
+      "n": 9,
+      "domain": true,
+      "label": "主盘第 5 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [94, 95, 96, 116, 117, 118, 138, 139, 140],
+      "n": 9,
+      "domain": true,
+      "label": "主盘第 6 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [154, 155, 156, 176, 177, 178, 198, 199, 200],
+      "n": 9,
+      "domain": true,
+      "label": "主盘第 7 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [157, 158, 159, 179, 180, 181, 201, 202, 203],
+      "n": 9,
+      "domain": true,
+      "label": "主盘第 8 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [160, 161, 162, 182, 183, 184, 204, 205, 206],
+      "n": 9,
+      "domain": true,
+      "label": "主盘第 9 宫"
+    },
+    {
+      "type": "unique_set",
+      "cells": [22, 23, 24, 25, 26, 27, 28, 29, 30],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 1 行"
+    },
+    {
+      "type": "unique_set",
+      "cells": [44, 45, 46, 47, 48, 49, 50, 51, 52],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 2 行"
+    },
+    {
+      "type": "unique_set",
+      "cells": [66, 67, 68, 69, 70, 71, 72, 73, 74],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 3 行"
+    },
+    {
+      "type": "unique_set",
+      "cells": [88, 89, 90, 91, 92, 93, 94, 95, 96],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 4 行"
+    },
+    {
+      "type": "unique_set",
+      "cells": [110, 111, 112, 113, 114, 115, 116, 117, 118],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 5 行"
+    },
+    {
+      "type": "unique_set",
+      "cells": [132, 133, 134, 135, 136, 137, 138, 139, 140],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 6 行"
+    },
+    {
+      "type": "unique_set",
+      "cells": [154, 155, 156, 157, 158, 159, 160, 161, 162],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 7 行"
+    },
+    {
+      "type": "unique_set",
+      "cells": [176, 177, 178, 179, 180, 181, 182, 183, 184],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 8 行"
+    },
+    {
+      "type": "unique_set",
+      "cells": [198, 199, 200, 201, 202, 203, 204, 205, 206],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 9 行"
+    },
+    {
+      "type": "unique_set",
+      "cells": [22, 44, 66, 88, 110, 132, 154, 176, 198],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 1 列"
+    },
+    {
+      "type": "unique_set",
+      "cells": [23, 45, 67, 89, 111, 133, 155, 177, 199],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 2 列"
+    },
+    {
+      "type": "unique_set",
+      "cells": [24, 46, 68, 90, 112, 134, 156, 178, 200],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 3 列"
+    },
+    {
+      "type": "unique_set",
+      "cells": [25, 47, 69, 91, 113, 135, 157, 179, 201],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 4 列"
+    },
+    {
+      "type": "unique_set",
+      "cells": [26, 48, 70, 92, 114, 136, 158, 180, 202],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 5 列"
+    },
+    {
+      "type": "unique_set",
+      "cells": [27, 49, 71, 93, 115, 137, 159, 181, 203],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 6 列"
+    },
+    {
+      "type": "unique_set",
+      "cells": [28, 50, 72, 94, 116, 138, 160, 182, 204],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 7 列"
+    },
+    {
+      "type": "unique_set",
+      "cells": [29, 51, 73, 95, 117, 139, 161, 183, 205],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 8 列"
+    },
+    {
+      "type": "unique_set",
+      "cells": [30, 52, 74, 96, 118, 140, 162, 184, 206],
+      "n": 9,
+      "domain": false,
+      "label": "主盘第 9 列"
+    }
+  ]
+}

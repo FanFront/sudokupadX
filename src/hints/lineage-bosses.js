@@ -13,6 +13,63 @@ const lines=[row,col].flatMap(f=>nine.map(n=>all.filter(i=>f(i)===n)));
 const boxes=nine.map(n=>all.filter(i=>box(i)===n)),classic=[...lines,...boxes];
 
 function propagate(plan,m,events){
+  if(!events&&plan.hSpecs){
+    let changed=true;
+    const {houses,dSpecs,hSpecs}=plan;
+    while(changed){
+      changed=false;
+      for(let hi=0;hi<houses.length;hi++){
+        const h=houses[hi];
+        let seen=0,multi=0,fixed=0;
+        for(let k=0;k<9;k++){
+          const v=m[h[k]];
+          if(!v)return false;
+          if(one(v)){if(fixed&v)return false;fixed|=v;}
+          multi|=seen&v;seen|=v;
+        }
+        if(seen!==511)return false;
+        const unmulti=~multi,unfixed=~fixed;
+        for(let k=0;k<9;k++){
+          const i=h[k],v=m[i];
+          if(one(v))continue;
+          const only=v&unmulti;
+          if(only&&!one(only))return false;
+          const next=only?only:(v&unfixed);
+          if(!next)return false;
+          if(next!==v){m[i]=next;changed=true;}
+        }
+      }
+      for(let di=0;di<dSpecs.length;di++){
+        const [a,b]=dSpecs[di];
+        const na=m[a]&table[m[b]];if(!na)return false;
+        if(na!==m[a]){m[a]=na;changed=true;}
+        const nb=m[b]&table[m[a]];if(!nb)return false;
+        if(nb!==m[b]){m[b]=nb;changed=true;}
+      }
+      for(let ki=0;ki<hSpecs.length;ki++){
+        const {a,b,targets,validN}=hSpecs[ki];
+        const ma=m[a],mb=m[b];
+        let dist=0,tail=0;
+        for(let k=0;k<validN.length;k++){
+          const [bn,j,selfMask]=validN[k];
+          if(!(ma&bn))continue;
+          const same=m[j]&mb&selfMask;
+          if(same){dist|=bn;tail|=same;}
+        }
+        const na=ma&dist;if(!na)return false;
+        if(na!==ma){m[a]=na;changed=true;}
+        const nb=mb&tail;if(!nb)return false;
+        if(nb!==mb){m[b]=nb;changed=true;}
+        if(one(na)){
+          const tj=targets[31-Math.clz32(na)];
+          const nt=m[tj]&tail;if(!nt)return false;
+          if(nt!==m[tj]){m[tj]=nt;changed=true;}
+        }
+      }
+    }
+    return true;
+  }
+  if(plan.hSpecs&&!plan.rules)materializeCopyPlan(plan);
   const fail=(cells,text)=>{
     events?.push({kind:'conflict',cells,text});
     return false;
@@ -163,12 +220,13 @@ function* freezer(){
 // [arrow tip, direction, tail offset] in the printed 9-column grid.
 const hooks=[[0,9,1],[12,9,-1],[5,1,9],[43,-9,-1],[50,1,-9],[48,9,1],[37,-9,1],[30,-1,9],[32,-9,-1],[66,-1,9],[68,-9,1]];
 const dots=[[48,57],[49,58],[23,32],[6,7],[7,8],[35,44],[44,53]];
-function* copies(path=[12]){
-  if(path.length<9){
-    const r=nine.find(k=>!path.some(i=>row(i)===k));
-    for(const i of lines[r])if(!path.some(j=>col(j)===col(i)||box(j)===box(i)))yield* copies([...path,i]);
-    return;
-  }
+const dotChainCells=[6,7,8,35,44,53];
+let cachedCopyPlans=null;
+let cachedSolvableCopy=null;
+
+function materializeCopyPlan(plan){
+  if(plan.rules)return plan;
+  const {path}=plan;
   const at=i=>path.includes(i)?80-i:i;
   const rules=hooks.map(([i,d,t])=>{
     const a=at(i),b=at(i+t),targets=[];
@@ -187,8 +245,46 @@ function* copies(path=[12]){
         (!one(dist)||cut(targets[digits[dist][0]-1],tail,scope,label));
     };
   });
-  yield {priority:hooks.map(([i])=>at(i)),houses:[...classic,path],group:'九个模仿格',rules:[...rules,...dots.map(([i,j])=>pair(at(i),at(j)))],
-    sources:path,label:'每行、列、宫各一个模仿格，且九格数字互异。标记位置为 '+path.map(name).join('、')};
+  plan.rules=[...rules,...dots.map(([i,j])=>pair(at(i),at(j)))];
+  plan.label='每行、列、宫各一个模仿格，且九格数字互异。标记位置为 '+path.map(name).join('、');
+  return plan;
+}
+
+function compiledCopies(){
+  if(cachedCopyPlans)return cachedCopyPlans;
+  const out=[];
+  function gen(path){
+    if(path.length<9){
+      const r=nine.find(k=>!path.some(i=>row(i)===k));
+      for(const i of lines[r])if(!path.some(j=>col(j)===col(i)||box(j)===box(i)))gen([...path,i]);
+      return;
+    }
+    const inPath=new Uint8Array(81);
+    for(const i of path)inPath[i]=1;
+    const at=i=>inPath[i]?80-i:i;
+    const hSpecs=hooks.map(([i,d,t])=>{
+      const a=at(i),b=at(i+t),targets=[];
+      for(let j=i+d;j>=0&&j<81&&(Math.abs(d)===9||row(i)===row(j));j+=d)targets.push(at(j));
+      const validN=[];
+      for(let n=1;n<=targets.length;n++){
+        const j=targets[n-1];
+        if(j!==b&&(row(j)===row(b)||col(j)===col(b)||box(j)===box(b)))continue;
+        validN.push([bit(n),j,(a===b||a===j)?bit(n):511]);
+      }
+      return {a,b,targets,validN};
+    });
+    const dSpecs=dots.map(([i,j])=>[at(i),at(j)]);
+    const priority=[...new Set([...dotChainCells.map(at),...hSpecs.map(h=>h.a)])];
+    out.push({path,priority,houses:[...classic,path],group:'九个模仿格',
+      hSpecs,dSpecs,sources:path,rules:null,label:null});
+  }
+  gen([12]);
+  cachedCopyPlans=out;
+  return out;
+}
+
+function copies(){
+  return compiledCopies();
 }
 
 
@@ -247,39 +343,65 @@ function* grace(p,rules){
 }
 
 const galaxyTotals={36:10,44:10,30:15,59:40,15:13,6:28};
+const starsCache=new Map();
+
 function galaxySum(cells,sum){
   // Repeated digits in a galaxy are legal. Prefix sums only need the
   // total, not the set of digits used by earlier cells.
+  const len=cells.length;
+  const layers=Array.from({length:len+1},()=>new Uint8Array(sum+1));
+  const back=new Uint8Array(sum+1);
+  const nextBack=new Uint8Array(sum+1);
   return (m,cut)=>{
-    let possible=new Set([0]);
-    const layers=[];
-    for(const i of cells){
-      const next=new Set();
-      layers.push(possible);
-      for(const prefix of possible)for(const d of digits[m[i]])if(prefix+d<=sum)next.add(prefix+d);
-      possible=next;
+    for(let k=0;k<=len;k++)layers[k].fill(0);
+    layers[0][0]=1;
+    let maxP=0;
+    for(let k=0;k<len;k++){
+      const prev=layers[k],next=layers[k+1],ds=digits[m[cells[k]]];
+      let nextMax=0;
+      for(let p=0;p<=maxP;p++){
+        if(!prev[p])continue;
+        for(let di=0;di<ds.length;di++){
+          const s=p+ds[di];
+          if(s<=sum){next[s]=1;if(s>nextMax)nextMax=s;}
+        }
+      }
+      maxP=nextMax;
     }
-    if(!possible.has(sum))return cut(cells[0],0,cells,'该星系无法凑出 '+sum);
-    possible=new Set([sum]);
-    for(let k=cells.length-1;k>=0;k--){
-      const prev=new Set(),i=cells[k];
+    if(!layers[len][sum])return cut(cells[0],0,cells,'该星系无法凑出 '+sum);
+    back.fill(0);
+    back[sum]=1;
+    for(let k=len-1;k>=0;k--){
+      nextBack.fill(0);
+      const prev=layers[k],i=cells[k],ds=digits[m[i]];
       let support=0;
-      for(const prefix of layers[k])for(const d of digits[m[i]])if(possible.has(prefix+d)){
-        prev.add(prefix);support|=bit(d);
+      for(let p=0;p<=sum;p++){
+        if(!prev[p])continue;
+        for(let di=0;di<ds.length;di++){
+          const d=ds[di];
+          if(p+d<=sum&&back[p+d]){
+            nextBack[p]=1;
+            support|=bit(d);
+          }
+        }
       }
       if(!cut(i,support,cells,'旋转对称星系内各格合计 '+sum+'，每格只计一次'))return false;
-      possible=prev;
+      back.set(nextBack);
     }
     return true;
   };
 }
-function* stars(p,rules){
+function stars(p,rules){
   const {cells,weights}=rules.find(r=>r.type==='star_count');
+  const kropkis=rules.filter(r=>r.type==='kropki');
+  const key=cells.join(',')+'|'+weights.join(',')+'|'+kropkis.map(r=>r.cells.join('-')).join(',');
+  if(starsCache.has(key))return starsCache.get(key);
   const weight=i=>weights[cells.indexOf(i)];
-  const comets=rules.filter(r=>r.type==='kropki').map(({cells:[i,j]})=>(m,cut)=>{
+  const comets=kropkis.map(({cells:[i,j]})=>(m,cut)=>{
     const neighbors=v=>v<<1|v>>1;
     return cut(i,neighbors(m[j]),[i,j],'彗星相连两格相差 1')&&cut(j,neighbors(m[i]),[i,j],'彗星相连两格相差 1');
   });
+  const out=[];
   for(const layout of galaxyLayouts){
     const totals=layout.flatMap(h=>{
       const t=galaxyTotals[h.find(i=>galaxyTotals[i])];
@@ -290,31 +412,33 @@ function* stars(p,rules){
       digits[mask].reduce((n,d)=>n+d%3,0)===h.filter(i=>weight(i)===1).length&&
       digits[mask].reduce((n,d)=>n+Math.floor(d/3),0)===h.filter(i=>weight(i)===3).length));
     const placed=[];
-    function* assign(k,used){
+    function assign(k,used){
       if(k===groups.length){
         const fixed=placed.slice();
-        yield {houses:classic,sources:cells,label:'同数星格必须同属一个星系。单星格共九个，恰好用完每个数字除以 3 的余数，余下星数由三星格承担',
-          rules:[(m,cut)=>fixed.every(([i,d,h])=>cut(i,bit(d),h,'按星系分组，数字 '+d+' 占 '+d+' 颗星')),...comets,...totals]};
+        out.push({houses:classic,sources:cells,label:'同数星格必须同属一个星系。单星格共九个，恰好用完每个数字除以 3 的余数，余下星数由三星格承担',
+          rules:[(m,cut)=>fixed.every(([i,d,h])=>cut(i,bit(d),h,'按星系分组，数字 '+d+' 占 '+d+' 颗星')),...comets,...totals]});
         return;
       }
       const h=groups[k];
       for(const mask of quotas[k]){
         if(mask&used)continue;
-        function* fill(j){
-          if(j===h.length){yield* assign(k+1,used|mask);return;}
+        function fill(j){
+          if(j===h.length){assign(k+1,used|mask);return;}
           const i=h[j];
           for(const d of digits[mask]){
             const n=weight(i)===1?d%3:Math.floor(d/3);
             if(placed.filter(([a,v])=>v===d&&weight(a)===weight(i)).length>=n)continue;
             if(placed.some(([a,v])=>v===d&&(row(a)===row(i)||col(a)===col(i)||box(a)===box(i))))continue;
-            placed.push([i,d,h]);yield* fill(j+1);placed.pop();
+            placed.push([i,d,h]);fill(j+1);placed.pop();
           }
         }
-        yield* fill(0);
+        fill(0);
       }
     }
-    yield* assign(0,0);
+    assign(0,0);
   }
+  starsCache.set(key,out);
+  return out;
 }
 
 const variants={
@@ -375,8 +499,28 @@ export function bossHint(key,p,g,rules,focus,budget=150000){
   });
   if(!m.includes(511))return {status:'filled',step:null};
   if(g.onlyFocus&&m[focus]!==511)return {status:'focus_unproved',step:null};
-  const result=solve(plans(p,rules),m,budget);
+  let result;
+  if(key==='through-the-ringer'&&budget>=150000){
+    if(!cachedSolvableCopy){
+      const base=solve(compiledCopies(),new Uint16Array(81).fill(511),budget);
+      if(!base.status&&base.plan){
+        cachedSolvableCopy={plan:base.plan,layouts:base.layouts,live:base.live};
+      }
+    }
+    if(cachedSolvableCopy){
+      result=solve([cachedSolvableCopy.plan],m,budget);
+      if(!result.status){
+        result.layouts=cachedSolvableCopy.layouts;
+        result.live=cachedSolvableCopy.live;
+      }
+    }else{
+      result=solve(compiledCopies(),m,budget);
+    }
+  }else{
+    result=solve(plans(p,rules),m,budget);
+  }
   if(result.status)return result;
+  if(result.plan?.hSpecs)materializeCopyPlan(result.plan);
   const {board,plan,path,layouts,live}=result;
   const opening=openingHint(key,m,board,g.onlyFocus?focus:-1);
   if(opening)return opening;

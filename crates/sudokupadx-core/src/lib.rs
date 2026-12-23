@@ -401,6 +401,10 @@ fn bundled_legacy_hint_constraints(input: &str, root: &Value,
             include_str!("../../../public/puzzles/hint-constraints/super-linked-y4o6cjk9ao.json"),
         "fnv1a-f9c8af8773059f24" =>
             include_str!("../../../public/puzzles/hint-constraints/super-linked-vaz2rx345r.json"),
+        "fnv1a-03fad5be5e1f00a0" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-n4c0dem40c.json"),
+        "fnv1a-a8773972fcb86a1c" =>
+            include_str!("../../../public/puzzles/hint-constraints/super-linked-dz1iu0r3tl.json"),
         _ => return Vec::new(),
     };
     let Ok(manifest) = serde_json::from_str::<Value>(json) else {
@@ -1691,6 +1695,25 @@ r2c7:r2c7,r2c5,r9c5,r3c5,r4c5";
         assert_eq!(
             puzzle.hint_constraints.iter().filter(|r| r["type"] == "equal_sum_path").count(),
             1
+        );
+    }
+
+    #[test]
+    fn partial_subgrid_puzzles_load_inner_and_left_classic_houses() {
+        let mother = load(include_str!("../../../public/puzzles/super-linked-n4c0dem40c.scl")).unwrap();
+        assert_eq!((mother.rows, mother.cols), (11, 11));
+        assert_eq!(mother.hint_constraints.len(), 27);
+        assert_eq!(
+            mother.hint_constraints.iter().filter(|r| r["type"] == "unique_set").count(),
+            27
+        );
+
+        let duel = load(include_str!("../../../public/puzzles/super-linked-dz1iu0r3tl.scl")).unwrap();
+        assert_eq!((duel.rows, duel.cols), (11, 22));
+        assert_eq!(duel.hint_constraints.len(), 27);
+        assert_eq!(
+            duel.hint_constraints.iter().filter(|r| r["type"] == "unique_set").count(),
+            27
         );
     }
 

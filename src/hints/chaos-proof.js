@@ -3,7 +3,20 @@ import {planMark} from './chaos-marks.js';
 // answer grid are deliberately absent from the inputs to this search.
 const all=Array.from({length:81},(_,i)=>i);
 const near=all.map(i=>[i-9,i+9,i%9?i-1:-1,i%9<8?i+1:-1].filter(j=>j>=0&&j<81));
-const lines=all.slice(0,9).flatMap(k=>[all.slice(k*9,k*9+9),all.filter(i=>i%9===k)]);
+function tagShape(cells){
+  let m0=0,m1=0,m2=0;
+  for(const i of cells){
+    if(i<32)m0|=1<<i;
+    else if(i<64)m1|=1<<(i-32);
+    else m2|=1<<(i-64);
+  }
+  cells.m0=m0;cells.m1=m1;cells.m2=m2;
+  return cells;
+}
+function hasCell(box,i){
+  return i<32?Boolean(box.m0&(1<<i)):i<64?Boolean(box.m1&(1<<(i-32))):Boolean(box.m2&(1<<(i-64)));
+}
+const lines=all.slice(0,9).flatMap(k=>[tagShape(all.slice(k*9,k*9+9)),tagShape(all.filter(i=>i%9===k))]);
 const bit=d=>1<<(d-1);
 const digits=Array.from({length:512},(_,m)=>[1,2,3,4,5,6,7,8,9].filter(d=>m&bit(d)));
 const only=m=>m>0&&!(m&(m-1));
@@ -46,7 +59,7 @@ function shapes({together,apart},anchor){
   function grow(front){
     if(path.length===9){
       if(path.every(i=>together[i].every(j=>state[j]===1))&&(anchor!=null||divides()))
-        result.push(path.slice().sort((a,b)=>a-b));
+        result.push(tagShape(path.slice().sort((a,b)=>a-b)));
       return;
     }
     for(let j=0;j<front.length;j++){
@@ -73,9 +86,13 @@ function indexShapes(boxes){
   return index;
 }
 function intersect(options){
-  return options[0].filter(i=>options.every(b=>b.includes(i)));
+  let m0=options[0].m0,m1=options[0].m1,m2=options[0].m2;
+  for(let k=1;k<options.length;k++){
+    m0&=options[k].m0;m1&=options[k].m1;m2&=options[k].m2;
+  }
+  return options[0].filter(i=>i<32?(m0&(1<<i)):i<64?(m1&(1<<(i-32))):(m2&(1<<(i-64))));
 }
-function disjoint(a,b){return !a.some(i=>b.includes(i));}
+function disjoint(a,b){return !(a.m0&b.m0)&&!(a.m1&b.m1)&&!(a.m2&b.m2);}
 function prune(boxes,board){
   const used=all.map(()=>0);
   for(const line of lines){
@@ -110,9 +127,9 @@ function prune(boxes,board){
     for(const anchor of all.slice().sort((a,b)=>byCell[a].length-byCell[b].length)){
       const options=byCell[anchor];
       if(options.length>40)break;
-      const touch=new Uint8Array(81);
-      for(const b of options)for(const i of b)touch[i]=1;
-      boxes=boxes.filter(b=>!b.some(i=>touch[i])||options.includes(b)||options.some(x=>disjoint(b,x))||
+      let t0=0,t1=0,t2=0;
+      for(const b of options){t0|=b.m0;t1|=b.m1;t2|=b.m2;}
+      boxes=boxes.filter(b=>!((b.m0&t0)||(b.m1&t1)||(b.m2&t2))||options.includes(b)||options.some(x=>disjoint(b,x))||
         ruledOut(b,'它会占用 '+name(anchor)+' 所有可行宫形都需要的空间'));
     }
     if(boxes.length===before)return {boxes,byCell,examples};
@@ -139,19 +156,20 @@ function relations(rules){
 // determines the depth, so at most 512 suffixes need to be checked.
 // Only successful transitions from reachable prefixes contribute support.
 function matching(board,box){
-  const memo=new Map(),support=board.slice();
+  const memo=new Int8Array(512),support=board.slice();
   for(const i of box)support[i]=0;
   function walk(k,used){
     if(k===9)return true;
-    if(memo.has(used))return memo.get(used);
+    if(memo[used])return memo[used]===1;
     const i=box[k];
     let ok=false;
-    for(const d of digits[board[i]&~used]){
-      if(!walk(k+1,used|bit(d)))continue;
-      support[i]|=bit(d);
+    for(let m=board[i]&~used;m;m&=m-1){
+      const b=m&-m;
+      if(!walk(k+1,used|b))continue;
+      support[i]|=b;
       ok=true;
     }
-    memo.set(used,ok);
+    memo[used]=ok?1:-1;
     return ok;
   }
   if(!walk(0,0))return null;
@@ -370,24 +388,45 @@ function trial({pairs,sums},groups,board){
   return clash;
 }
 
+const baseChaosCache=new Map();
+
+function baseChaosFor(rules){
+  const key=rules.map(r=>r.type+':'+r.cells.join(',')).join('|');
+  let cached=baseChaosCache.get(key);
+  if(!cached){
+    const crossBlocked=Boolean(
+      shapes(connections(rules,'kropki'),63).length||shapes(connections(rules,'zipline'),70).length
+    );
+    cached=crossBlocked
+      ?{crossBlocked:true,baseBoxes:[],rel:null}
+      :{crossBlocked:false,baseBoxes:shapes(connections(rules,'whisper')),rel:relations(rules)};
+    if(baseChaosCache.size>=8){
+      baseChaosCache.delete(baseChaosCache.keys().next().value);
+    }
+    baseChaosCache.set(key,cached);
+  }
+  return cached;
+}
+
 // Work only with this position. A new digit, color or border can change
 // the cheapest next inference. No partition or future digit is pre-solved.
 export function nextChaosMark(clues,progress,state,focus,tier,stalled){
   const rules=clues.filter(r=>['whisper','kropki','zipline'].includes(r.type));
   const {marks}=clues.find(r=>r.type==='chaos');
   if(rules.length!==16||marks.issues.length)return;
-  if(shapes(connections(rules,'kropki'),63).length||shapes(connections(rules,'zipline'),70).length)return;
-  const links=connections(rules,'whisper');
-  for(const {i,j} of marks.walls){links.apart[i].push(j);links.apart[j].push(i);}
-  for(const {i,j} of marks.joins){
-    if(links.together[i]===links.together[j])continue;
-    const group=[...new Set([...links.together[i],...links.together[j]])];
-    for(const k of group)links.together[k]=group;
-  }
+  const cached=baseChaosFor(rules);
+  if(cached.crossBlocked)return;
   const board=Uint16Array.from(state.values,(v,i)=>v?bit(v):
     (state.candidates[i]||[]).reduce((mask,d)=>mask|bit(d),0));
-  const rel=relations(rules);
-  let boxes=shapes(links);
+  const rel=cached.rel;
+  const walls=marks.walls,joins=marks.joins;
+  let boxes=(walls.length||joins.length)
+    ?cached.baseBoxes.filter(b=>{
+      for(let k=0;k<walls.length;k++)if(hasCell(b,walls[k].i)&&hasCell(b,walls[k].j))return false;
+      for(let k=0;k<joins.length;k++)if(hasCell(b,joins[k].i)!==hasCell(b,joins[k].j))return false;
+      return true;
+    })
+    :cached.baseBoxes;
   const invalid=()=>({status:'variant_conflict',step:null});
   const excluded=[];
   let matched=false;

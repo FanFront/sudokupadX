@@ -72,9 +72,20 @@ export function snakePaths(rule,board,budget=500000){
   return visit(head,required.length)?paths:undefined;
 }
 
+const snakeCache=new Map();
+
 // All templates must obey the current candidate domains. A self-indexing
 // book is required on the snake, but an ordinary book may also be visited.
 export function snakeFilter(rule,board){
+  const key=rule.kind+':'+rule.cells.join(',')+'|'+rule.blocked.join(',')+'|'+rule.books.join(',');
+  const cached=snakeCache.get(key);
+  if(cached){
+    let narrower=true;
+    for(let i=0;i<81;i++){
+      if(board[i]&~cached.baseBoard[i]){narrower=false;break;}
+    }
+    if(narrower)return cached.filter;
+  }
   const paths=snakePaths(rule,board);
   if(!paths)return null;
   const allowed=rule.kind==='odd'?341:496;
@@ -89,7 +100,7 @@ export function snakeFilter(rule,board){
     for(const i of path)for(const u of units[i])capacity[u]++;
     return {path,off,capacity};
   });
-  return (current,summary)=>{
+  const filter=(current,summary)=>{
     const forced=indices.filter(i=>!(current[i]&~allowed));
     const on=new Uint16Array(81),outside=new Uint16Array(81);
     let count=0;
@@ -125,4 +136,9 @@ export function snakeFilter(rule,board){
     }
     return keep;
   };
+  if(snakeCache.size>=8&&!snakeCache.has(key)){
+    snakeCache.delete(snakeCache.keys().next().value);
+  }
+  snakeCache.set(key,{baseBoard:board.slice(),filter});
+  return filter;
 }
