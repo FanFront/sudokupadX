@@ -9,7 +9,6 @@ const pairColumn=[[38,47],[56,65]];
 const name=i=>'R'+(1+Math.floor(i/9))+'C'+(i%9+1);
 const same=(segment,cells)=>cells.length===segment.length&&cells.every(i=>segment.includes(i));
 const contains=(route,cells)=>route.segments.some(s=>same(s,cells));
-const ordered=(marks,i)=>marks.indexOf(i)+1;
 
 export {ice};
 const endpoints=endpointProof();
@@ -133,8 +132,7 @@ function iceOpening(){
     page([73,47,25],'R6C3 若为 7，相邻的 R9C2 只能是 6 或 8，两者都不行。因此 R6C3 为 6。'),
     page([73,47],'与 6 相邻又不能是 7，R9C2 只能是 5。',[link])
   ]});
-  const last=getIceRoutes().flatMap(route=>route.marks.map(m=>({route,marks:m.slice().reverse()})))
-    .filter(({marks})=>marks[7]===25&&marks[4]===73&&marks[5]===47);
+  const last=getIceRoutes();
   result.push(...sharedIceSteps(last));
   result.at(-1).survivors=last;
   return result;
@@ -148,11 +146,11 @@ function sharedIceSteps(last){
     return link.every((i,k)=>path[start+k]===i);
   }
   const top=[2,1,0],elbow=[11,10,19],third=[18,19,20],fourth=[29,28,27],bend=[28,37,36,45];
-  if(!last.length||!last.every(({route,marks})=>route.total===15&&
+  if(!last.length||!last.every(route=>route.total===15&&
     [top,elbow,third,fourth,bend,...pairColumn].every(s=>contains(route,s))&&
     sharesLink(route)&&
-    marks[5]===47&&[30,31].includes(marks[6])&&[12,13,14].includes(marks[3])&&
-    [2,3].includes(ordered(marks,42))))return [];
+    route.ranks[5][0]===47&&route.ranks[6].every(i=>[30,31].includes(i))&&
+    route.ranks[3].every(i=>[12,13,14].includes(i))&&route.ranks.slice(1,3).some(cells=>cells.includes(42))))return [];
   const lock=()=>page([47,30,31,32,25],'从第 8 个点倒走到第 6 个点，途中只可能在 R4C4 或 R4C5 放 7。展开「第 7 个点在哪一行」可核对。');
   const high=()=>page([38,47,56,65],'第 3 列两段已经用完 6～9。每段要凑 15，再加回经过的冰柱数值。',pairColumn);
   const step=(cell,digit,label,prompt,...steps)=>({cell,digit,label,prompt,steps,

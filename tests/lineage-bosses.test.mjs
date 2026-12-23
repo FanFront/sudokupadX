@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readScl} from '../scripts/read-scl.mjs';
 import {iceSurvivors} from '../src/hints/lineage-openings.js';
-import {iceRoutes as runtimeRoutes} from '../src/hints/ice-geometry.js';
+import {iceRoutes as runtimeRoutes,restrictColumns} from '../src/hints/ice-geometry.js';
 import {endpointProof,ice} from '../src/hints/iceEndpoints.js';
 import {iceRoutes as referenceRoutes} from '../src/hints/iceRoutes.js';
 import {approaches,grouping,reach} from '../src/hints/galaxy-reach.js';
@@ -149,14 +149,14 @@ test('ice routes visit every dry cell once and turn only on dry cells',()=>{
     assert.equal(new Set(column.flat()).size,4);
     assert.ok(column.flat().every(i=>!ice.has(i)));
   }
-  for(const {segments,marks} of iceRoutes){
+  for(const {segments,ranks} of iceRoutes){
     const path=segments.flat();
     for(let i=0;i<81;i++)if(!ice.has(i))assert.equal(path.filter(j=>j===i).length,1);
     for(const [k,i] of path.entries()){
       if(k)assert.equal(Math.abs(i%9-path[k-1]%9)+Math.abs(Math.floor(i/9)-Math.floor(path[k-1]/9)),1);
       if(ice.has(i))assert.equal(path[k-1]+path[k+1],2*i);
     }
-    for(const order of marks){
+    for(const order of expandRanks(ranks)){
       assert.equal(order.length,9);
       assert.ok(order.every((i,k)=>!ice.has(i)&&(!k||path.indexOf(i)>path.indexOf(order[k-1]))));
       for(const f of [i=>i%9,i=>Math.floor(i/9),i=>Math.floor(i/27)*3+Math.floor(i%9/3)])
@@ -180,7 +180,28 @@ test('local pair and sum restrictions preserve all viable orders from the unrest
     expected.push({route,marks});
   }
   assert.equal(expected.length,5);
-  assert.deepEqual(iceSurvivors(),expected);
+  const actual=iceSurvivors().flatMap(({segments,total,ranks})=>
+    expandRanks(ranks).map(order=>({segments,total,marks:order.reverse()})));
+  const byMarks=(a,b)=>a.marks.join().localeCompare(b.marks.join());
+  assert.deepEqual(actual.sort(byMarks),expected.map(({route:{segments,total},marks})=>
+    ({segments,total,marks})).sort(byMarks));
+});
+
+// Only the test expands groups into orders for the independent table comparison.
+function expandRanks(ranks,path=[]){
+  if(path.length===ranks.length)return [path.reverse()];
+  return ranks[path.length].flatMap(i=>path.some(j=>j%9===i%9)?[]:expandRanks(ranks,[...path,i]));
+}
+test('freezer ranks reserve a column in either direction without committing the pair',()=>{
+  const [direct,detour]=iceSurvivors();
+  assert.deepEqual(direct.ranks[1],[58,59]);
+  assert.deepEqual(direct.ranks[3],[13,14]);
+  assert.deepEqual(restrictColumns(direct.ranks,i=>i!==58)[3],[13]);
+  assert.deepEqual(restrictColumns(direct.ranks,i=>i!==14)[1],[59]);
+  assert.equal(restrictColumns(direct.ranks,i=>i!==58&&i!==13),undefined);
+  assert.deepEqual(restrictColumns(detour.ranks,i=>i!==30)[3],[12]);
+  assert.deepEqual(restrictColumns(detour.ranks,i=>i!==12)[6],[30]);
+  assert.deepEqual(direct.ranks[1],[58,59]);
 });
 test('central fork explains the upper box total and both attainable connections',()=>{
   const key='stalking-the-freezer';
@@ -295,7 +316,7 @@ test('the five specialised bosses replay to completion at the default tier',()=>
           assert.ok(main.steps.length<=6);
           assert.ok(main.steps.every(e=>e.kind==='deduction'&&!e.batch&&!e.waypoints));
           for(const e of main.steps)for(const trace of e.traces||[])
-            assert.ok(iceSurvivors().every(({route})=>{
+            assert.ok(iceSurvivors().every(route=>{
               const path=route.segments.flat();
               return path.some((i,j)=>i===trace[0]&&[1,-1].some(dir=>trace.every((v,k)=>path[j+dir*k]===v)));
             }));
@@ -318,6 +339,9 @@ test('the five specialised bosses replay to completion at the default tier',()=>
         assert.equal(hint.step.walks.length,1);
         if(index===59||index===13){
           assert.equal(walk.label,'路径点分列');
+          const path=iceSurvivors()[0].segments.flat().reverse();
+          for(const [n,a,b] of [[0,71,42],[1,42,73]])
+            assert.deepEqual(walk.steps[n].traces,[path.slice(path.indexOf(a),path.indexOf(b)+1)]);
           assert.match(hint.step.reason,index===59?/R4C5 已填 2.*R7C5.*R7C6 填 2/:/R7C6 已填 2.*R2C5 填 4/);
         }
         if(index===39){
@@ -478,6 +502,11 @@ test('freezer waits for visible column evidence and forgets it after undo',()=>{
   assert.match(ask(13).step.reason,/R4C5 的 2/);
   delete g.cells[31].value;
   assert.equal(ask(59).status,'focus_unproved');
+  g.cells[58].value='3';
+  assert.match(ask(59).step.reason,/R7C5 已填 3.*R7C6 填 2/);
+  assert.match(ask(13).step.reason,/R7C5 已填 3.*R7C6.*R2C5 填 4/);
+  delete g.cells[58].value;
+  assert.equal(ask(13).status,'focus_unproved');
   g.cells[13].value='4';
   assert.match(ask(59).step.reason,/R2C5 已填 4/);
 });

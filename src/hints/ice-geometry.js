@@ -112,17 +112,40 @@ function routeFrom(pair,direct,total){
     const [low,high]=bounds(segment,1);
     if(total<low||total>high)return;
   }
-  // Six houses already have fixed waypoints. Rows 2, 4 and 7
-  // share columns 4–6. Choosing two columns determines the third.
-  const fixed=[...pair,25,42,47,73],marks=[];
-  for(const upper of [12,13,14])for(const middle of path){
-    if(middle<30||middle>32||upper%9===middle%9)continue;
-    const lower=[57,58,59].find(i=>i%9!==upper%9&&i%9!==middle%9);
-    if(ice[lower])continue;
-    const chosen=[...fixed,upper,middle,lower];
-    marks.push(path.filter(i=>chosen.includes(i)));
+  // Read from the start. The opening fixes ranks 5, 6 and 8.
+  // Only fourth-row cells between 6 and 8 can carry rank 7.
+  const forward=path.reverse();
+  const middle=forward.slice(forward.indexOf(47)+1,forward.indexOf(25)).filter(i=>i>=30&&i<=32);
+  const lower=[58,59],upper=[12,13,14];
+  const early=forward.slice(1,forward.indexOf(73));
+  const fifth=early.indexOf(42);
+  if(!middle.length||fifth<0||!upper.every(i=>early.indexOf(i)>fifth)||
+    !lower.every(i=>early.includes(i)&&upper.every(j=>early.indexOf(i)<early.indexOf(j))))return;
+  const pairRanks=lower.every(i=>early.indexOf(i)<fifth)?[lower,[42]]:[[42],lower];
+  if(pairRanks[0][0]===42&&!lower.every(i=>early.indexOf(i)>fifth))return;
+  const ranks=restrictColumns([[pair[1]],...pairRanks,upper,[73],[47],middle,[25],[pair[0]]]);
+  if(ranks)return {segments,total,ranks};
+}
+
+// Each rank already lies in one row and one box. A single possible
+// column reserves it, and a column with one possible rank forces it.
+export function restrictColumns(ranks,allowed=()=>true){
+  let groups=ranks.map((cells,k)=>cells.filter(i=>allowed(i,k+1)));
+  for(;;){
+    if(groups.some(cells=>!cells.length))return;
+    const next=groups.map(cells=>cells.slice());
+    for(let c=0;c<9;c++){
+      const owners=groups.filter(cells=>cells.some(i=>i%9===c));
+      if(!owners.length)return;
+      const fixed=owners.filter(cells=>cells.length===1);
+      if(fixed.length>1)return;
+      const owner=fixed[0]??(owners.length===1?owners[0]:null);
+      if(owner)for(const [k,cells] of groups.entries())
+        next[k]=next[k].filter(i=>(i%9===c)===(cells===owner));
+    }
+    if(next.every((cells,k)=>cells.length===groups[k].length))return next;
+    groups=next;
   }
-  return {segments,total,marks};
 }
 
 function buildIceRoutes(){

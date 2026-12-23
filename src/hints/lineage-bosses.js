@@ -3,7 +3,7 @@ import {ringerHint} from './ringer-logic.js';
 import {openingHint,iceSurvivors,ice,iceTurnChecks} from './lineage-openings.js';
 import {galaxyLayouts} from './galaxyLayouts.js';
 import {blinkFilter} from './blink.js';
-import {iceRoutes} from './ice-geometry.js';
+import {restrictColumns} from './ice-geometry.js';
 
 const range=n=>Array.from({length:n},(_,i)=>i),all=range(81),nine=range(9);
 const bit=d=>1<<(d-1),digits=range(512).map(m=>nine.map(i=>i+1).filter(d=>m&bit(d)));
@@ -89,41 +89,50 @@ function segment(path,total,examples){
   };
 }
 
-// Intersect geometry before considering a particular order. A rank
-// confined to one house excludes that digit from its other cells.
-function sharedFreezerOrders(orders){
-  if(!orders.length)return orders;
+// Combine rank domains across both turns. Only a shared segment or
+// a house containing every possible location may restrict the board.
+function sharedFreezerRanks(routes){
   const m=all.map(()=>511);
-  for(const k of nine){
-    const spots=new Set(orders.map(p=>p.marks[k]));
-    if(spots.size===1)m[orders[0].marks[k]]=bit(k+1);
-    for(const h of classic)if([...spots].every(i=>h.includes(i)))
-      for(const i of h)if(!spots.has(i))m[i]&=~bit(k+1);
+  while(routes.length){
+    for(const k of nine){
+      const spots=new Set(routes.flatMap(r=>r.ranks[k]));
+      if(spots.size===1)m[spots.values().next().value]&=bit(k+1);
+      for(const h of classic)if([...spots].every(i=>h.includes(i)))
+        for(const i of h)if(!spots.has(i))m[i]&=~bit(k+1);
+    }
+    const {segments,total}=routes[0];
+    const common=segments.filter(s=>routes.every(route=>route.total===total&&
+      route.segments.some(t=>s.length===t.length&&s.every((i,k)=>t[k]===i))));
+    if(!propagate({houses:classic,rules:common.map(s=>segment(s,total))},m))return [];
+    const next=routes.map(route=>({...route,ranks:restrictColumns(route.ranks,(i,d)=>m[i]&bit(d))}))
+      .filter(route=>route.ranks);
+    if(next.length===routes.length&&next.every((r,j)=>r.ranks.every((cells,k)=>
+      cells.length===routes[j].ranks[k].length)))return next;
+    routes=next;
   }
-  const {segments,total}=orders[0].route;
-  const common=segments.filter(s=>orders.every(({route})=>route.total===total&&
-    route.segments.some(t=>s.length===t.length&&s.every((i,k)=>t[k]===i))));
-  if(!propagate({houses:classic,rules:common.map(s=>segment(s,total))},m))return orders;
-  const kept=orders.filter(({marks})=>marks.every((i,k)=>m[i]&bit(k+1)));
-  // A smaller set can expose new shared ranks and whole segments.
-  return kept.length&&kept.length<orders.length?sharedFreezerOrders(kept):orders;
+  return [];
 }
-let freezerOrders;
+let freezerRoutes;
 
 function* freezer(){
-  freezerOrders??=sharedFreezerOrders(iceSurvivors());
-  // The opening proves the direction, segment sum and waypoint ranks
-  // from geometry alone. Retain the full search if those premises change.
-  const routes=freezerOrders.length?[...new Set(freezerOrders.map(p=>p.route))]:iceRoutes();
-  for(const route of routes){
-    const {segments,total,marks}=route;
-    const paths=freezerOrders.length?freezerOrders.filter(p=>p.route===route).map(p=>p.marks):
-      marks.flatMap(order=>[order,order.slice().reverse()]);
+  freezerRoutes??=sharedFreezerRanks(iceSurvivors());
+  for(const {segments,total,ranks} of freezerRoutes){
     const rules=segments.map(s=>segment(s,total));
-    for(const path of paths){
-      yield {houses:classic,rules:[(m,cut)=>path.every((i,j)=>cut(i,bit(j+1),path,'路径点按经过顺序填 1～9')),...rules],
-        sources:path,traces:segments,label:'路径点依次为 '+path.map(name).join('、')+'，每段数值和为 '+total};
+    const sources=ranks.flat();
+    function waypoints(m,cut){
+      const groups=restrictColumns(ranks,(i,d)=>m[i]&bit(d));
+      if(!groups)return cut(sources[0],0,sources,'路径点无法分占九列');
+      for(const [k,cells] of groups.entries()){
+        const d=bit(k+1);
+        if(cells.length===1){
+          if(!cut(cells[0],d,sources,'路径点按经过顺序填 1～9，每列一个'))return false;
+        }else for(const h of classic)if(cells.every(i=>h.includes(i)))
+          for(const i of h)if(!cells.includes(i)&&!cut(i,~d,cells,'第 '+(k+1)+' 个路径点在高亮格中'))return false;
+      }
+      return true;
     }
+    yield {houses:classic,rules:[waypoints,...rules],sources,traces:segments,
+      label:'路径点依次为 '+ranks.map(c=>c.map(name).join('或')).join('、')+'，每段数值和为 '+total};
   }
 }
 
@@ -433,10 +442,11 @@ function compact(history){
 // already be fixed even when the second and fourth marks are not.
 function onIce(start,board,focus){
   if(![71,0,25,73,42].every(i=>one(start[i])))return;
-  const routes=iceSurvivors().filter(({marks})=>marks.every((i,j)=>(start[i]&bit(j+1))&&
-    !classic.some(h=>h.includes(i)&&h.some(k=>k!==i&&start[k]===bit(j+1)))));
-  if(!routes.length||routes.some(p=>p.route!==routes[0].route))return;
-  const {marks,route}=routes[0];
+  const routes=iceSurvivors().map(route=>({route,ranks:restrictColumns(route.ranks,(i,d)=>
+    (start[i]&bit(d))&&!classic.some(h=>h.includes(i)&&h.some(k=>k!==i&&start[k]===bit(d))))}))
+    .filter(p=>p.ranks);
+  if(routes.length!==1)return;
+  const {ranks,route}=routes[0];
   const traces=route.segments.slice().reverse().map(s=>s.slice().reverse());
   function hint(cell,digit,label,guidePrompt,steps,checks=[]){
     if(board[cell]!==bit(digit)||start[cell]!==511)return;
@@ -450,27 +460,33 @@ function onIce(start,board,focus){
   const path=traces.flat();
   const part=(a,b)=>path.slice(path.indexOf(a),path.indexOf(b)+1);
   const page=(cells,text,trace)=>({kind:'deduction',cells,text,traces:trace?[trace]:undefined});
-  if(wanted(30)&&one(start[47])&&routes.every(p=>p.marks[6]===30)){
+  if(wanted(30)&&one(start[47])&&ranks[6].length===1&&ranks[6][0]===30){
     return hint(30,7,'沿冰道计数','第 6 和第 8 个点之间，哪一格能当第四行的路径点？',[
       page([30,31,39,40],'R4C4 可以直接向下，也可以绕经 R4C5、R5C5。两种接法都经过 R5C4。'),
       page([42,71,30,31],'绕行会让 R5C7 紧跟起点，必须填 2。这里已填 3，排除绕行。展开「为什么不能绕到 R4C5」可逐段检查。'),
       page([47,30,25],'因此从 R6C3 走向 R3C8，第四行在中央宫只经过 R4C4，所以 R4C4 填 7。',part(47,25))
     ],iceTurnChecks);
   }
-  if(one(start[30])&&routes.length===1){
+  if(one(start[30])&&ranks.every(c=>c.length===1)){
     // The two rows must use different columns. Show the actual blocker,
     // including the case where the player resolved the upper row first.
     for(const [rank,other] of [[2,4],[4,2]]){
-      const i=marks[rank-1],j=marks[other-1];
+      const i=ranks[rank-1][0],j=ranks[other-1][0];
       if(!wanted(i))continue;
       const alt=i+col(j)-col(i),opposite=j+col(i)-col(j);
       const blocker=(cell,d)=>all.find(k=>start[k]===bit(d)&&
         (row(k)===row(cell)||col(k)===col(cell)||box(k)===box(cell)));
       const direct=blocker(alt,rank),cross=blocker(opposite,other);
-      const steps=[page([30,13,14,58,59],'第四列已有路径点 R4C4。第 2 个点是 R7C5 或 R7C6，第 4 个是 R2C5 或 R2C6，两行必须分用第 5、6 列。')];
+      const steps=[
+        page([71,58,59,42],'从起点走到第 3 个点 R5C7。第七行的路径点只能在 R7C5 或 R7C6，所以这两格中有一个是 2。',part(71,42)),
+        page([42,14,13,12,73,30],'从 R5C7 到第 5 个点 R9C2，途中经过第二行。第 4 个点就在这里。第四列已有路径点 R4C4，排除 R2C4。',part(42,73)),
+        page([30,13,14,58,59],'第 2 个点在 R7C5 或 R7C6，第 4 个点在 R2C5 或 R2C6。每列只有一个路径点，两行必须分用第 5、6 列。')
+      ];
       if(one(start[j]))steps.push(page([j,i],name(j)+' 已填 '+other+'，占用第 '+(col(j)+1)+' 列的路径点。'+name(i)+' 填 '+rank+'。'));
       else if(direct!=null)steps.push(page([direct,alt,i],name(direct)+' 已填 '+rank+'，'+name(alt)+' 不能再填 '+rank+'，所以 '+name(i)+' 填 '+rank+'。'));
       else if(cross!=null)steps.push(page([cross,opposite,j,i],name(cross)+' 的 '+other+' 排除 '+name(opposite)+'，第 '+other+' 个点只能在 '+name(j)+'。另一列的 '+name(i)+' 填 '+rank+'。'));
+      else if(one(start[alt]))steps.push(page([alt,i],name(alt)+' 已填 '+digits[start[alt]][0]+'，不能当第 '+rank+' 个点，所以 '+name(i)+' 填 '+rank+'。'));
+      else if(one(start[opposite]))steps.push(page([opposite,j,i],name(opposite)+' 已填 '+digits[start[opposite]][0]+'，第 '+other+' 个点只能在 '+name(j)+'。另一列的 '+name(i)+' 填 '+rank+'。'));
       else continue;
       return hint(i,rank,'路径点分列','第 5、6 列各有一个路径点。哪一列已经出现了目标数字？',steps);
     }
