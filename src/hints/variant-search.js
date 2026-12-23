@@ -55,10 +55,10 @@ export function skylineCandidates(cells,count,lists){
 
 // Strictly increasing sequences correspond exactly to digit subsets in
 // sorted order. A broken bulb additionally allows the full reverse order.
-function thermometer(cells,board){
+function thermometer(cells,board,n=9){
   const support=new Uint16Array(cells.length);
   for(const list of digits){
-    if(list.length!==cells.length)continue;
+    if(list.length!==cells.length||list.some(d=>d>n))continue;
     for(const reverse of [false,true]){
       const position=k=>reverse?cells.length-1-k:k;
       if(list.every((d,k)=>board[cells[position(k)]]&bit(d)))
@@ -73,30 +73,31 @@ const LIMIT=Symbol('budget');
 // but even this larger set must have no completion before we remove a digit.
 // A witness is only used to choose a branch. It is never returned as a hint.
 export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,onlyFocus=false){
+  const n=puzzle.cols,total=n*n,full=(1<<n)-1;
   if(!state.creator&&(!rules.some(r=>r.type==='classic_sudoku'||r.type==='chaos')||state.values.length!==81))return null;
   const start=Uint16Array.from(state.values,(v,i)=>v?bit(v):mask(state.candidates[i]||[]));
   const model=compileVariant(puzzle,houses,rules,start);
   if(!model||model.status)return model;
   const {initial,groups,pairs,sums,lines}=model;
-  const compact=walk=>walk&&({...walk,steps:groupPeers(walk.steps,puzzle.cols)});
+  const compact=walk=>walk&&({...walk,steps:groupPeers(walk.steps,n)});
   // Compile each binary predicate. A table maps a domain on one
   // side to the union of all compatible digits on the other side.
   const arcs=[],tables=new Map();
   for(const {a,b,test} of pairs){
-    const rows=digits[511].map(x=>mask(digits[511].filter(y=>test(x,y))));
+    const rows=digits[full].map(x=>mask(digits[full].filter(y=>test(x,y))));
     const key=rows.join(',');
     if(!tables.has(key)){
-      const forward=new Uint16Array(512),reverse=new Uint16Array(512);
-      for(let m=1;m<=511;m++){
+      const forward=new Uint16Array(full+1),reverse=new Uint16Array(full+1);
+      for(let m=1;m<=full;m++){
         const low=m&-m,x=min(low);
         forward[m]=forward[m-low]|rows[x-1];
-        reverse[m]=reverse[m-low]|mask(digits[511].filter(y=>rows[y-1]&low));
+        reverse[m]=reverse[m-low]|mask(digits[full].filter(y=>rows[y-1]&low));
       }
       tables.set(key,{forward,reverse});
     }
     arcs.push({a,b,...tables.get(key)});
   }
-  const degree=new Uint16Array(81);
+  const degree=new Uint16Array(total);
   for(const {a,b} of arcs){degree[a]++;degree[b]++;}
   for(const {cells,head} of sums){
     for(const i of cells)degree[i]++;
@@ -125,7 +126,7 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
           twice|=union&v;union|=v;
         }
         if(digits[union].length<cells.length)return null;
-        const unique=cells.length===puzzle.cols?union&~twice:0;
+        const unique=cells.length===n?union&~twice:0;
         for(const i of cells){
           const v=board[i];
           if(single(v))continue;
@@ -148,28 +149,28 @@ export function variantProof(puzzle,houses,rules,state,focus=-1,budget=160000,on
           if(keep[k]!==board[i]){board[i]=keep[k];changed=true;}
         }
       }
-      for(const {cells,total,head} of sums){
+      for(const {cells,total:sumTotal,head} of sums){
         let lo=0,hi=0;
         for(const i of cells){lo+=min(board[i]);hi+=max(board[i]);}
-        const low=total??min(board[head]),high=total??max(board[head]);
+        const low=sumTotal??min(board[head]),high=sumTotal??max(board[head]);
         if(lo>high||hi<low)return null;
         if(head!==undefined){
-          const next=board[head]&((1<<Math.min(hi,9))-(1<<(lo-1)));
+          const next=board[head]&((1<<Math.min(hi,n))-(1<<(lo-1)));
           if(!next)return null;
           if(next!==board[head]){board[head]=next;changed=true;}
         }
         for(const i of cells){
-          const v=board[i],from=Math.max(1,low-hi+max(v)),to=Math.min(9,high-lo+min(v));
+          const v=board[i],from=Math.max(1,low-hi+max(v)),to=Math.min(n,high-lo+min(v));
           const next=v&((1<<to)-(1<<(from-1)));
           if(!next)return null;
           if(next!==v){board[i]=next;changed=true;}
         }
       }
     }while(changed);
-    let cell=-1,width=10;
+    let cell=-1,width=n+1;
     for(let i=0;i<board.length;i++){
-      const n=digits[board[i]].length;
-      if(n>1&&(cell===-1||n*(degree[cell]+1)<width*(degree[i]+1))){cell=i;width=n;}
+      const w=digits[board[i]].length;
+      if(w>1&&(cell===-1||w*(degree[cell]+1)<width*(degree[i]+1))){cell=i;width=w;}
     }
     if(cell===-1)return board;
     for(const d of digits[board[cell]]){
@@ -323,7 +324,7 @@ export function compileVariant(puzzle,houses,rules,start){
           pairs.push({type:r.type,a:i,b:start+j,test:(x,y)=>(x===j+1)===(y===i%9+1)});
       }
     }
-    if(r.type==='ambiguous_thermo')lines.push({type:r.type,cells:c,allowed:b=>thermometer(c,b)});
+    if(r.type==='ambiguous_thermo')lines.push({type:r.type,cells:c,allowed:b=>thermometer(c,b,puzzle.cols)});
     if(r.type==='skyscraper'&&groups.some(h=>h.length===9&&c.every(i=>h.includes(i))))
       lines.push({type:r.type,cells:c,allowed:b=>skyline(c,r.count,b)});
     if(r.type==='numbered_room'&&groups.some(h=>h.length===9&&c.every(i=>h.includes(i)))){
@@ -350,7 +351,10 @@ export function compileVariant(puzzle,houses,rules,start){
       const mid=c.length>>1;
       for(let j=0;j<mid;j++)sums.push({type:r.type,cells:[c[j],c[c.length-1-j]],head:c[mid]});
     }
-    if(r.type==='odd'||r.type==='even')for(const i of c)initial[i]&=r.type==='odd'?341:170;
+    if(r.type==='odd'||r.type==='even'){
+      const full=(1<<puzzle.cols)-1;
+      for(const i of c)initial[i]&=full&(r.type==='odd'?341:170);
+    }
     if(r.type==='greater_neighbors')for(const b of c.slice(1))pairs.push({type:r.type,a:c[0],b,test:(x,y)=>x>y});
   }
   for(const r of rules)if(r.type==='snake'){

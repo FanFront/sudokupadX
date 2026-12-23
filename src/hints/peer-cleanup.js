@@ -2,12 +2,18 @@ import {gridsAndHouses} from './adventure.js';
 import {typedConstraints} from './constraint-data.js';
 import {canSearchVariant} from './variant-search.js';
 
+export function canPeerCleanup(puzzle,visible,entryId){
+  if(!Array.isArray(visible)||!visible.length||visible.some(v=>v!==true))return false;
+  if(canSearchVariant(puzzle,visible,entryId))return true;
+  return Boolean(Array.isArray(puzzle?.hintRules)&&[4,6,9].includes(puzzle.rows)&&puzzle.rows===puzzle.cols);
+}
+
 // Only a committed placement or a fixed witness of the current peer
 // deduction can justify extra erasures. Never create secondary placements.
 export function withPeerCleanup(puzzle,progress,result,updates){
   const step=result?.step;
   if(!updates.length||!step||step.assumptionBased||
-     !canSearchVariant(puzzle,progress.visible,progress.entryId))return updates;
+     !canPeerCleanup(puzzle,progress.visible,progress.entryId))return updates;
   const placed=updates.find(u=>u.index===step.cell&&u.value!=null);
   if(!placed&&step.method!=='peer_elimination')return updates;
   const occupied=new Set(updates.map(u=>u.index));

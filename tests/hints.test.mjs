@@ -64,3 +64,43 @@ test('no new marked candidate returns a neutral explanation without highlights',
   assert.equal(hint.target,-1);
   assert.match(hint.description,/标记的候选数没有新排除项/);
 });
+
+import {readFileSync} from 'node:fs';
+import {TECHNIQUES,techniqueTitle} from '../src/hints/format.js';
+import {guideView} from '../src/hints/guide.js';
+
+test('format.js TECHNIQUES has no duplicate keys and disambiguates skyscraper',()=>{
+  const src=readFileSync(new URL('../src/hints/format.js',import.meta.url),'utf8');
+  const match=src.match(/export const TECHNIQUES=Object\.freeze\(\{([\s\S]*?)\}\);/);
+  assert.ok(match);
+  const keys=[...match[1].matchAll(/(?:^|[,{\s])([a-z0-9_]+)\s*:/gm)].map(m=>m[1]);
+  assert.equal(keys.length,new Set(keys).size,'duplicate key in TECHNIQUES');
+  assert.equal(techniqueTitle('skyscraper',{adventure:false,level:3}),'摩天楼（Skyscraper）');
+  assert.equal(techniqueTitle('skyscraper',{adventure:true,level:2}),'摩天楼可见数');
+  const classic=describeHint({status:'step',level:3,step:{method:'skyscraper',cell:0,removed:[5],remaining:[1,2],before:[1,2,5],sources:[1,2,3]}},9);
+  const clue=describeHint({status:'step',level:2,step:{method:'skyscraper',adventure:true,level:2,cell:0,removed:[9],remaining:[1,2],before:[1,2,9],sources:[1,2]}},9);
+  assert.match(classic.title,/摩天楼（Skyscraper）/);
+  assert.match(clue.title,/摩天楼可见数/);
+  assert.match(guideView(classic,'skyscraper',9,2).description,/双位置强链/);
+  assert.match(guideView(clue,'skyscraper',9,2).description,/外侧可见楼数/);
+});
+
+test('every Rust allowed_focus and sudoku-core method has label, explanation, and guide prompt',()=>{
+  const rust=readFileSync(new URL('../crates/sudokupadx-core/src/creator.rs',import.meta.url),'utf8');
+  const fnMatch=rust.match(/fn allowed_focus[\s\S]*?matches!\(method,([\s\S]*?)\)/);
+  assert.ok(fnMatch);
+  const rustMethods=[...fnMatch[1].matchAll(/"([a-z0-9_]+)"/g)].map(m=>m[1]);
+  const adapter=readFileSync(new URL('../src/hints/sudoku-core-adapter.js',import.meta.url),'utf8');
+  const tblMatch=adapter.match(/const techniqueTable=Object\.freeze\(\{([\s\S]*?)\}\);/);
+  assert.ok(tblMatch);
+  const coreMethods=[...tblMatch[1].matchAll(/\['([a-z0-9_]+)',/g)].map(m=>m[1]);
+  const all=[...new Set([...rustMethods,...coreMethods])];
+  assert.ok(all.length>=35);
+  for(const method of all){
+    assert.ok(TECHNIQUES[method],'missing TECHNIQUES label for '+method);
+    const desc=describeHint({status:'step',level:3,step:{method,cell:0,removed:[2],remaining:[1,3],before:[1,2,3],sources:[1]}},9);
+    assert.ok(!desc.description.includes('遵循已知数独规则。'),'missing ruleText for '+method);
+    const g=guideView(desc,method,9,2);
+    assert.ok(!g.description.includes('试着用这项技巧缩小这一带的候选范围。'),'missing guide prompt for '+method);
+  }
+});

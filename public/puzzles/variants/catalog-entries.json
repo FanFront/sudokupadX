@@ -1,0 +1,25 @@
+{
+  "items": [
+    {
+      "id": "variant-workshop-4",
+      "title": "规则工坊 1 · 4×4 — First Sparks",
+      "kind": "standalone",
+      "group": "variant-workshop",
+      "file": "puzzles/variants/variant-workshop-4.json"
+    },
+    {
+      "id": "variant-workshop-6",
+      "title": "规则工坊 2 · 6×6 — The Circuit",
+      "kind": "standalone",
+      "group": "variant-workshop",
+      "file": "puzzles/variants/variant-workshop-6.json"
+    },
+    {
+      "id": "variant-workshop-9",
+      "title": "规则工坊 3 · 9×9 — The Engine",
+      "kind": "standalone",
+      "group": "variant-workshop",
+      "file": "puzzles/variants/variant-workshop-9.json"
+    }
+  ]
+}

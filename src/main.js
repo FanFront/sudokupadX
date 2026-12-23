@@ -23,12 +23,12 @@ import {setupOnlineLibrary} from './online-ui.js';
 import {filterBundledEntries, bundledEntrySubtitle} from './bundled-library.js';
 import {setupLessonPage} from './lesson-page.js';
 import {setupCreatorUI} from './creator/ui.js';
-import {computeBrowserHint,computeAdventureHint,computeClassicHint,analyzeClassicBoard} from './hints/runner.js';
+import {computeBrowserHint,computeAdventureHint,computeClassicHint,analyzeClassicBoard,diagnoseClassicBoard} from './hints/runner.js';
 import {eligibleClassicNine,currentClassicBoard,chooseClassicHint,formatClassicAnalysis,markTrustedResult} from './hints/sudoku-core-adapter.js';
 import {usesTypedHintEngine} from './hints/mode.js';
 import {selectHint} from './hints/pencil-subsets.js';
 import {adventureHintCoverage} from './hints/coverage.js';
-import {withPeerCleanup} from './hints/peer-cleanup.js';
+import {withPeerCleanup,canPeerCleanup} from './hints/peer-cleanup.js';
 import {canSearchVariant} from './hints/variant-search.js';
 import {hintOffset,replayBoard,replayDetail,replayIntro,replayCaption,replayPosition,replayJump,replayConclusion,drawReplayMark} from './hints/replay-board.js';
 import {typedConstraints} from './hints/constraint-data.js';
@@ -70,6 +70,7 @@ let confirmedPreview=null;
 let showHintProofLines = true;
 let hintTask = null;
 let hintSerial = 0;
+let diagnosisState = null;
 let mode = 'value';
 let penLines = [];
 let penMarks = [];
@@ -118,6 +119,9 @@ function hintSettings(open){
 function resetHintView(){
   walk=null;
   confirmedPreview=null;
+  diagnosisState=null;
+  const nextDiag=$('hintDiagnoseNext');
+  if(nextDiag)nextDiag.hidden=true;
   $('hintApply').textContent='提示+';
   $('hintAutoProof').disabled=false;
   hintSettings(false);
@@ -352,12 +356,15 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
       pathPreview,solved:progress.solved,regionTurn,regionOnly,
       scopeCells:regionScope?regionScope.cells:null,
       penLines:['boss-mtrhhm8g95','digits-of-despair'].includes(currentEntry?.id)?penLines:[]};
-    const task=cached?{promise:Promise.resolve(cached)}:typed||autoProof||regionScope
-      ?computeAdventureHint(puzzle,adventureProgress,tier,regionScope?regionScope.cells[0]:focus,trustNotes)
+    const scopeCells=regionScope?regionScope.cells:null;
+    const task=cached?{promise:Promise.resolve(cached)}:typed||autoProof
+      ?computeAdventureHint(puzzle,adventureProgress,tier,scopeCells?scopeCells[0]:focus,trustNotes)
       :native?{promise:call(targetTechnique?'hint_step_focus':'hint_step',
-          targetTechnique?{tier,focus:targetTechnique,trustNotes}:{tier,trustNotes})}
-        :computeBrowserHint(activeRawInput,cells,tier,targetTechnique,trustNotes);
-    const coreTask=!cached&&!autoProof&&!targetTechnique&&classicBoard&&tier>1?
+          targetTechnique
+            ?{tier,focus:targetTechnique,trustNotes,...(scopeCells?{scopeCells}:{})}
+            :{tier,trustNotes,...(scopeCells?{scopeCells}:{})})}
+        :computeBrowserHint(activeRawInput,cells,tier,targetTechnique,trustNotes,scopeCells);
+    const coreTask=!cached&&!autoProof&&!targetTechnique&&!regionScope&&classicBoard&&tier>1?
       computeClassicHint(classicBoard,tier,trustNotes?trustedNotes:null):null;
     hintTask={cancel(){
       task.cancel?.();
@@ -1215,7 +1222,7 @@ function updateSelection() {
   const verify=$('hintFocusButton');
   verify.hidden=!!lessonPractice||!usesTypedHintEngine(puzzle)||
     !canSearchVariant(puzzle,progress?.visible,currentEntry?.id);
-  $('hintCleanupRow').hidden=verify.hidden;
+  $('hintCleanupRow').hidden=!!lessonPractice||!canPeerCleanup(puzzle,progress?.visible,currentEntry?.id);
   $('hintAutoProof').hidden=!!lessonPractice||!puzzle||
     (usesTypedHintEngine(puzzle)?verify.hidden:!progress.visible.every(Boolean));
   $('regionHelp').hidden=currentEntry?.id!=='boss-mtrhhm8g95';
@@ -2129,29 +2136,100 @@ $('hintGuide').addEventListener('click',event=>{
   const button=event.target.closest('button[data-stage]');
   if(button)revealHint(Number(button.dataset.stage));
 });
-function runCoachDiagnosis(){
+function showDiagnosisIssue(index){
+  if(!diagnosisState||!diagnosisState.issues.length)return;
+  const total=diagnosisState.issues.length;
+  const idx=((index%total)+total)%total;
+  diagnosisState.index=idx;
+  const item=diagnosisState.issues[idx];
+  currentHint={target:item.cell,sources:item.sources,conflict:true,concealed:true};
+  $('hintTitle').textContent=item.title;
+  $('hintDescription').textContent=item.description;
+  $('hintCandidates').textContent='第 '+(idx+1)+'/'+total+' 处 · '+diagnosisState.summary;
+  $('hintSupportNote').textContent='诊断仅核对当前可见数字、题面变体规则和已验证推导，不会泄露答案。';
+  const nextBtn=$('hintDiagnoseNext');
+  if(nextBtn){
+    nextBtn.hidden=total<=1;
+    nextBtn.textContent='下一处（'+(idx+1)+'/'+total+'）';
+  }
+  focusHintTarget(item.cell);
+  requestDraw();
+}
+async function runCoachDiagnosis(){
   if(!puzzle||!progress)return;
   clearHint();
+  const serial=++hintSerial;
   $('hintPanel').hidden=false;
-  const proven=currentDomains(undoStack,progress.visible||[]);
+  const visible=[...progress.visible];
+  const cells=progress.cells.map(cloneCell);
+  const proven=currentDomains(undoStack,visible);
   const report=diagnoseMistakes(puzzle,progress,{focus:selected,proven});
-  if(report.status==='mistake'&&report.primary){
-    const item=report.primary;
-    currentHint={target:item.cell,sources:item.sources,conflict:true,concealed:true};
-    $('hintTitle').textContent=item.title;
-    $('hintDescription').textContent=item.description;
-    $('hintCandidates').textContent=report.summary;
-    $('hintSupportNote').textContent='诊断仅核对当前可见数字、题面变体规则和已验证推导，不会泄露答案。';
-    focusHintTarget(item.cell);
-    requestDraw();
-  }else{
-    $('hintTitle').textContent='手记与填数检查通过';
-    $('hintDescription').textContent=report.summary;
-    $('hintCandidates').textContent='';
-    $('hintSupportNote').textContent='未发现与当前可见数字或已声明变体规则直接矛盾的填数或手记。';
+  if(report.status==='mistake'&&report.issues.length){
+    diagnosisState={issues:report.issues,summary:report.summary,index:0};
+    showDiagnosisIssue(0);
+    return;
+  }
+  $('hintTitle').textContent='手记与填数检查通过';
+  $('hintDescription').textContent=report.summary;
+  $('hintCandidates').textContent='';
+  $('hintSupportNote').textContent='未发现与当前可见数字或已声明变体规则直接矛盾的填数或手记。';
+  // On eligible classic 9×9 boards with player-placed digits, run deep unsolvability isolation.
+  if(!eligibleClassicNine(puzzle,visible))return;
+  const board=currentClassicBoard(puzzle,cells);
+  if(!board)return;
+  const placedIndices=[];
+  for(let i=0;i<81;i++){
+    if(puzzle.cells[i]?.given==null&&cells[i]?.value!=null)placedIndices.push(i);
+  }
+  if(!placedIndices.length)return;
+  placedIndices.sort((a,b)=>Number(b===selected)-Number(a===selected)||b-a);
+  $('hintSupportNote').textContent='正在进一步检查当前填数是否仍存在合法解（不会泄露答案）…';
+  const task=diagnoseClassicBoard(board,placedIndices);
+  hintTask=task;
+  try{
+    const deep=await task.promise;
+    if(serial!==hintSerial)return;
+    hintTask=null;
+    if(!deep||deep.solvable){
+      $('hintSupportNote').textContent='未发现与当前可见数字或已声明变体规则矛盾的填数或手记，当前盘面仍可求解。';
+      return;
+    }
+    const cols=puzzle.cols||9;
+    const issues=deep.suspects.length
+      ?deep.suspects.map(idx=>({
+          kind:'dead_end_suspect',
+          cell:idx,
+          digit:Number(cells[idx].value)||0,
+          sources:[],
+          title:'疑似导致无解的填数 · R'+(Math.floor(idx/cols)+1)+'C'+(idx%cols+1),
+          description:'撤回 R'+(Math.floor(idx/cols)+1)+'C'+(idx%cols+1)+' 的 '+cells[idx].value+' 后盘面可恢复有解，请复查该格（诊断不会泄露答案）。',
+          severity:2
+        }))
+      :[{
+          kind:'board_contradiction',
+          cell:placedIndices[0],
+          digit:Number(cells[placedIndices[0]].value)||0,
+          sources:placedIndices.slice(1,6),
+          title:'当前填数组合已无解',
+          description:'已填数字之间存在深层冲突，单独撤回某一格仍无法恢复有解，请复查最近填写的几格。',
+          severity:2
+        }];
+    diagnosisState={
+      issues,
+      summary:deep.suspects.length?'共发现 '+issues.length+' 处疑似误填格。':'存在多格共同导致的无解冲突。',
+      index:0
+    };
+    showDiagnosisIssue(0);
+  }catch(err){
+    if(serial!==hintSerial)return;
+    hintTask=null;
+    $('hintSupportNote').textContent='未发现直接冲突；深层可解性检查未完成。';
   }
 }
 $('hintDiagnoseButton')?.addEventListener('click',runCoachDiagnosis);
+$('hintDiagnoseNext')?.addEventListener('click',()=>{
+  if(diagnosisState)showDiagnosisIssue(diagnosisState.index+1);
+});
 $('hintScope')?.addEventListener('change',()=>{if(!$('hintPanel').hidden)requestHint();});
 $('hintAutoProof').addEventListener('click',()=>requestHint(false,false,false,false,true));
 $('walkOpen').addEventListener('click',()=>showWalk());

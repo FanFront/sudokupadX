@@ -97,26 +97,28 @@ fn restore_progress(
 // the mutex. Expensive level-5 verification never blocks the game's session.
 #[tauri::command]
 async fn hint_step(
-    tier: u8, trust_notes:Option<bool>, state: State<'_, AppState>
+    tier: u8, trust_notes:Option<bool>, scope_cells:Option<Vec<usize>>, state: State<'_, AppState>
 ) -> Result<sudokupadx_core::creator::HintResponse, String> {
     let (n, grid, rules, notes)=with_session(&state, |session|session.hint_input())?;
-    tauri::async_runtime::spawn_blocking(move ||
-        if trust_notes.unwrap_or(false){sudokupadx_core::creator::next_hint_trusting_notes(n,&grid,&rules,tier,&notes,None)}
-        else{sudokupadx_core::creator::next_hint_with_notes(n,&grid,&rules,tier,&notes)}
-    ).await.map_err(|error|format!("提示计算中断：{error}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        let scope=scope_cells.as_deref().filter(|s|!s.is_empty());
+        sudokupadx_core::creator::next_hint_scoped(
+            n,&grid,&rules,tier,&notes,None,trust_notes.unwrap_or(false),scope)
+    }).await.map_err(|error|format!("提示计算中断：{error}"))?
 }
 
 // Technique-focused hints use the SAME Rust solver and session snapshot as
 // the normal hint. The focus only filters certified steps, never changes rules.
 #[tauri::command]
 async fn hint_step_focus(
-    tier:u8, focus:String, trust_notes:Option<bool>, state:State<'_, AppState>
+    tier:u8, focus:String, trust_notes:Option<bool>, scope_cells:Option<Vec<usize>>, state:State<'_, AppState>
 ) -> Result<sudokupadx_core::creator::HintResponse,String> {
     let (n,grid,rules,notes)=with_session(&state,|session|session.hint_input())?;
-    tauri::async_runtime::spawn_blocking(move ||
-        if trust_notes.unwrap_or(false){sudokupadx_core::creator::next_hint_trusting_notes(n,&grid,&rules,tier,&notes,Some(&focus))}
-        else{sudokupadx_core::creator::next_hint_with_focus(n,&grid,&rules,tier,&notes,Some(&focus))}
-    ).await.map_err(|error|format!("专项提示计算中断：{error}"))?
+    tauri::async_runtime::spawn_blocking(move || {
+        let scope=scope_cells.as_deref().filter(|s|!s.is_empty());
+        sudokupadx_core::creator::next_hint_scoped(
+            n,&grid,&rules,tier,&notes,Some(&focus),trust_notes.unwrap_or(false),scope)
+    }).await.map_err(|error|format!("专项提示计算中断：{error}"))?
 }
 
 // The CPU-heavy creator runs on a worker thread, not Android's UI thread.

@@ -1,0 +1,1698 @@
+{
+  "seed": 20261102,
+  "attempt": 1,
+  "world": [
+    27,
+    27
+  ],
+  "grid_positions": [
+    [
+      0,
+      0
+    ],
+    [
+      6,
+      6
+    ],
+    [
+      12,
+      12
+    ],
+    [
+      18,
+      18
+    ]
+  ],
+  "overlaps": [
+    9,
+    9,
+    9
+  ],
+  "grid_givens": [
+    22,
+    23,
+    23,
+    21
+  ],
+  "initial_fog_count": 9,
+  "fog_seed_sizes": [
+    9,
+    7,
+    6,
+    9
+  ],
+  "fog_starter_counts": [
+    3,
+    3,
+    3,
+    3
+  ],
+  "fog_rule_count": 239,
+  "grid_solutions_without_boss": [
+    2,
+    2,
+    2,
+    2
+  ],
+  "grid_solutions_with_boss": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "boss_givens": [
+    24,
+    25,
+    24,
+    24
+  ],
+  "boss_singles_resolved": [
+    28,
+    36,
+    41,
+    46
+  ],
+  "boss_logic_solved": [
+    true,
+    true,
+    true,
+    true
+  ],
+  "boss_logic_methods": [
+    {
+      "naked_single": 50,
+      "hidden_single": 7,
+      "locked_candidate": 3,
+      "naked_pair": 0,
+      "hidden_pair": 0,
+      "naked_triple": 0
+    },
+    {
+      "naked_single": 42,
+      "hidden_single": 14,
+      "locked_candidate": 1,
+      "naked_pair": 0,
+      "hidden_pair": 0,
+      "naked_triple": 0
+    },
+    {
+      "naked_single": 41,
+      "hidden_single": 16,
+      "locked_candidate": 1,
+      "naked_pair": 0,
+      "hidden_pair": 0,
+      "naked_triple": 0
+    },
+    {
+      "naked_single": 47,
+      "hidden_single": 10,
+      "locked_candidate": 1,
+      "naked_pair": 0,
+      "hidden_pair": 0,
+      "naked_triple": 0
+    }
+  ],
+  "boss_logic_steps": [
+    60,
+    57,
+    58,
+    58
+  ],
+  "boss_logic_trace": [
+    [
+      {
+        "method": "naked_single",
+        "cell": 21,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 24,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 18,
+        "digit": 8,
+        "house": 2
+      },
+      {
+        "method": "hidden_single",
+        "cell": 48,
+        "digit": 1,
+        "house": 22
+      },
+      {
+        "method": "locked_candidate",
+        "eliminated": [
+          [
+            9,
+            [
+              1
+            ]
+          ],
+          [
+            10,
+            [
+              1
+            ]
+          ]
+        ],
+        "reason_cells": [
+          0,
+          1
+        ],
+        "digit": 1,
+        "house": 0
+      },
+      {
+        "method": "locked_candidate",
+        "eliminated": [
+          [
+            9,
+            [
+              9
+            ]
+          ],
+          [
+            10,
+            [
+              9
+            ]
+          ]
+        ],
+        "reason_cells": [
+          0,
+          1
+        ],
+        "digit": 9,
+        "house": 0
+      },
+      {
+        "method": "naked_single",
+        "cell": 10,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 9,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 46,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 1,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 0,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 56,
+        "digit": 9,
+        "house": 6
+      },
+      {
+        "method": "hidden_single",
+        "cell": 5,
+        "digit": 2,
+        "house": 14
+      },
+      {
+        "method": "naked_single",
+        "cell": 7,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 4,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 16,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 34,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 61,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 55,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 64,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 37,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 29,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 63,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 54,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 65,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 72,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 45,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 27,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 36,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 74,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 32,
+        "digit": 8,
+        "house": 3
+      },
+      {
+        "method": "hidden_single",
+        "cell": 13,
+        "digit": 8,
+        "house": 1
+      },
+      {
+        "method": "locked_candidate",
+        "eliminated": [
+          [
+            42,
+            [
+              7
+            ]
+          ],
+          [
+            44,
+            [
+              7
+            ]
+          ]
+        ],
+        "reason_cells": [
+          33,
+          35
+        ],
+        "digit": 7,
+        "house": 3
+      },
+      {
+        "method": "hidden_single",
+        "cell": 33,
+        "digit": 7,
+        "house": 15
+      },
+      {
+        "method": "naked_single",
+        "cell": 35,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 17,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 15,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 42,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 62,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 58,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 71,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 68,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 14,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 12,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 50,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 41,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 39,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 38,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 40,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 44,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 47,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 52,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 25,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 26,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 75,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 76,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 77,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 78,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 79,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 80,
+        "digit": 4,
+        "house": null
+      }
+    ],
+    [
+      {
+        "method": "naked_single",
+        "cell": 66,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 7,
+        "digit": 8,
+        "house": 0
+      },
+      {
+        "method": "hidden_single",
+        "cell": 74,
+        "digit": 2,
+        "house": 11
+      },
+      {
+        "method": "hidden_single",
+        "cell": 20,
+        "digit": 5,
+        "house": 11
+      },
+      {
+        "method": "hidden_single",
+        "cell": 16,
+        "digit": 5,
+        "house": 1
+      },
+      {
+        "method": "hidden_single",
+        "cell": 40,
+        "digit": 2,
+        "house": 13
+      },
+      {
+        "method": "naked_single",
+        "cell": 44,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 41,
+        "digit": 5,
+        "house": 4
+      },
+      {
+        "method": "hidden_single",
+        "cell": 45,
+        "digit": 8,
+        "house": 9
+      },
+      {
+        "method": "hidden_single",
+        "cell": 17,
+        "digit": 2,
+        "house": 17
+      },
+      {
+        "method": "hidden_single",
+        "cell": 50,
+        "digit": 4,
+        "house": 22
+      },
+      {
+        "method": "locked_candidate",
+        "eliminated": [
+          [
+            9,
+            [
+              7
+            ]
+          ],
+          [
+            10,
+            [
+              7
+            ]
+          ]
+        ],
+        "reason_cells": [
+          0,
+          1,
+          2
+        ],
+        "digit": 7,
+        "house": 0
+      },
+      {
+        "method": "hidden_single",
+        "cell": 14,
+        "digit": 7,
+        "house": 1
+      },
+      {
+        "method": "naked_single",
+        "cell": 23,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 22,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 4,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 15,
+        "digit": 9,
+        "house": 1
+      },
+      {
+        "method": "naked_single",
+        "cell": 42,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 31,
+        "digit": 3,
+        "house": 3
+      },
+      {
+        "method": "naked_single",
+        "cell": 48,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 32,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 58,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 68,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 59,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 75,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 76,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 67,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 46,
+        "digit": 3,
+        "house": 5
+      },
+      {
+        "method": "naked_single",
+        "cell": 10,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 9,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 6,
+        "digit": 1,
+        "house": 0
+      },
+      {
+        "method": "naked_single",
+        "cell": 51,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 52,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 34,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 29,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 47,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 56,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 2,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 38,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 61,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 69,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 24,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 26,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 25,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 63,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 54,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 0,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 1,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 36,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 37,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 62,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 64,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 70,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 72,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 73,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 79,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 80,
+        "digit": 6,
+        "house": null
+      }
+    ],
+    [
+      {
+        "method": "hidden_single",
+        "cell": 17,
+        "digit": 4,
+        "house": 1
+      },
+      {
+        "method": "hidden_single",
+        "cell": 21,
+        "digit": 3,
+        "house": 2
+      },
+      {
+        "method": "hidden_single",
+        "cell": 24,
+        "digit": 6,
+        "house": 2
+      },
+      {
+        "method": "hidden_single",
+        "cell": 13,
+        "digit": 6,
+        "house": 1
+      },
+      {
+        "method": "hidden_single",
+        "cell": 38,
+        "digit": 6,
+        "house": 4
+      },
+      {
+        "method": "hidden_single",
+        "cell": 34,
+        "digit": 6,
+        "house": 3
+      },
+      {
+        "method": "hidden_single",
+        "cell": 35,
+        "digit": 2,
+        "house": 3
+      },
+      {
+        "method": "hidden_single",
+        "cell": 57,
+        "digit": 6,
+        "house": 6
+      },
+      {
+        "method": "hidden_single",
+        "cell": 73,
+        "digit": 2,
+        "house": 8
+      },
+      {
+        "method": "hidden_single",
+        "cell": 58,
+        "digit": 2,
+        "house": 6
+      },
+      {
+        "method": "hidden_single",
+        "cell": 72,
+        "digit": 6,
+        "house": 8
+      },
+      {
+        "method": "hidden_single",
+        "cell": 80,
+        "digit": 9,
+        "house": 17
+      },
+      {
+        "method": "hidden_single",
+        "cell": 60,
+        "digit": 8,
+        "house": 26
+      },
+      {
+        "method": "naked_single",
+        "cell": 55,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 56,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 59,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 70,
+        "digit": 1,
+        "house": 7
+      },
+      {
+        "method": "locked_candidate",
+        "eliminated": [
+          [
+            0,
+            [
+              7
+            ]
+          ],
+          [
+            2,
+            [
+              7
+            ]
+          ],
+          [
+            10,
+            [
+              7
+            ]
+          ],
+          [
+            11,
+            [
+              7
+            ]
+          ]
+        ],
+        "reason_cells": [
+          19,
+          20
+        ],
+        "digit": 7,
+        "house": 2
+      },
+      {
+        "method": "naked_single",
+        "cell": 10,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 6,
+        "digit": 9,
+        "house": 0
+      },
+      {
+        "method": "hidden_single",
+        "cell": 0,
+        "digit": 1,
+        "house": 0
+      },
+      {
+        "method": "naked_single",
+        "cell": 19,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 20,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 11,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 2,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 26,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 53,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 44,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 41,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 39,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 40,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 49,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 52,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 16,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 7,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 15,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 51,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 33,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 46,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 47,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 29,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 27,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 28,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 63,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 64,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 65,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 67,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 4,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 66,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 30,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 3,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 5,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 32,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 68,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 75,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 77,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 78,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 79,
+        "digit": 3,
+        "house": null
+      }
+    ],
+    [
+      {
+        "method": "naked_single",
+        "cell": 48,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 39,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 30,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 51,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 60,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 78,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 70,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 76,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 79,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 62,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 17,
+        "digit": 8,
+        "house": 1
+      },
+      {
+        "method": "hidden_single",
+        "cell": 53,
+        "digit": 5,
+        "house": 5
+      },
+      {
+        "method": "hidden_single",
+        "cell": 56,
+        "digit": 5,
+        "house": 6
+      },
+      {
+        "method": "hidden_single",
+        "cell": 18,
+        "digit": 5,
+        "house": 2
+      },
+      {
+        "method": "hidden_single",
+        "cell": 59,
+        "digit": 8,
+        "house": 6
+      },
+      {
+        "method": "hidden_single",
+        "cell": 58,
+        "digit": 9,
+        "house": 6
+      },
+      {
+        "method": "naked_single",
+        "cell": 40,
+        "digit": 5,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 41,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 32,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "hidden_single",
+        "cell": 14,
+        "digit": 5,
+        "house": 1
+      },
+      {
+        "method": "hidden_single",
+        "cell": 44,
+        "digit": 1,
+        "house": 17
+      },
+      {
+        "method": "hidden_single",
+        "cell": 26,
+        "digit": 2,
+        "house": 17
+      },
+      {
+        "method": "locked_candidate",
+        "eliminated": [
+          [
+            0,
+            [
+              7
+            ]
+          ],
+          [
+            2,
+            [
+              7
+            ]
+          ],
+          [
+            19,
+            [
+              7
+            ]
+          ],
+          [
+            20,
+            [
+              7
+            ]
+          ]
+        ],
+        "reason_cells": [
+          9,
+          10,
+          11
+        ],
+        "digit": 7,
+        "house": 1
+      },
+      {
+        "method": "hidden_single",
+        "cell": 24,
+        "digit": 7,
+        "house": 2
+      },
+      {
+        "method": "naked_single",
+        "cell": 8,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 5,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 3,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 7,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 13,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 25,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 19,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 20,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 33,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 34,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 35,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 29,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 27,
+        "digit": 9,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 57,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 55,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 37,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 10,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 36,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 9,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 11,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 38,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 64,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 46,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 45,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 0,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 2,
+        "digit": 3,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 63,
+        "digit": 2,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 65,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 67,
+        "digit": 6,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 68,
+        "digit": 4,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 72,
+        "digit": 8,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 74,
+        "digit": 1,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 75,
+        "digit": 7,
+        "house": null
+      },
+      {
+        "method": "naked_single",
+        "cell": 77,
+        "digit": 2,
+        "house": null
+      }
+    ]
+  ],
+  "boss_gates": [
+    {
+      "bossId": "generated-adventure-1-boss-1",
+      "cell": [
+        2,
+        1
+      ],
+      "revealCount": 7
+    },
+    {
+      "bossId": "generated-adventure-1-boss-2",
+      "cell": [
+        10,
+        6
+      ],
+      "revealCount": 6
+    },
+    {
+      "bossId": "generated-adventure-1-boss-3",
+      "cell": [
+        15,
+        19
+      ],
+      "revealCount": 9
+    },
+    {
+      "bossId": "generated-adventure-1-boss-4",
+      "cell": [
+        18,
+        22
+      ],
+      "revealCount": 0
+    }
+  ],
+  "boss_solution_counts": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "label": "Human-solvable bosses: no guessing, 1-5 meaningful candidate eliminations, and a verified complete path; not a calibrated player difficulty grade"
+}

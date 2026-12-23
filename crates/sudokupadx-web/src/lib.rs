@@ -95,6 +95,18 @@ impl WasmPuzzleEngine {
         to_json(&hint)
     }
 
+    pub fn hint_step_scoped(&self,tier:u8,focus:&str,trust_notes:bool,scope_json:&str)->Result<String,JsValue>{
+        let session=self.session.as_ref().ok_or_else(|| js_error("No puzzle is open."))?;
+        let (n,grid,rules,notes)=session.hint_input().map_err(js_error)?;
+        let focus=if focus.is_empty(){None}else{Some(focus)};
+        let scope:Vec<usize>=if scope_json.is_empty(){vec![]}else{
+            serde_json::from_str(scope_json).map_err(js_error)?
+        };
+        let scope_ref=if scope.is_empty(){None}else{Some(scope.as_slice())};
+        let hint=core::creator::next_hint_scoped(n,&grid,&rules,tier,&notes,focus,trust_notes,scope_ref).map_err(js_error)?;
+        to_json(&hint)
+    }
+
     pub fn check_progress(&mut self) -> Result<String, JsValue> {
         let session = self.session.as_ref().ok_or_else(|| js_error("No puzzle is open."))?;
         to_json(&session.check_progress())

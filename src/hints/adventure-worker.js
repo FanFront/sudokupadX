@@ -1,13 +1,15 @@
 import {classicProof} from './classic-proof.js';
 import {nextAdventureHint} from './adventure.js';
 
-// Self-contained browser/Tauri worker: receives a read-only game snapshot.
+// Persistent browser/Tauri worker: receives read-only game snapshots tagged by id.
 self.onmessage=event=>{
+  const {id,puzzle,progress,tier,focus,trustNotes}=event.data||{};
   try{
-    const {puzzle,progress,tier,focus,trustNotes}=event.data||{};
-    const result=progress.autoProof&&Array.isArray(puzzle.hintRules)?classicProof(puzzle,progress):nextAdventureHint(puzzle,progress,tier,focus,trustNotes);
-    self.postMessage({type:'done',result});
+    const result=progress.autoProof&&Array.isArray(puzzle.hintRules)
+      ?classicProof(puzzle,progress)
+      :nextAdventureHint(puzzle,progress,tier,focus,trustNotes);
+    self.postMessage({id,type:'done',result});
   }catch(error){
-    self.postMessage({type:'error',error:String(error?.message||error)});
+    self.postMessage({id,type:'error',error:String(error?.message||error)});
   }
 };

@@ -151,6 +151,10 @@ pub struct Step {
     pub sources: Vec<usize>,
     #[serde(skip_serializing_if="Option::is_none")]
     pub proof: Option<StepProof>,
+    #[serde(default,skip_serializing_if="Vec::is_empty")]
+    pub affected_cells: Vec<usize>,
+    #[serde(default,skip_serializing_if="BTreeMap::is_empty")]
+    pub proof_domains: BTreeMap<usize,Vec<u8>>,
 }
 #[derive(Clone,Debug)]
 struct Proof {
@@ -239,7 +243,7 @@ impl Solver {
                 removed:values(before&!after,self.n),
                 remaining:values(after,self.n),
                 before:values(before,self.n),sources:self.reason.clone(),
-                proof:None});
+                proof:None,affected_cells:vec![],proof_domains:BTreeMap::new()});
         }
         Ok(true)
     }
@@ -843,6 +847,137 @@ pub struct HintResponse {
     pub level: u8,
 }
 
+fn validate_hint_rule(n:usize,rule:&Rule)->bool {
+    let single=matches!(rule.kind.as_str(),
+        "parity"|"anti_knight_anchors"|"anti_whisper_anchors");
+    let valid_kind=matches!(rule.kind.as_str(),
+        "killer"|"kropki"|"thermo"|"renban"|"whisper"|
+        "arrow"|"xv"|"entropic"|"modular"|"between"|"region_sum"|
+        "parity"|"inequality"|"clone"|"thermo_unknown"|"little_killer"|
+        "anti_knight_anchors"|"anti_whisper_anchors");
+    if !valid_kind {return false;}
+    let len_ok=if single {rule.cells.len()==1}else{rule.cells.len()>=2};
+    len_ok && rule.cells.iter().all(|&i|i<n*n)
+}
+
+fn is_batchable_method(method:&str)->bool {
+    matches!(method,
+        "locked_candidate"|"naked_subset"|"hidden_subset"|
+        "x_wing"|"swordfish"|"jellyfish"|"franken_fish"|"mutant_fish"|
+        "xy_wing"|"xyz_wing"|"w_wing"|"wxyz_wing"|
+        "skyscraper"|"two_string_kite"|"empty_rectangle"|"sue_de_coq"|
+        "simple_coloring"|"medusa_wrap"|"medusa_trap"|
+        "x_chain"|"xy_chain"|"aic"|
+        "als_xy_wing"|"als_xy_chain"|"death_blossom")
+}
+
+/// Merge consecutive non-placement eliminations sharing the exact same
+/// (method, sources, removed) proof into one batched step with proof_domains.
+fn batch_trace_steps(trace:&[Step])->Vec<Step> {
+    let mut result:Vec<Step>=Vec::with_capacity(trace.len());
+    let mut i=0;
+    while i<trace.len() {
+        let first=&trace[i];
+        let placement=first.remaining.len()==1 && first.before.len()>1;
+        if placement || !is_batchable_method(&first.method) {
+            result.push(first.clone());
+            i+=1;
+            continue;
+        }
+        let mut cells=vec![first.cell];
+        let mut domains=BTreeMap::new();
+        domains.insert(first.cell,first.before.clone());
+        let mut j=i+1;
+        while j<trace.len() {
+            let next=&trace[j];
+            let next_placement=next.remaining.len()==1 && next.before.len()>1;
+            if next_placement
+                || next.method!=first.method
+                || next.sources!=first.sources
+                || next.removed!=first.removed
+                || cells.contains(&next.cell)
+            {
+                break;
+            }
+            cells.push(next.cell);
+            domains.insert(next.cell,next.before.clone());
+            j+=1;
+        }
+        let mut merged=first.clone();
+        if cells.len()>=2 {
+            merged.affected_cells=cells;
+            merged.proof_domains=domains;
+        }
+        result.push(merged);
+        i=j;
+    }
+    result
+}
+
+fn step_targets(step:&Step)->Vec<usize> {
+    if step.affected_cells.is_empty() {
+        vec![step.cell]
+    } else {
+        step.affected_cells.clone()
+    }
+}
+
+/// Filter a candidate step to the requested scope cells, picking the first
+/// actionable in-scope cell as primary target.
+fn scope_step(step:&Step,scope:&[usize],notes:&[Vec<u8>])->Option<Step> {
+    let in_scope:Vec<usize>=step_targets(step).into_iter()
+        .filter(|c|scope.contains(c)).collect();
+    if in_scope.is_empty() {return None;}
+    let mut out=step.clone();
+    let preferred=in_scope.iter().copied().find(|&c|
+        notes.get(c).is_some_and(|m|!m.is_empty() &&
+            step.removed.iter().any(|d|m.contains(d)))
+    ).unwrap_or(in_scope[0]);
+    if preferred!=out.cell {
+        if let Some(before)=out.proof_domains.get(&preferred).cloned() {
+            let remaining:Vec<u8>=before.iter().copied()
+                .filter(|d|!out.removed.contains(d)).collect();
+            out.before=before;
+            out.remaining=remaining;
+        }
+        out.cell=preferred;
+    }
+    if out.affected_cells.is_empty() {
+        out.proof_domains.retain(|k,_|k==&out.cell);
+    } else if in_scope.len()==1 {
+        out.affected_cells.clear();
+        out.proof_domains.retain(|k,_|k==&out.cell);
+    } else {
+        out.affected_cells=in_scope.clone();
+        out.proof_domains.retain(|k,_|in_scope.contains(k));
+    }
+    Some(out)
+}
+
+fn step_actionable_metrics(step:&Step,notes:&[Vec<u8>])->(bool,usize) {
+    let targets=step_targets(step);
+    let mut any_marked=false;
+    let mut marked_count=0usize;
+    let mut theoretical_count=0usize;
+    for cell in targets {
+        let marked=notes.get(cell).filter(|m|!m.is_empty());
+        if let Some(marks)=marked {
+            let hits=step.removed.iter().filter(|d|marks.contains(d)).count();
+            if hits>0 {
+                any_marked=true;
+                marked_count+=hits;
+            }
+        } else {
+            theoretical_count+=step.removed.len();
+        }
+    }
+    if any_marked {
+        (true,marked_count)
+    } else {
+        (false,theoretical_count)
+    }
+}
+
 pub fn next_hint(n:usize,grid:&[u8],rules:&[Rule],tier:u8)
     -> Result<HintResponse,String> {
     next_hint_with_notes(n,grid,rules,tier,&[])
@@ -861,17 +996,26 @@ pub fn next_hint_with_notes(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
 /// sudoku-core, SudokuCoach board, or simulated proof is involved.
 pub fn next_hint_with_focus(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
     notes:&[Vec<u8>],focus:Option<&str>) -> Result<HintResponse,String> {
-    next_hint_mode(n,grid,rules,tier,notes,focus,false)
+    next_hint_mode(n,grid,rules,tier,notes,focus,false,None)
 }
 
 /// Hint+ only: nonempty notes are candidate domains, never generator axioms.
 pub fn next_hint_trusting_notes(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
     notes:&[Vec<u8>],focus:Option<&str>) -> Result<HintResponse,String> {
-    next_hint_mode(n,grid,rules,tier,notes,focus,true)
+    next_hint_mode(n,grid,rules,tier,notes,focus,true,None)
+}
+
+/// Unified entry point supporting optional region scope filtering directly
+/// inside the native Rust solver without falling back to the JS engine.
+pub fn next_hint_scoped(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
+    notes:&[Vec<u8>],focus:Option<&str>,trust_notes:bool,scope:Option<&[usize]>)
+    -> Result<HintResponse,String> {
+    next_hint_mode(n,grid,rules,tier,notes,focus,trust_notes,scope)
 }
 
 fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
-    notes:&[Vec<u8>],focus:Option<&str>,trust_notes:bool) -> Result<HintResponse,String> {
+    notes:&[Vec<u8>],focus:Option<&str>,trust_notes:bool,scope:Option<&[usize]>)
+    -> Result<HintResponse,String> {
     if let Some(method)=focus {
         if !matches!(method,"chain"|"colour"|"x_chain"|"xy_chain"|
             "aic"|"simple_coloring"|"medusa_wrap"|"medusa_trap") {
@@ -886,20 +1030,18 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
        notes.iter().flatten().any(|&digit|digit==0||digit>n as u8) {
         return Err("玩家候选标记格式错误".into());
     }
-    if rules.len()>100 || rules.iter().any(|rule|
-        !matches!(rule.kind.as_str(),
-            "killer"|"kropki"|"thermo"|"renban"|"whisper"|
-            "arrow"|"xv"|"entropic"|"modular"|"between"|"region_sum") ||
-        rule.cells.len()<2 || rule.cells.iter().any(|&i|i>=n*n)) {
+    if rules.len()>256 || rules.iter().any(|rule|!validate_hint_rule(n,rule)) {
         return Err("存在无法安全解释的变体规则".into());
     }
+    let active_scope=scope.filter(|s|!s.is_empty());
     if trust_notes && notes.iter().any(|m|!m.is_empty()) {
-        return trusted_domain_hint(n,grid,rules,tier,notes,focus);
+        return trusted_domain_hint(n,grid,rules,tier,notes,focus,active_scope);
     }
     let proof=solve(n,grid,rules,tier.min(4),true,None)?;
     if proof.solved && proof.trace.is_empty() {
         return Ok(HintResponse{status:"complete".into(),step:None,level:0});
     }
+    let batched_trace=batch_trace_steps(&proof.trace);
     // Aggregate the exclusions from ALL visible fixed peers of each cell.
     // These are independently proven by row/column/box uniqueness, and give
     // the player one meaningful batch instead of a stream of single removals.
@@ -923,7 +1065,8 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
         removed.sort_unstable();
         options.push(Step{method:"peer_elimination".into(),cell,
             remaining:(1..=n as u8).filter(|d|!removed.contains(d)).collect(),
-            before:(1..=n as u8).collect(),removed,sources,proof:None});
+            before:(1..=n as u8).collect(),removed,sources,proof:None,
+            affected_cells:vec![],proof_domains:BTreeMap::new()});
     }
     // Focused native chain/colour hints do not include generic peer
     // eliminations or other methods, even if those would rank higher.
@@ -935,17 +1078,20 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
             _=>key==method,
         };
         options.clear();
-        options.extend(proof.trace.iter().filter(|step|
+        options.extend(batched_trace.iter().filter(|step|
             matches(&step.method)&&step.proof.is_some()).cloned());
     }else{
         // Pencil marks never enter the proof solver.
-        options.extend(proof.trace.iter().cloned());
+        options.extend(batched_trace.iter().cloned());
+    }
+    if let Some(scope_cells)=active_scope {
+        options=options.iter()
+            .filter_map(|step|scope_step(step,scope_cells,notes))
+            .collect();
     }
     let mut best:Option<((u8,u8,usize,u8,usize),&Step)>=None;
     for (index,step) in options.iter().enumerate() {
-        let marked=notes.get(step.cell).filter(|marks|!marks.is_empty());
-        let count=step.removed.iter().filter(|digit|
-            marked.is_none_or(|marks|marks.contains(digit))).count();
+        let (any_marked,count)=step_actionable_metrics(step,notes);
         let placement=step.remaining.len()==1 && step.before.len()>1
             && step.method!="search_contradiction";
         if !placement && count==0 {continue;}
@@ -957,7 +1103,7 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
         // reduction is a fallback even if it removes many theoretical
         // candidates. This prevents routine peer cleanup from hiding
         // genuinely useful deductions in the player's current notes.
-        let actionable=placement || marked.is_some();
+        let actionable=placement || any_marked;
         let rank=(actionable as u8,category,count,5-level_of(&step.method),
             usize::MAX-index);
         if best.as_ref().is_none_or(|(prior,_)|rank>*prior) {
@@ -968,6 +1114,10 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
         return Ok(HintResponse{
             status:"step".into(),level:level_of(&step.method),step:Some(step.clone())
         });
+    }
+    if active_scope.is_some() {
+        return Ok(HintResponse{
+            status:"region_stalled".into(),step:None,level:tier.min(4)});
     }
     if focus.is_some() {
         return Ok(HintResponse{
@@ -998,7 +1148,9 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
         return Ok(HintResponse{status:"not_unique".into(),step:None,level:5});
     }
     let mut choices:Vec<usize>=(0..n*n)
-        .filter(|&i|count(proof.masks[i])>1).collect();
+        .filter(|&i|count(proof.masks[i])>1 &&
+            active_scope.is_none_or(|s|s.contains(&i)))
+        .collect();
     choices.sort_by_key(|&i|(
         notes.get(i).is_none_or(|marked|marked.is_empty()),
         count(proof.masks[i])
@@ -1019,7 +1171,7 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
                     step:Some(Step{method:"search_contradiction".into(),cell,
                         removed:vec![candidate],remaining:values(after,n),
                         before:values(proof.masks[cell],n),sources:vec![cell],
-                        proof:None})});
+                        proof:None,affected_cells:vec![],proof_domains:BTreeMap::new()})});
             }
         }
     }
@@ -1029,7 +1181,7 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
 // All native tactics operate on the same seeded masks, including variants,
 // fish, wings, chains, colouring and ALS. Never use exact search on assumptions.
 fn trusted_domain_hint(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
-    notes:&[Vec<u8>],focus:Option<&str>) -> Result<HintResponse,String> {
+    notes:&[Vec<u8>],focus:Option<&str>,scope:Option<&[usize]>) -> Result<HintResponse,String> {
     let mut solver=Solver::new(n,grid,rules,tier.min(4),true,None)?;
     for (i,marks) in notes.iter().enumerate(){
         if grid[i]==0 && !marks.is_empty(){
@@ -1040,15 +1192,21 @@ fn trusted_domain_hint(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
         Ok(p)=>p,
         Err(_)=>return Ok(HintResponse{status:"notes_conflict".into(),step:None,level:0}),
     };
-    let mut options=proof.trace;
+    let mut options=batch_trace_steps(&proof.trace);
     if focus.is_none(){
         for (i,marks) in notes.iter().enumerate(){
             if grid[i]==0 && marks.len()==1 {
                 let d=marks[0];
                 options.insert(0,Step{method:"naked_single".into(),cell:i,
-                    before:vec![d],remaining:vec![d],removed:vec![],sources:vec![i],proof:None});
+                    before:vec![d],remaining:vec![d],removed:vec![],sources:vec![i],
+                    proof:None,affected_cells:vec![],proof_domains:BTreeMap::new()});
             }
         }
+    }
+    if let Some(scope_cells)=scope {
+        options=options.iter()
+            .filter_map(|step|scope_step(step,scope_cells,notes))
+            .collect();
     }
     let mut best:Option<((u8,usize,usize),&Step)>=None;
     for (index,step) in options.iter().enumerate(){
@@ -1061,16 +1219,18 @@ fn trusted_domain_hint(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
             };
             if !matches||step.proof.is_none(){continue;}
         }
-        let marks=&notes[step.cell];
-        let count=step.removed.iter().filter(|d|marks.contains(d)).count();
+        let (any_marked,count)=step_actionable_metrics(step,notes);
         let placement=step.remaining.len()==1;
-        if !placement&&count==0{continue;}
+        if !placement&&(!any_marked||count==0){continue;}
         let category=if placement{3}else if count>=2{2}else{1};
         let rank=(category,count,usize::MAX-index);
         if best.as_ref().is_none_or(|(prior,_)|rank>*prior){best=Some((rank,step));}
     }
     if let Some((_,step))=best {
         return Ok(HintResponse{status:"step".into(),level:level_of(&step.method),step:Some(step.clone())});
+    }
+    if scope.is_some() {
+        return Ok(HintResponse{status:"region_stalled".into(),step:None,level:tier.min(4)});
     }
     Ok(HintResponse{status:"notes_current".into(),step:None,level:tier.min(4)})
 }
@@ -2199,5 +2359,57 @@ mod tests{
         };
         assert!(generate_puzzle(request).is_err());
         assert!(!allowed_focus("invented_method"));
+    }
+    #[test]
+    fn all_new_generator_variants_pass_hint_whitelist(){
+        let mut rng=Rng::new(777);
+        let solved=make_solution(9,&mut rng);
+        let mut parity=Rule::new("parity",vec![0]);
+        parity.dot=Some((if solved[0]%2==1{"odd"}else{"even"}).into());
+        let ineq=Rule::new("inequality",if solved[0]<solved[1]{vec![0,1]}else{vec![1,0]});
+        let other=(0..81).find(|&i|!linked(9,i,0)&&solved[i]==solved[0]).unwrap();
+        let clone=Rule::new("clone",vec![0,other]);
+        let thermo_line=vec![0,1,2];
+        let mut t_sorted=thermo_line.clone();
+        if solved[0]>solved[2]{t_sorted.reverse();}
+        let thermo_unknown=Rule::new("thermo_unknown",t_sorted);
+        let diagonal=vec![0,10,20,30];
+        let mut lk=Rule::new("little_killer",diagonal.clone());
+        lk.sum=Some(diagonal.iter().map(|&i|solved[i] as u16).sum());
+        let ak=Rule::new("anti_knight_anchors",vec![0]);
+        let aw=Rule::new("anti_whisper_anchors",vec![0]);
+        let empty=vec![0u8;81];
+        for rule in [parity,ineq,clone,thermo_unknown,lk,ak,aw]{
+            let kind=rule.kind.clone();
+            let grid=if kind=="thermo_unknown"{vec![0u8;81]}else{empty.clone()};
+            let res=next_hint_with_notes(9,&grid,&[rule],1,&[]);
+            assert!(res.is_ok(),"hint rejected {kind}: {:?}",res);
+        }
+    }
+    #[test]
+    fn batch_trace_steps_merges_same_proof_eliminations(){
+        let base=vec![
+            Step{method:"locked_candidate".into(),cell:3,removed:vec![5],remaining:vec![1,2,3],before:vec![1,2,3,5],sources:vec![0,1],proof:None,affected_cells:vec![],proof_domains:BTreeMap::new()},
+            Step{method:"locked_candidate".into(),cell:4,removed:vec![5],remaining:vec![2,3,4],before:vec![2,3,4,5],sources:vec![0,1],proof:None,affected_cells:vec![],proof_domains:BTreeMap::new()},
+            Step{method:"locked_candidate".into(),cell:5,removed:vec![5],remaining:vec![6],before:vec![5,6],sources:vec![0,1],proof:None,affected_cells:vec![],proof_domains:BTreeMap::new()},
+        ];
+        let merged=batch_trace_steps(&base);
+        assert_eq!(merged.len(),2);
+        assert_eq!(merged[0].affected_cells,vec![3,4]);
+        assert_eq!(merged[0].proof_domains.get(&3).unwrap(),&vec![1,2,3,5]);
+        assert_eq!(merged[0].proof_domains.get(&4).unwrap(),&vec![2,3,4,5]);
+        assert!(merged[1].affected_cells.is_empty());
+    }
+    #[test]
+    fn next_hint_scoped_stays_inside_scope_or_returns_region_stalled(){
+        let mut grid=vec![0u8;81];
+        grid[0]=7; // Affects box 1 / row 1 / col 1, does NOT affect box 9 (rows 6..8, cols 6..8).
+        let box9:Vec<usize>=(6..9).flat_map(|r|(6..9).map(move|c|r*9+c)).collect();
+        let stalled=next_hint_scoped(9,&grid,&[],2,&[],None,false,Some(&box9)).unwrap();
+        assert_eq!(stalled.status,"region_stalled");
+        let box1:Vec<usize>=(0..3).flat_map(|r|(0..3).map(move|c|r*9+c)).collect();
+        let hit=next_hint_scoped(9,&grid,&[],2,&[],None,false,Some(&box1)).unwrap();
+        assert_eq!(hit.status,"step");
+        assert!(box1.contains(&hit.step.unwrap().cell));
     }
 }

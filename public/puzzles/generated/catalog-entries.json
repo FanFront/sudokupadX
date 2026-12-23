@@ -1,0 +1,43 @@
+{
+  "items": [
+    {
+      "id": "generated-adventure-1",
+      "title": "The Four Gates \u2014 Generated Adventure",
+      "kind": "main",
+      "group": "generated-adventure-1",
+      "file": "puzzles/generated/generated-adventure-1.json"
+    },
+    {
+      "id": "generated-adventure-1-boss-1",
+      "title": "Gatekeeper 1: The The Gate",
+      "kind": "boss",
+      "group": "generated-adventure-1",
+      "parent": "generated-adventure-1",
+      "file": "puzzles/generated/generated-adventure-1-boss-1.json"
+    },
+    {
+      "id": "generated-adventure-1-boss-2",
+      "title": "Gatekeeper 2: The The Archives",
+      "kind": "boss",
+      "group": "generated-adventure-1",
+      "parent": "generated-adventure-1",
+      "file": "puzzles/generated/generated-adventure-1-boss-2.json"
+    },
+    {
+      "id": "generated-adventure-1-boss-3",
+      "title": "Gatekeeper 3: The The Observatory",
+      "kind": "boss",
+      "group": "generated-adventure-1",
+      "parent": "generated-adventure-1",
+      "file": "puzzles/generated/generated-adventure-1-boss-3.json"
+    },
+    {
+      "id": "generated-adventure-1-boss-4",
+      "title": "Gatekeeper 4: The The Citadel",
+      "kind": "boss",
+      "group": "generated-adventure-1",
+      "parent": "generated-adventure-1",
+      "file": "puzzles/generated/generated-adventure-1-boss-4.json"
+    }
+  ]
+}

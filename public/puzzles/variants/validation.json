@@ -1,0 +1,8027 @@
+{
+  "seed": 20261103,
+  "family": "variant-workshop",
+  "puzzles": [
+    {
+      "id": "variant-workshop-4",
+      "size": 4,
+      "attempt": 8,
+      "givens": 3,
+      "constraints": [
+        {
+          "type": "killer",
+          "cells": [
+            2,
+            3
+          ],
+          "sum": 5,
+          "motif": "house_innie"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            10,
+            9
+          ],
+          "sum": 5
+        },
+        {
+          "type": "thermo",
+          "cells": [
+            6,
+            5,
+            1
+          ]
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            5,
+            9
+          ]
+        },
+        {
+          "type": "renban",
+          "cells": [
+            15,
+            11,
+            10
+          ]
+        },
+        {
+          "type": "arrow",
+          "cells": [
+            9,
+            13,
+            12
+          ]
+        },
+        {
+          "type": "xv",
+          "sum": 5,
+          "cells": [
+            0,
+            1
+          ]
+        },
+        {
+          "type": "killer",
+          "cells": [
+            7,
+            6
+          ],
+          "sum": 5,
+          "motif": "region_sum_killer_bridge"
+        },
+        {
+          "type": "region_sum",
+          "cells": [
+            7,
+            6,
+            5,
+            4
+          ],
+          "motif": "region_sum_killer_bridge",
+          "protectCells": [
+            5,
+            4
+          ]
+        }
+      ],
+      "used": [
+        "arrow",
+        "killer",
+        "region_sum",
+        "renban"
+      ],
+      "necessary": [
+        "arrow"
+      ],
+      "techniques": {
+        "arrow": 3,
+        "hidden_single": 2,
+        "killer_innie": 1,
+        "killer_sum": 1,
+        "peer_elimination": 21,
+        "region_sum_killer_bridge": 1,
+        "renban": 1
+      },
+      "structural": {
+        "killer_innie": 1,
+        "region_sum_killer_bridge": 1
+      },
+      "aha": [
+        {
+          "method": "region_sum_killer_bridge",
+          "cell": 6,
+          "digit": 1,
+          "source": {
+            "line": 8,
+            "cage": 7,
+            "sum": 5
+          }
+        }
+      ],
+      "education": {
+        "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md",
+        "advancedGuideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/sudopedia-catalog.zh-CN.md",
+        "maxUsedTier": 2,
+        "techniquePath": [
+          {
+            "method": "region_sum_killer_bridge",
+            "nameZh": "区域和线与杀手笼联动",
+            "tier": 2,
+            "cell": "R2C3",
+            "removed": [
+              2,
+              3,
+              4
+            ],
+            "remaining": [
+              1
+            ],
+            "source": {
+              "line": 8,
+              "cage": 7,
+              "sum": 5
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "peer_elimination",
+            "nameZh": "同行同列同宫排除",
+            "tier": 1,
+            "cell": "R1C2",
+            "removed": [
+              1
+            ],
+            "remaining": [
+              2,
+              3,
+              4
+            ],
+            "source": 0,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "hidden_single",
+            "nameZh": "隐性唯一数",
+            "tier": 1,
+            "cell": "R1C2",
+            "removed": [
+              2,
+              3
+            ],
+            "remaining": [
+              4
+            ],
+            "source": 8,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "killer_innie",
+            "nameZh": "杀手笼宫内余数",
+            "tier": 2,
+            "cell": "R3C4",
+            "removed": [
+              2,
+              3
+            ],
+            "remaining": [
+              1
+            ],
+            "source": {
+              "house": 2,
+              "cages": [
+                1
+              ],
+              "sum": 5,
+              "cells": [
+                8,
+                11
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "killer_sum",
+            "nameZh": "杀手笼组合",
+            "tier": 1,
+            "cell": "R3C2",
+            "removed": [
+              1
+            ],
+            "remaining": [
+              2,
+              3
+            ],
+            "source": 1,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "renban",
+            "nameZh": "连续线",
+            "tier": 1,
+            "cell": "R4C4",
+            "removed": [
+              1
+            ],
+            "remaining": [
+              2,
+              3
+            ],
+            "source": 4,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "arrow",
+            "nameZh": "箭头求和",
+            "tier": 1,
+            "cell": "R3C2",
+            "removed": [
+              2
+            ],
+            "remaining": [
+              3
+            ],
+            "source": 5,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          }
+        ],
+        "focusTechnique": null,
+        "requestedMinimumTier": 1,
+        "minimumTier": 1
+      },
+      "trace": [
+        {
+          "method": "region_sum_killer_bridge",
+          "cell": 6,
+          "removed": [
+            2,
+            3,
+            4
+          ],
+          "remaining": [
+            1
+          ],
+          "source": {
+            "line": 8,
+            "cage": 7,
+            "sum": 5
+          }
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 1,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 2,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 3,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 4,
+          "removed": [
+            1,
+            4
+          ],
+          "remaining": [
+            2,
+            3
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 5,
+          "removed": [
+            1,
+            4
+          ],
+          "remaining": [
+            2,
+            3
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 9,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            1,
+            2,
+            3
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 10,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            1,
+            2,
+            3
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 11,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            1,
+            2,
+            3
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 12,
+          "removed": [
+            1,
+            4
+          ],
+          "remaining": [
+            2,
+            3
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 10,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 14,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 3,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            2,
+            3
+          ],
+          "source": 7
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 15,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            1,
+            2,
+            3
+          ],
+          "source": 7
+        },
+        {
+          "method": "hidden_single",
+          "cell": 1,
+          "removed": [
+            2,
+            3
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 8
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 2,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            2,
+            3
+          ],
+          "source": 9
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 13,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            1,
+            2,
+            3
+          ],
+          "source": 10
+        },
+        {
+          "method": "hidden_single",
+          "cell": 14,
+          "removed": [
+            2,
+            3
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 11
+        },
+        {
+          "method": "killer_innie",
+          "cell": 11,
+          "removed": [
+            2,
+            3
+          ],
+          "remaining": [
+            1
+          ],
+          "source": {
+            "house": 2,
+            "cages": [
+              1
+            ],
+            "sum": 5,
+            "cells": [
+              8,
+              11
+            ]
+          }
+        },
+        {
+          "method": "killer_sum",
+          "cell": 9,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3
+          ],
+          "source": 1
+        },
+        {
+          "method": "renban",
+          "cell": 15,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3
+          ],
+          "source": 4
+        },
+        {
+          "method": "arrow",
+          "cell": 9,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            3
+          ],
+          "source": 5
+        },
+        {
+          "method": "arrow",
+          "cell": 13,
+          "removed": [
+            2,
+            3
+          ],
+          "remaining": [
+            1
+          ],
+          "source": 5
+        },
+        {
+          "method": "arrow",
+          "cell": 12,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 10,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 15,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            3
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 4,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            3
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 5,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 2,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            3
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 3,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 7
+        }
+      ]
+    },
+    {
+      "id": "variant-workshop-6",
+      "size": 6,
+      "attempt": 4,
+      "givens": 8,
+      "constraints": [
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            6,
+            7
+          ],
+          "protectCell": 7
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            7,
+            8
+          ],
+          "protectCell": 7
+        },
+        {
+          "type": "renban",
+          "cells": [
+            9,
+            10,
+            11
+          ],
+          "motif": "mixed_partition"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            24,
+            25,
+            26
+          ],
+          "sum": 9,
+          "motif": "house_outie"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            30,
+            31
+          ],
+          "sum": 9,
+          "motif": "house_outie"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            32,
+            33
+          ],
+          "sum": 9,
+          "motif": "house_outie",
+          "outie": 33
+        },
+        {
+          "type": "killer",
+          "cells": [
+            12,
+            13,
+            14
+          ],
+          "sum": 9,
+          "motif": "house_innie"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            18,
+            19
+          ],
+          "sum": 7,
+          "motif": "house_innie"
+        },
+        {
+          "type": "renban",
+          "cells": [
+            21,
+            22,
+            28
+          ],
+          "motif": "renban_cage",
+          "protectCells": [
+            21,
+            22,
+            28
+          ]
+        },
+        {
+          "type": "killer",
+          "cells": [
+            21,
+            22,
+            28
+          ],
+          "sum": 9,
+          "motif": "renban_cage"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            9,
+            3
+          ],
+          "sum": 5
+        },
+        {
+          "type": "thermo",
+          "cells": [
+            9,
+            10,
+            16
+          ]
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            7,
+            13
+          ]
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            31,
+            32
+          ]
+        },
+        {
+          "type": "renban",
+          "cells": [
+            28,
+            22,
+            21
+          ]
+        },
+        {
+          "type": "arrow",
+          "cells": [
+            15,
+            21,
+            27
+          ]
+        },
+        {
+          "type": "xv",
+          "sum": 5,
+          "cells": [
+            25,
+            31
+          ]
+        },
+        {
+          "type": "killer",
+          "cells": [
+            26,
+            32
+          ],
+          "sum": 9,
+          "motif": "region_sum_killer_bridge"
+        },
+        {
+          "type": "region_sum",
+          "cells": [
+            26,
+            32,
+            33,
+            27
+          ],
+          "motif": "region_sum_killer_bridge",
+          "protectCells": [
+            33,
+            27
+          ]
+        },
+        {
+          "type": "entropic",
+          "cells": [
+            19,
+            13,
+            14,
+            15
+          ],
+          "motif": "entropic_modular_cross",
+          "forcedGivens": [
+            19,
+            14
+          ],
+          "protectCells": [
+            13
+          ]
+        },
+        {
+          "type": "modular",
+          "cells": [
+            8,
+            7,
+            13,
+            12
+          ],
+          "motif": "entropic_modular_cross",
+          "forcedGivens": [
+            8,
+            7
+          ],
+          "protectCells": [
+            13
+          ]
+        },
+        {
+          "type": "renban",
+          "cells": [
+            32,
+            31
+          ],
+          "motif": "between_renban"
+        },
+        {
+          "type": "between",
+          "cells": [
+            26,
+            32,
+            31,
+            25
+          ],
+          "motif": "between_renban",
+          "forcedGivens": [
+            26
+          ],
+          "protectCells": [
+            32,
+            31,
+            25
+          ]
+        }
+      ],
+      "used": [
+        "arrow",
+        "between",
+        "entropic",
+        "killer",
+        "kropki",
+        "modular",
+        "region_sum",
+        "renban",
+        "thermo"
+      ],
+      "necessary": [
+        "killer"
+      ],
+      "techniques": {
+        "arrow": 1,
+        "between_renban": 2,
+        "entropic_modular_cross": 1,
+        "hidden_single": 3,
+        "hidden_subset": 9,
+        "jellyfish": 3,
+        "killer_innie": 5,
+        "killer_outie": 1,
+        "killer_sum": 5,
+        "locked_candidate": 1,
+        "mixed_consecutive_partition": 5,
+        "peer_elimination": 42,
+        "region_sum_killer_bridge": 3,
+        "renban": 1,
+        "renban_sum_lock": 1,
+        "thermo": 3,
+        "x_wing": 2
+      },
+      "structural": {
+        "killer_innie": 5,
+        "killer_outie": 1,
+        "renban_sum_lock": 1,
+        "mixed_consecutive_partition": 5,
+        "region_sum_killer_bridge": 3,
+        "entropic_modular_cross": 1,
+        "between_renban": 2
+      },
+      "aha": [
+        {
+          "method": "entropic_modular_cross",
+          "cell": 13,
+          "digit": 3,
+          "source": {
+            "entropic": 19,
+            "modular": 20
+          }
+        },
+        {
+          "method": "region_sum_killer_bridge",
+          "cell": 32,
+          "digit": 3,
+          "source": {
+            "line": 18,
+            "cage": 17,
+            "sum": 9
+          }
+        }
+      ],
+      "education": {
+        "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md",
+        "advancedGuideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/sudopedia-catalog.zh-CN.md",
+        "maxUsedTier": 4,
+        "techniquePath": [
+          {
+            "method": "mixed_consecutive_partition",
+            "nameZh": "白点与连续线分组",
+            "tier": 2,
+            "cell": "R2C1",
+            "removed": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "remaining": [
+              3
+            ],
+            "source": {
+              "house": 1,
+              "groups": [
+                {
+                  "kind": "renban",
+                  "cells": [
+                    9,
+                    10,
+                    11
+                  ]
+                },
+                {
+                  "kind": "white",
+                  "cells": [
+                    6,
+                    7,
+                    8
+                  ]
+                }
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "entropic_modular_cross",
+            "nameZh": "熵线与模三线交叉",
+            "tier": 2,
+            "cell": "R3C2",
+            "removed": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "remaining": [
+              3
+            ],
+            "source": {
+              "entropic": 19,
+              "modular": 20
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "region_sum_killer_bridge",
+            "nameZh": "区域和线与杀手笼联动",
+            "tier": 2,
+            "cell": "R6C3",
+            "removed": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "remaining": [
+              3
+            ],
+            "source": {
+              "line": 18,
+              "cage": 17,
+              "sum": 9
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "between_renban",
+            "nameZh": "夹心线与连续线联动",
+            "tier": 2,
+            "cell": "R6C2",
+            "removed": [
+              1,
+              3,
+              5,
+              6
+            ],
+            "remaining": [
+              2,
+              4
+            ],
+            "source": {
+              "between": 22,
+              "renban": 21
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "peer_elimination",
+            "nameZh": "同行同列同宫排除",
+            "tier": 1,
+            "cell": "R1C2",
+            "removed": [
+              3,
+              6
+            ],
+            "remaining": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "source": 0,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "hidden_single",
+            "nameZh": "隐性唯一数",
+            "tier": 1,
+            "cell": "R1C2",
+            "removed": [
+              1,
+              4
+            ],
+            "remaining": [
+              5
+            ],
+            "source": 7,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "hidden_subset",
+            "nameZh": "隐性数对／数组",
+            "tier": 2,
+            "cell": "R6C4",
+            "removed": [
+              4
+            ],
+            "remaining": [
+              5,
+              6
+            ],
+            "source": {
+              "house": 5,
+              "size": 3,
+              "digits": [
+                2,
+                5,
+                6
+              ],
+              "cells": [
+                30,
+                33,
+                35
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "x_wing",
+            "nameZh": "X-Wing 双行列鱼",
+            "tier": 3,
+            "cell": "R3C4",
+            "removed": [
+              1
+            ],
+            "remaining": [
+              4,
+              5,
+              6
+            ],
+            "source": {
+              "digit": 1,
+              "base": [
+                0,
+                5
+              ],
+              "cover": [
+                2,
+                3
+              ],
+              "vertical": true
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "jellyfish",
+            "nameZh": "Jellyfish 四行列鱼",
+            "tier": 4,
+            "cell": "R4C3",
+            "removed": [
+              4
+            ],
+            "remaining": [
+              5
+            ],
+            "source": {
+              "digit": 4,
+              "base": [
+                0,
+                3,
+                4,
+                5
+              ],
+              "cover": [
+                1,
+                2,
+                3,
+                4
+              ],
+              "vertical": true
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "locked_candidate",
+            "nameZh": "区块锁定候选",
+            "tier": 2,
+            "cell": "R4C4",
+            "removed": [
+              3
+            ],
+            "remaining": [
+              2
+            ],
+            "source": {
+              "sourceHouse": 17,
+              "targetHouse": 9,
+              "digit": 3
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "killer_innie",
+            "nameZh": "杀手笼宫内余数",
+            "tier": 2,
+            "cell": "R3C4",
+            "removed": [
+              4
+            ],
+            "remaining": [
+              5,
+              6
+            ],
+            "source": {
+              "house": 2,
+              "cages": [
+                6
+              ],
+              "sum": 12,
+              "cells": [
+                15,
+                16,
+                17
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "killer_outie",
+            "nameZh": "杀手笼宫外余数",
+            "tier": 2,
+            "cell": "R6C4",
+            "removed": [
+              5
+            ],
+            "remaining": [
+              6
+            ],
+            "source": {
+              "house": 16,
+              "cages": [
+                3,
+                5,
+                4
+              ],
+              "sum": 6,
+              "cells": [
+                33
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "renban_sum_lock",
+            "nameZh": "连续线与杀手笼",
+            "tier": 2,
+            "cell": "R5C5",
+            "removed": [
+              5
+            ],
+            "remaining": [
+              4
+            ],
+            "source": {
+              "renban": 8,
+              "cage": 9,
+              "digits": [
+                2,
+                3,
+                4
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "killer_sum",
+            "nameZh": "杀手笼组合",
+            "tier": 1,
+            "cell": "R5C1",
+            "removed": [
+              5
+            ],
+            "remaining": [
+              2
+            ],
+            "source": 3,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "renban",
+            "nameZh": "连续线",
+            "tier": 1,
+            "cell": "R4C5",
+            "removed": [
+              4
+            ],
+            "remaining": [
+              3
+            ],
+            "source": 8,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "thermo",
+            "nameZh": "温度计递增",
+            "tier": 1,
+            "cell": "R2C5",
+            "removed": [
+              4
+            ],
+            "remaining": [
+              5,
+              6
+            ],
+            "source": 11,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "arrow",
+            "nameZh": "箭头求和",
+            "tier": 1,
+            "cell": "R3C4",
+            "removed": [
+              6
+            ],
+            "remaining": [
+              5
+            ],
+            "source": 15,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          }
+        ],
+        "focusTechnique": null,
+        "requestedMinimumTier": 1,
+        "minimumTier": 1
+      },
+      "trace": [
+        {
+          "method": "mixed_consecutive_partition",
+          "cell": 6,
+          "removed": [
+            1,
+            2,
+            4,
+            5,
+            6
+          ],
+          "remaining": [
+            3
+          ],
+          "source": {
+            "house": 1,
+            "groups": [
+              {
+                "kind": "renban",
+                "cells": [
+                  9,
+                  10,
+                  11
+                ]
+              },
+              {
+                "kind": "white",
+                "cells": [
+                  6,
+                  7,
+                  8
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "method": "mixed_consecutive_partition",
+          "cell": 9,
+          "removed": [
+            1,
+            2,
+            3
+          ],
+          "remaining": [
+            4,
+            5,
+            6
+          ],
+          "source": {
+            "house": 1,
+            "groups": [
+              {
+                "kind": "renban",
+                "cells": [
+                  9,
+                  10,
+                  11
+                ]
+              },
+              {
+                "kind": "white",
+                "cells": [
+                  6,
+                  7,
+                  8
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "method": "mixed_consecutive_partition",
+          "cell": 10,
+          "removed": [
+            1,
+            2,
+            3
+          ],
+          "remaining": [
+            4,
+            5,
+            6
+          ],
+          "source": {
+            "house": 1,
+            "groups": [
+              {
+                "kind": "renban",
+                "cells": [
+                  9,
+                  10,
+                  11
+                ]
+              },
+              {
+                "kind": "white",
+                "cells": [
+                  6,
+                  7,
+                  8
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "method": "mixed_consecutive_partition",
+          "cell": 11,
+          "removed": [
+            1,
+            2,
+            3
+          ],
+          "remaining": [
+            4,
+            5,
+            6
+          ],
+          "source": {
+            "house": 1,
+            "groups": [
+              {
+                "kind": "renban",
+                "cells": [
+                  9,
+                  10,
+                  11
+                ]
+              },
+              {
+                "kind": "white",
+                "cells": [
+                  6,
+                  7,
+                  8
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "method": "entropic_modular_cross",
+          "cell": 13,
+          "removed": [
+            1,
+            2,
+            4,
+            5,
+            6
+          ],
+          "remaining": [
+            3
+          ],
+          "source": {
+            "entropic": 19,
+            "modular": 20
+          }
+        },
+        {
+          "method": "region_sum_killer_bridge",
+          "cell": 32,
+          "removed": [
+            1,
+            2,
+            4,
+            5,
+            6
+          ],
+          "remaining": [
+            3
+          ],
+          "source": {
+            "line": 18,
+            "cage": 17,
+            "sum": 9
+          }
+        },
+        {
+          "method": "region_sum_killer_bridge",
+          "cell": 33,
+          "removed": [
+            1,
+            2
+          ],
+          "remaining": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "source": {
+            "line": 18,
+            "cage": 17,
+            "sum": 9
+          }
+        },
+        {
+          "method": "region_sum_killer_bridge",
+          "cell": 27,
+          "removed": [
+            1,
+            2
+          ],
+          "remaining": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "source": {
+            "line": 18,
+            "cage": 17,
+            "sum": 9
+          }
+        },
+        {
+          "method": "between_renban",
+          "cell": 31,
+          "removed": [
+            1,
+            3,
+            5,
+            6
+          ],
+          "remaining": [
+            2,
+            4
+          ],
+          "source": {
+            "between": 22,
+            "renban": 21
+          }
+        },
+        {
+          "method": "between_renban",
+          "cell": 25,
+          "removed": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "remaining": [
+            1,
+            2
+          ],
+          "source": {
+            "between": 22,
+            "renban": 21
+          }
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 1,
+          "removed": [
+            3,
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 2,
+          "removed": [
+            3,
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 3,
+          "removed": [
+            3,
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 4,
+          "removed": [
+            3,
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 12,
+          "removed": [
+            2,
+            3
+          ],
+          "remaining": [
+            1,
+            4,
+            5,
+            6
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 15,
+          "removed": [
+            2,
+            3
+          ],
+          "remaining": [
+            1,
+            4,
+            5,
+            6
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 16,
+          "removed": [
+            2,
+            3
+          ],
+          "remaining": [
+            1,
+            4,
+            5,
+            6
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 17,
+          "removed": [
+            2,
+            3
+          ],
+          "remaining": [
+            1,
+            4,
+            5,
+            6
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 18,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 20,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 21,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 22,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 23,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 24,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 27,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            3,
+            4,
+            5
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 28,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 29,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 30,
+          "removed": [
+            1,
+            3
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 33,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            4,
+            5,
+            6
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 35,
+          "removed": [
+            1,
+            3
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 12,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            1,
+            4,
+            5
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 18,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 24,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 30,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            2,
+            4,
+            5
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 1,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            1,
+            4,
+            5
+          ],
+          "source": 7
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 25,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            1
+          ],
+          "source": 7
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 31,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 7
+        },
+        {
+          "method": "hidden_single",
+          "cell": 1,
+          "removed": [
+            1,
+            4
+          ],
+          "remaining": [
+            5
+          ],
+          "source": 7
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 2,
+          "removed": [
+            1,
+            2
+          ],
+          "remaining": [
+            4,
+            5
+          ],
+          "source": 8
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 20,
+          "removed": [
+            1,
+            2,
+            3
+          ],
+          "remaining": [
+            4,
+            5
+          ],
+          "source": 8
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 4,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            4,
+            5
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 16,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            4,
+            5,
+            6
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 22,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 28,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 23,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "source": 11
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 29,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5
+          ],
+          "source": 11
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 2,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 12
+        },
+        {
+          "method": "hidden_single",
+          "cell": 3,
+          "removed": [
+            2,
+            4,
+            5
+          ],
+          "remaining": [
+            1
+          ],
+          "source": 13
+        },
+        {
+          "method": "hidden_single",
+          "cell": 4,
+          "removed": [
+            4,
+            5
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 13
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 18,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            1,
+            4,
+            5
+          ],
+          "source": 14
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 24,
+          "removed": [
+            1,
+            4
+          ],
+          "remaining": [
+            2,
+            5
+          ],
+          "source": 16
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 30,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            2,
+            5
+          ],
+          "source": 16
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 29,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            4,
+            5
+          ],
+          "source": 17
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 33,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": {
+            "house": 5,
+            "size": 3,
+            "digits": [
+              2,
+              5,
+              6
+            ],
+            "cells": [
+              30,
+              33,
+              35
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 35,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            2,
+            5,
+            6
+          ],
+          "source": {
+            "house": 5,
+            "size": 3,
+            "digits": [
+              2,
+              5,
+              6
+            ],
+            "cells": [
+              30,
+              33,
+              35
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 18,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            1,
+            4
+          ],
+          "source": {
+            "house": 6,
+            "size": 2,
+            "digits": [
+              1,
+              4
+            ],
+            "cells": [
+              12,
+              18
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 12,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            1,
+            4
+          ],
+          "source": {
+            "house": 6,
+            "size": 2,
+            "digits": [
+              1,
+              4
+            ],
+            "cells": [
+              12,
+              18
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 27,
+          "removed": [
+            4,
+            5
+          ],
+          "remaining": [
+            3
+          ],
+          "source": {
+            "house": 9,
+            "size": 2,
+            "digits": [
+              2,
+              3
+            ],
+            "cells": [
+              21,
+              27
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 21,
+          "removed": [
+            1,
+            4,
+            5
+          ],
+          "remaining": [
+            2,
+            3
+          ],
+          "source": {
+            "house": 9,
+            "size": 2,
+            "digits": [
+              2,
+              3
+            ],
+            "cells": [
+              21,
+              27
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 22,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            3,
+            4,
+            5
+          ],
+          "source": {
+            "house": 10,
+            "size": 4,
+            "digits": [
+              3,
+              4,
+              5,
+              6
+            ],
+            "cells": [
+              10,
+              16,
+              22,
+              28
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 28,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            3,
+            4,
+            5
+          ],
+          "source": {
+            "house": 10,
+            "size": 4,
+            "digits": [
+              3,
+              4,
+              5,
+              6
+            ],
+            "cells": [
+              10,
+              16,
+              22,
+              28
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 28,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            4,
+            5
+          ],
+          "source": {
+            "house": 17,
+            "size": 4,
+            "digits": [
+              2,
+              4,
+              5,
+              6
+            ],
+            "cells": [
+              28,
+              29,
+              33,
+              35
+            ]
+          }
+        },
+        {
+          "method": "x_wing",
+          "cell": 15,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            4,
+            5,
+            6
+          ],
+          "source": {
+            "digit": 1,
+            "base": [
+              0,
+              5
+            ],
+            "cover": [
+              2,
+              3
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "x_wing",
+          "cell": 23,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            1,
+            4,
+            5
+          ],
+          "source": {
+            "digit": 2,
+            "base": [
+              4,
+              5
+            ],
+            "cover": [
+              0,
+              5
+            ],
+            "vertical": false
+          }
+        },
+        {
+          "method": "jellyfish",
+          "cell": 20,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            5
+          ],
+          "source": {
+            "digit": 4,
+            "base": [
+              0,
+              3,
+              4,
+              5
+            ],
+            "cover": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "jellyfish",
+          "cell": 22,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            3,
+            4
+          ],
+          "source": {
+            "digit": 5,
+            "base": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "cover": [
+              0,
+              3,
+              4,
+              5
+            ],
+            "vertical": false
+          }
+        },
+        {
+          "method": "jellyfish",
+          "cell": 23,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            1,
+            4
+          ],
+          "source": {
+            "digit": 5,
+            "base": [
+              1,
+              2,
+              4,
+              5
+            ],
+            "cover": [
+              0,
+              3,
+              4,
+              5
+            ],
+            "vertical": false
+          }
+        },
+        {
+          "method": "locked_candidate",
+          "cell": 21,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2
+          ],
+          "source": {
+            "sourceHouse": 17,
+            "targetHouse": 9,
+            "digit": 3
+          }
+        },
+        {
+          "method": "killer_innie",
+          "cell": 15,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": {
+            "house": 2,
+            "cages": [
+              6
+            ],
+            "sum": 12,
+            "cells": [
+              15,
+              16,
+              17
+            ]
+          }
+        },
+        {
+          "method": "killer_innie",
+          "cell": 16,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": {
+            "house": 2,
+            "cages": [
+              6
+            ],
+            "sum": 12,
+            "cells": [
+              15,
+              16,
+              17
+            ]
+          }
+        },
+        {
+          "method": "killer_innie",
+          "cell": 17,
+          "removed": [
+            4,
+            5,
+            6
+          ],
+          "remaining": [
+            1
+          ],
+          "source": {
+            "house": 2,
+            "cages": [
+              6
+            ],
+            "sum": 12,
+            "cells": [
+              15,
+              16,
+              17
+            ]
+          }
+        },
+        {
+          "method": "killer_innie",
+          "cell": 29,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            4,
+            5
+          ],
+          "source": {
+            "house": 4,
+            "cages": [
+              3
+            ],
+            "sum": 12,
+            "cells": [
+              27,
+              28,
+              29
+            ]
+          }
+        },
+        {
+          "method": "killer_innie",
+          "cell": 35,
+          "removed": [
+            5,
+            6
+          ],
+          "remaining": [
+            2
+          ],
+          "source": {
+            "house": 5,
+            "cages": [
+              4,
+              5
+            ],
+            "sum": 3,
+            "cells": [
+              34,
+              35
+            ]
+          }
+        },
+        {
+          "method": "killer_outie",
+          "cell": 33,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            6
+          ],
+          "source": {
+            "house": 16,
+            "cages": [
+              3,
+              5,
+              4
+            ],
+            "sum": 6,
+            "cells": [
+              33
+            ]
+          }
+        },
+        {
+          "method": "renban_sum_lock",
+          "cell": 28,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            4
+          ],
+          "source": {
+            "renban": 8,
+            "cage": 9,
+            "digits": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "method": "killer_sum",
+          "cell": 24,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 3
+        },
+        {
+          "method": "killer_sum",
+          "cell": 30,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            5
+          ],
+          "source": 4
+        },
+        {
+          "method": "killer_sum",
+          "cell": 12,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 6
+        },
+        {
+          "method": "killer_sum",
+          "cell": 18,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            1
+          ],
+          "source": 7
+        },
+        {
+          "method": "renban",
+          "cell": 22,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            3
+          ],
+          "source": 8
+        },
+        {
+          "method": "killer_sum",
+          "cell": 9,
+          "removed": [
+            5,
+            6
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 10
+        },
+        {
+          "method": "thermo",
+          "cell": 10,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": 11
+        },
+        {
+          "method": "thermo",
+          "cell": 10,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            5
+          ],
+          "source": 11
+        },
+        {
+          "method": "thermo",
+          "cell": 16,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            6
+          ],
+          "source": 11
+        },
+        {
+          "method": "arrow",
+          "cell": 15,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            5
+          ],
+          "source": 15
+        },
+        {
+          "method": "mixed_consecutive_partition",
+          "cell": 11,
+          "removed": [
+            4,
+            5
+          ],
+          "remaining": [
+            6
+          ],
+          "source": {
+            "house": 1,
+            "groups": [
+              {
+                "kind": "renban",
+                "cells": [
+                  9,
+                  10,
+                  11
+                ]
+              },
+              {
+                "kind": "white",
+                "cells": [
+                  6,
+                  7,
+                  8
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 23,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 29,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            5
+          ],
+          "source": 4
+        }
+      ]
+    },
+    {
+      "id": "variant-workshop-9",
+      "size": 9,
+      "attempt": 6,
+      "givens": 22,
+      "constraints": [
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            72,
+            73
+          ],
+          "protectCell": 73
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            73,
+            74
+          ],
+          "protectCell": 73
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            75,
+            76
+          ],
+          "protectCell": 76
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            76,
+            77
+          ],
+          "protectCell": 76
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            78,
+            79
+          ],
+          "protectCell": 79
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            79,
+            80
+          ],
+          "protectCell": 79
+        },
+        {
+          "type": "killer",
+          "cells": [
+            0,
+            1,
+            2
+          ],
+          "sum": 9,
+          "motif": "house_outie"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            9,
+            10
+          ],
+          "sum": 11,
+          "motif": "house_outie"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            11,
+            12
+          ],
+          "sum": 8,
+          "motif": "house_outie",
+          "outie": 12
+        },
+        {
+          "type": "killer",
+          "cells": [
+            18,
+            19,
+            20
+          ],
+          "sum": 20,
+          "motif": "house_outie"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            30,
+            31,
+            32
+          ],
+          "sum": 14,
+          "motif": "house_innie"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            39,
+            40
+          ],
+          "sum": 15,
+          "motif": "house_innie"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            48,
+            49
+          ],
+          "sum": 11,
+          "motif": "house_innie"
+        },
+        {
+          "type": "renban",
+          "cells": [
+            68,
+            67,
+            66
+          ],
+          "motif": "renban_cage",
+          "protectCells": [
+            68,
+            67,
+            66
+          ]
+        },
+        {
+          "type": "killer",
+          "cells": [
+            68,
+            67,
+            66
+          ],
+          "sum": 15,
+          "motif": "renban_cage"
+        },
+        {
+          "type": "killer",
+          "cells": [
+            78,
+            79
+          ],
+          "sum": 5
+        },
+        {
+          "type": "killer",
+          "cells": [
+            37,
+            28,
+            29
+          ],
+          "sum": 17
+        },
+        {
+          "type": "thermo",
+          "cells": [
+            44,
+            43,
+            34
+          ]
+        },
+        {
+          "type": "thermo",
+          "cells": [
+            63,
+            64,
+            65,
+            66
+          ]
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            30,
+            31
+          ]
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            19,
+            20
+          ]
+        },
+        {
+          "type": "kropki",
+          "kind": "white",
+          "cells": [
+            1,
+            2
+          ]
+        },
+        {
+          "type": "renban",
+          "cells": [
+            69,
+            60,
+            61,
+            70
+          ]
+        },
+        {
+          "type": "whisper",
+          "cells": [
+            6,
+            15,
+            14,
+            23
+          ]
+        },
+        {
+          "type": "arrow",
+          "cells": [
+            42,
+            43,
+            34
+          ]
+        },
+        {
+          "type": "xv",
+          "sum": 10,
+          "cells": [
+            33,
+            42
+          ]
+        },
+        {
+          "type": "killer",
+          "cells": [
+            38,
+            29
+          ],
+          "sum": 5,
+          "motif": "region_sum_killer_bridge"
+        },
+        {
+          "type": "region_sum",
+          "cells": [
+            38,
+            29,
+            30,
+            31
+          ],
+          "motif": "region_sum_killer_bridge",
+          "protectCells": [
+            30,
+            31
+          ]
+        },
+        {
+          "type": "entropic",
+          "cells": [
+            29,
+            38,
+            39,
+            48
+          ],
+          "motif": "entropic_modular_cross",
+          "forcedGivens": [
+            29,
+            38
+          ],
+          "protectCells": [
+            39
+          ]
+        },
+        {
+          "type": "modular",
+          "cells": [
+            39,
+            40,
+            31,
+            30
+          ],
+          "motif": "entropic_modular_cross",
+          "forcedGivens": [
+            40,
+            31
+          ],
+          "protectCells": [
+            39
+          ]
+        },
+        {
+          "type": "renban",
+          "cells": [
+            60,
+            69,
+            70
+          ],
+          "motif": "between_renban"
+        },
+        {
+          "type": "between",
+          "cells": [
+            59,
+            60,
+            69,
+            70,
+            71
+          ],
+          "motif": "between_renban",
+          "forcedGivens": [
+            59
+          ],
+          "protectCells": [
+            60,
+            69,
+            70,
+            71
+          ]
+        }
+      ],
+      "used": [
+        "arrow",
+        "between",
+        "entropic",
+        "killer",
+        "kropki",
+        "modular",
+        "region_sum",
+        "renban",
+        "thermo",
+        "whisper"
+      ],
+      "necessary": [
+        "killer",
+        "whisper"
+      ],
+      "techniques": {
+        "arrow": 3,
+        "between": 1,
+        "between_renban": 4,
+        "entropic_modular_cross": 1,
+        "hidden_single": 18,
+        "hidden_subset": 5,
+        "jellyfish": 5,
+        "killer_innie": 1,
+        "killer_outie": 1,
+        "killer_sum": 8,
+        "kropki": 7,
+        "kropki_partition": 5,
+        "locked_candidate": 9,
+        "naked_subset": 3,
+        "peer_elimination": 160,
+        "region_sum_killer_bridge": 1,
+        "renban": 2,
+        "renban_sum_lock": 3,
+        "squirmbag": 3,
+        "thermo": 5,
+        "whisper": 4,
+        "x_wing": 2
+      },
+      "structural": {
+        "killer_innie": 1,
+        "killer_outie": 1,
+        "renban_sum_lock": 3,
+        "region_sum_killer_bridge": 1,
+        "entropic_modular_cross": 1,
+        "between_renban": 4
+      },
+      "aha": [
+        {
+          "method": "entropic_modular_cross",
+          "cell": 39,
+          "digit": 8,
+          "source": {
+            "entropic": 28,
+            "modular": 29
+          }
+        },
+        {
+          "method": "region_sum_killer_bridge",
+          "cell": 30,
+          "digit": 2,
+          "source": {
+            "line": 27,
+            "cage": 26,
+            "sum": 5
+          }
+        },
+        {
+          "method": "kropki_partition",
+          "cell": 72,
+          "digit": 4,
+          "source": {
+            "house": 8,
+            "groups": [
+              [
+                72,
+                73,
+                74
+              ],
+              [
+                75,
+                76,
+                77
+              ],
+              [
+                78,
+                79,
+                80
+              ]
+            ]
+          }
+        },
+        {
+          "method": "kropki_partition",
+          "cell": 73,
+          "digit": 5,
+          "source": {
+            "house": 8,
+            "groups": [
+              [
+                72,
+                73,
+                74
+              ],
+              [
+                75,
+                76,
+                77
+              ],
+              [
+                78,
+                79,
+                80
+              ]
+            ]
+          }
+        },
+        {
+          "method": "kropki_partition",
+          "cell": 74,
+          "digit": 6,
+          "source": {
+            "house": 8,
+            "groups": [
+              [
+                72,
+                73,
+                74
+              ],
+              [
+                75,
+                76,
+                77
+              ],
+              [
+                78,
+                79,
+                80
+              ]
+            ]
+          }
+        },
+        {
+          "method": "kropki_partition",
+          "cell": 75,
+          "digit": 9,
+          "source": {
+            "house": 8,
+            "groups": [
+              [
+                72,
+                73,
+                74
+              ],
+              [
+                75,
+                76,
+                77
+              ],
+              [
+                78,
+                79,
+                80
+              ]
+            ]
+          }
+        },
+        {
+          "method": "kropki_partition",
+          "cell": 76,
+          "digit": 8,
+          "source": {
+            "house": 8,
+            "groups": [
+              [
+                72,
+                73,
+                74
+              ],
+              [
+                75,
+                76,
+                77
+              ],
+              [
+                78,
+                79,
+                80
+              ]
+            ]
+          }
+        }
+      ],
+      "education": {
+        "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md",
+        "advancedGuideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/sudopedia-catalog.zh-CN.md",
+        "maxUsedTier": 4,
+        "techniquePath": [
+          {
+            "method": "entropic_modular_cross",
+            "nameZh": "熵线与模三线交叉",
+            "tier": 2,
+            "cell": "R5C4",
+            "removed": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              9
+            ],
+            "remaining": [
+              8
+            ],
+            "source": {
+              "entropic": 28,
+              "modular": 29
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "region_sum_killer_bridge",
+            "nameZh": "区域和线与杀手笼联动",
+            "tier": 2,
+            "cell": "R4C4",
+            "removed": [
+              1,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "remaining": [
+              2
+            ],
+            "source": {
+              "line": 27,
+              "cage": 26,
+              "sum": 5
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "between_renban",
+            "nameZh": "夹心线与连续线联动",
+            "tier": 2,
+            "cell": "R7C7",
+            "removed": [
+              1,
+              2,
+              3,
+              9
+            ],
+            "remaining": [
+              4,
+              5,
+              6,
+              7,
+              8
+            ],
+            "source": {
+              "between": 31,
+              "renban": 30
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "peer_elimination",
+            "nameZh": "同行同列同宫排除",
+            "tier": 1,
+            "cell": "R1C1",
+            "removed": [
+              2,
+              3,
+              4,
+              7
+            ],
+            "remaining": [
+              1,
+              5,
+              6,
+              8,
+              9
+            ],
+            "source": 0,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "hidden_single",
+            "nameZh": "隐性唯一数",
+            "tier": 1,
+            "cell": "R1C2",
+            "removed": [
+              5,
+              6,
+              9
+            ],
+            "remaining": [
+              1
+            ],
+            "source": 18,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "naked_subset",
+            "nameZh": "显性数对／数组",
+            "tier": 3,
+            "cell": "R4C2",
+            "removed": [
+              6,
+              9
+            ],
+            "remaining": [
+              7
+            ],
+            "source": {
+              "house": 21,
+              "size": 4,
+              "cells": [
+                36,
+                37,
+                45,
+                47
+              ],
+              "digits": [
+                2,
+                5,
+                6,
+                9
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "hidden_subset",
+            "nameZh": "隐性数对／数组",
+            "tier": 2,
+            "cell": "R4C6",
+            "removed": [
+              1
+            ],
+            "remaining": [
+              6,
+              9
+            ],
+            "source": {
+              "house": 3,
+              "size": 2,
+              "digits": [
+                6,
+                9
+              ],
+              "cells": [
+                32,
+                34
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "x_wing",
+            "nameZh": "X-Wing 双行列鱼",
+            "tier": 3,
+            "cell": "R9C1",
+            "removed": [
+              3
+            ],
+            "remaining": [
+              2,
+              4,
+              5,
+              6,
+              9
+            ],
+            "source": {
+              "digit": 3,
+              "base": [
+                6,
+                7
+              ],
+              "cover": [
+                4,
+                8
+              ],
+              "vertical": true
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "jellyfish",
+            "nameZh": "Jellyfish 四行列鱼",
+            "tier": 4,
+            "cell": "R2C3",
+            "removed": [
+              3
+            ],
+            "remaining": [
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "source": {
+              "digit": 3,
+              "base": [
+                0,
+                3,
+                6,
+                7
+              ],
+              "cover": [
+                1,
+                2,
+                4,
+                8
+              ],
+              "vertical": true
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "squirmbag",
+            "nameZh": "Squirmbag 五行列鱼",
+            "tier": 4,
+            "cell": "R1C1",
+            "removed": [
+              8
+            ],
+            "remaining": [
+              5,
+              6,
+              9
+            ],
+            "source": {
+              "digit": 8,
+              "base": [
+                2,
+                4,
+                5,
+                6,
+                7
+              ],
+              "cover": [
+                0,
+                1,
+                2,
+                7,
+                8
+              ],
+              "vertical": true
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/sudopedia-catalog.zh-CN.md"
+          },
+          {
+            "method": "locked_candidate",
+            "nameZh": "区块锁定候选",
+            "tier": 2,
+            "cell": "R6C3",
+            "removed": [
+              5
+            ],
+            "remaining": [
+              6,
+              9
+            ],
+            "source": {
+              "sourceHouse": 4,
+              "targetHouse": 21,
+              "digit": 5
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "killer_innie",
+            "nameZh": "杀手笼宫内余数",
+            "tier": 2,
+            "cell": "R2C3",
+            "removed": [
+              6,
+              7,
+              8,
+              9
+            ],
+            "remaining": [
+              5
+            ],
+            "source": {
+              "house": 18,
+              "cages": [
+                6,
+                7,
+                9
+              ],
+              "sum": 5,
+              "cells": [
+                11
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "killer_outie",
+            "nameZh": "杀手笼宫外余数",
+            "tier": 2,
+            "cell": "R2C4",
+            "removed": [
+              5,
+              6,
+              9
+            ],
+            "remaining": [
+              3
+            ],
+            "source": {
+              "house": 18,
+              "cages": [
+                6,
+                7,
+                9,
+                8
+              ],
+              "sum": 3,
+              "cells": [
+                12
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "renban_sum_lock",
+            "nameZh": "连续线与杀手笼",
+            "tier": 2,
+            "cell": "R8C6",
+            "removed": [
+              2,
+              8,
+              9
+            ],
+            "remaining": [
+              5,
+              6
+            ],
+            "source": {
+              "renban": 13,
+              "cage": 14,
+              "digits": [
+                4,
+                5,
+                6
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "kropki",
+            "nameZh": "黑白点关系",
+            "tier": 1,
+            "cell": "R9C1",
+            "removed": [
+              9
+            ],
+            "remaining": [
+              4,
+              5,
+              6
+            ],
+            "source": 0,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "killer_sum",
+            "nameZh": "杀手笼组合",
+            "tier": 1,
+            "cell": "R1C1",
+            "removed": [
+              5,
+              9
+            ],
+            "remaining": [
+              6
+            ],
+            "source": 6,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "renban",
+            "nameZh": "连续线",
+            "tier": 1,
+            "cell": "R8C4",
+            "removed": [
+              5,
+              6
+            ],
+            "remaining": [
+              4
+            ],
+            "source": 13,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "thermo",
+            "nameZh": "温度计递增",
+            "tier": 1,
+            "cell": "R5C9",
+            "removed": [
+              9
+            ],
+            "remaining": [
+              2,
+              6
+            ],
+            "source": 17,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "whisper",
+            "nameZh": "耳语线",
+            "tier": 1,
+            "cell": "R1C7",
+            "removed": [
+              5,
+              6
+            ],
+            "remaining": [
+              8,
+              9
+            ],
+            "source": 23,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "arrow",
+            "nameZh": "箭头求和",
+            "tier": 1,
+            "cell": "R5C7",
+            "removed": [
+              2,
+              3,
+              6
+            ],
+            "remaining": [
+              9
+            ],
+            "source": 24,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "between",
+            "nameZh": "夹心线",
+            "tier": 1,
+            "cell": "R8C9",
+            "removed": [
+              7
+            ],
+            "remaining": [
+              9
+            ],
+            "source": 31,
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          },
+          {
+            "method": "kropki_partition",
+            "nameZh": "三段白点连续数分区",
+            "tier": 2,
+            "cell": "R9C1",
+            "removed": [
+              5,
+              6
+            ],
+            "remaining": [
+              4
+            ],
+            "source": {
+              "house": 8,
+              "groups": [
+                [
+                  72,
+                  73,
+                  74
+                ],
+                [
+                  75,
+                  76,
+                  77
+                ],
+                [
+                  78,
+                  79,
+                  80
+                ]
+              ]
+            },
+            "guideUrl": "https://github.com/FanFront/sudokupadX/blob/main/docs/techniques.zh-CN.md"
+          }
+        ],
+        "focusTechnique": null,
+        "requestedMinimumTier": 1,
+        "minimumTier": 1
+      },
+      "trace": [
+        {
+          "method": "entropic_modular_cross",
+          "cell": 39,
+          "removed": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            9
+          ],
+          "remaining": [
+            8
+          ],
+          "source": {
+            "entropic": 28,
+            "modular": 29
+          }
+        },
+        {
+          "method": "region_sum_killer_bridge",
+          "cell": 30,
+          "removed": [
+            1,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "remaining": [
+            2
+          ],
+          "source": {
+            "line": 27,
+            "cage": 26,
+            "sum": 5
+          }
+        },
+        {
+          "method": "between_renban",
+          "cell": 60,
+          "removed": [
+            1,
+            2,
+            3,
+            9
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "source": {
+            "between": 31,
+            "renban": 30
+          }
+        },
+        {
+          "method": "between_renban",
+          "cell": 69,
+          "removed": [
+            1,
+            2,
+            3,
+            9
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "source": {
+            "between": 31,
+            "renban": 30
+          }
+        },
+        {
+          "method": "between_renban",
+          "cell": 70,
+          "removed": [
+            1,
+            2,
+            3,
+            9
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "source": {
+            "between": 31,
+            "renban": 30
+          }
+        },
+        {
+          "method": "between_renban",
+          "cell": 71,
+          "removed": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+          ],
+          "remaining": [
+            7,
+            8,
+            9
+          ],
+          "source": {
+            "between": 31,
+            "renban": 30
+          }
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 0,
+          "removed": [
+            2,
+            3,
+            4,
+            7
+          ],
+          "remaining": [
+            1,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 1,
+          "removed": [
+            2,
+            3,
+            4,
+            7
+          ],
+          "remaining": [
+            1,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 5,
+          "removed": [
+            2,
+            3,
+            4,
+            7
+          ],
+          "remaining": [
+            1,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 6,
+          "removed": [
+            2,
+            3,
+            4,
+            7
+          ],
+          "remaining": [
+            1,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 7,
+          "removed": [
+            2,
+            3,
+            4,
+            7
+          ],
+          "remaining": [
+            1,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 9,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 10,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 11,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 12,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 13,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 14,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 15,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 17,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 18,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 19,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 20,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 21,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 23,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 24,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 25,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 26,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 27,
+          "removed": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "remaining": [
+            1,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 28,
+          "removed": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "remaining": [
+            1,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 32,
+          "removed": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "remaining": [
+            1,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 33,
+          "removed": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "remaining": [
+            1,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 34,
+          "removed": [
+            2,
+            3,
+            4,
+            5
+          ],
+          "remaining": [
+            1,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 3
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 36,
+          "removed": [
+            1,
+            4,
+            7,
+            8
+          ],
+          "remaining": [
+            2,
+            3,
+            5,
+            6,
+            9
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 37,
+          "removed": [
+            1,
+            4,
+            7,
+            8
+          ],
+          "remaining": [
+            2,
+            3,
+            5,
+            6,
+            9
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 42,
+          "removed": [
+            1,
+            4,
+            7,
+            8
+          ],
+          "remaining": [
+            2,
+            3,
+            5,
+            6,
+            9
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 43,
+          "removed": [
+            1,
+            4,
+            7,
+            8
+          ],
+          "remaining": [
+            2,
+            3,
+            5,
+            6,
+            9
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 44,
+          "removed": [
+            1,
+            4,
+            7,
+            8
+          ],
+          "remaining": [
+            2,
+            3,
+            5,
+            6,
+            9
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 45,
+          "removed": [
+            3,
+            7,
+            8
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 47,
+          "removed": [
+            3,
+            7,
+            8
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 48,
+          "removed": [
+            3,
+            7,
+            8
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 49,
+          "removed": [
+            3,
+            7,
+            8
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 50,
+          "removed": [
+            3,
+            7,
+            8
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 51,
+          "removed": [
+            3,
+            7,
+            8
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 5
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 54,
+          "removed": [
+            1,
+            3,
+            4,
+            8
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 56,
+          "removed": [
+            1,
+            3,
+            4,
+            8
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 58,
+          "removed": [
+            1,
+            3,
+            4,
+            8
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 60,
+          "removed": [
+            4,
+            8
+          ],
+          "remaining": [
+            5,
+            6,
+            7
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 61,
+          "removed": [
+            1,
+            3,
+            4,
+            8
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 64,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 7
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 65,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 7
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 66,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 7
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 67,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 7
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 68,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 7
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 72,
+          "removed": [
+            1,
+            7
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 8
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 73,
+          "removed": [
+            1,
+            7
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 8
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 74,
+          "removed": [
+            1,
+            7
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 8
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 75,
+          "removed": [
+            1,
+            7
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 8
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 76,
+          "removed": [
+            1,
+            7
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 8
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 78,
+          "removed": [
+            1,
+            7
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 8
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 79,
+          "removed": [
+            1,
+            7
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 8
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 0,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 9
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 27,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 9
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 45,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 9
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 1,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            1,
+            5,
+            6,
+            9
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 10,
+          "removed": [
+            3,
+            8
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 19,
+          "removed": [
+            3,
+            8
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 28,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            1,
+            6,
+            7,
+            9
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 37,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            9
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 64,
+          "removed": [
+            3,
+            8
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 73,
+          "removed": [
+            3,
+            8
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 11,
+          "removed": [
+            2,
+            4
+          ],
+          "remaining": [
+            3,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 11
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 20,
+          "removed": [
+            2,
+            4
+          ],
+          "remaining": [
+            3,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 11
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 47,
+          "removed": [
+            1,
+            2,
+            4
+          ],
+          "remaining": [
+            5,
+            6,
+            9
+          ],
+          "source": 11
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 56,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 11
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 65,
+          "removed": [
+            2,
+            4
+          ],
+          "remaining": [
+            3,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 11
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 74,
+          "removed": [
+            2,
+            4
+          ],
+          "remaining": [
+            3,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 11
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 12,
+          "removed": [
+            2,
+            7,
+            8
+          ],
+          "remaining": [
+            3,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 12
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 21,
+          "removed": [
+            2,
+            7,
+            8
+          ],
+          "remaining": [
+            3,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 12
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 48,
+          "removed": [
+            1,
+            2
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 12
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 66,
+          "removed": [
+            2,
+            7,
+            8
+          ],
+          "remaining": [
+            3,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 12
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 75,
+          "removed": [
+            2,
+            8
+          ],
+          "remaining": [
+            3,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 12
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 13,
+          "removed": [
+            3,
+            4,
+            7
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 13
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 49,
+          "removed": [
+            1,
+            4
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            9
+          ],
+          "source": 13
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 58,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            9
+          ],
+          "source": 13
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 67,
+          "removed": [
+            3,
+            4,
+            7
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 13
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 76,
+          "removed": [
+            3,
+            4
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 13
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 14,
+          "removed": [
+            3,
+            4,
+            7
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 14
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 23,
+          "removed": [
+            3,
+            4,
+            7
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 14
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 32,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            1,
+            6,
+            8,
+            9
+          ],
+          "source": 14
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 50,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            1,
+            2,
+            5,
+            6,
+            9
+          ],
+          "source": 14
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 68,
+          "removed": [
+            3,
+            4,
+            7
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 14
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 7,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 16
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 25,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 16
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 34,
+          "removed": [
+            1,
+            7
+          ],
+          "remaining": [
+            6,
+            8,
+            9
+          ],
+          "source": 16
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 61,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            9
+          ],
+          "source": 16
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 70,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            8
+          ],
+          "source": 16
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 17,
+          "removed": [
+            3,
+            4,
+            5,
+            8
+          ],
+          "remaining": [
+            2,
+            6,
+            7,
+            9
+          ],
+          "source": 17
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 26,
+          "removed": [
+            3,
+            4,
+            5,
+            8
+          ],
+          "remaining": [
+            2,
+            6,
+            7,
+            9
+          ],
+          "source": 17
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 44,
+          "removed": [
+            3,
+            5
+          ],
+          "remaining": [
+            2,
+            6,
+            9
+          ],
+          "source": 17
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 71,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            7,
+            9
+          ],
+          "source": 17
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 9,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 18
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 10,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 18
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 18,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 18
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 19,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 18
+        },
+        {
+          "method": "hidden_single",
+          "cell": 1,
+          "removed": [
+            5,
+            6,
+            9
+          ],
+          "remaining": [
+            1
+          ],
+          "source": 18
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 5,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 19
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 12,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            3,
+            5,
+            6,
+            9
+          ],
+          "source": 19
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 21,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            3,
+            5,
+            6,
+            9
+          ],
+          "source": 19
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 6,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 20
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 15,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 20
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 24,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 20
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 25,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 20
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 28,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            6,
+            7,
+            9
+          ],
+          "source": 21
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 36,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            9
+          ],
+          "source": 21
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 45,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            9
+          ],
+          "source": 21
+        },
+        {
+          "method": "hidden_single",
+          "cell": 27,
+          "removed": [
+            6,
+            7,
+            9
+          ],
+          "remaining": [
+            8
+          ],
+          "source": 21
+        },
+        {
+          "method": "naked_subset",
+          "cell": 28,
+          "removed": [
+            6,
+            9
+          ],
+          "remaining": [
+            7
+          ],
+          "source": {
+            "house": 21,
+            "size": 4,
+            "cells": [
+              36,
+              37,
+              45,
+              47
+            ],
+            "digits": [
+              2,
+              5,
+              6,
+              9
+            ]
+          }
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 32,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            1,
+            6,
+            9
+          ],
+          "source": 22
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 48,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            5,
+            6,
+            9
+          ],
+          "source": 22
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 49,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            5,
+            6,
+            9
+          ],
+          "source": 22
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 50,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            1,
+            5,
+            6,
+            9
+          ],
+          "source": 22
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 33,
+          "removed": [
+            7,
+            8
+          ],
+          "remaining": [
+            1,
+            6,
+            9
+          ],
+          "source": 23
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 34,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            6,
+            9
+          ],
+          "source": 23
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 42,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            2,
+            3,
+            6,
+            9
+          ],
+          "source": 23
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 43,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            2,
+            3,
+            6,
+            9
+          ],
+          "source": 23
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 51,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            1,
+            2,
+            4,
+            6,
+            9
+          ],
+          "source": 23
+        },
+        {
+          "method": "hidden_single",
+          "cell": 51,
+          "removed": [
+            1,
+            2,
+            6,
+            9
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 23
+        },
+        {
+          "method": "naked_subset",
+          "cell": 33,
+          "removed": [
+            6,
+            9
+          ],
+          "remaining": [
+            1
+          ],
+          "source": {
+            "house": 23,
+            "size": 4,
+            "cells": [
+              34,
+              42,
+              43,
+              44
+            ],
+            "digits": [
+              2,
+              3,
+              6,
+              9
+            ]
+          }
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 65,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            3,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": 24
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 72,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 24
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 74,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            3,
+            5,
+            6,
+            9
+          ],
+          "source": 24
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 66,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 25
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 75,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": 25
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 69,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            5,
+            6,
+            7,
+            8
+          ],
+          "source": 26
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 70,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            5,
+            6,
+            8
+          ],
+          "source": 26
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 78,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            2,
+            3,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 26
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 79,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            2,
+            3,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 26
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 32,
+          "removed": [
+            1
+          ],
+          "remaining": [
+            6,
+            9
+          ],
+          "source": {
+            "house": 3,
+            "size": 2,
+            "digits": [
+              6,
+              9
+            ],
+            "cells": [
+              32,
+              34
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 50,
+          "removed": [
+            5,
+            6,
+            9
+          ],
+          "remaining": [
+            1
+          ],
+          "source": {
+            "house": 5,
+            "size": 2,
+            "digits": [
+              1,
+              2
+            ],
+            "cells": [
+              45,
+              50
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 45,
+          "removed": [
+            5,
+            6,
+            9
+          ],
+          "remaining": [
+            2
+          ],
+          "source": {
+            "house": 5,
+            "size": 2,
+            "digits": [
+              1,
+              2
+            ],
+            "cells": [
+              45,
+              50
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 36,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            5,
+            6,
+            9
+          ],
+          "source": {
+            "house": 21,
+            "size": 3,
+            "digits": [
+              5,
+              6,
+              9
+            ],
+            "cells": [
+              36,
+              37,
+              47
+            ]
+          }
+        },
+        {
+          "method": "hidden_subset",
+          "cell": 37,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            5,
+            6,
+            9
+          ],
+          "source": {
+            "house": 21,
+            "size": 3,
+            "digits": [
+              5,
+              6,
+              9
+            ],
+            "cells": [
+              36,
+              37,
+              47
+            ]
+          }
+        },
+        {
+          "method": "x_wing",
+          "cell": 72,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": {
+            "digit": 3,
+            "base": [
+              6,
+              7
+            ],
+            "cover": [
+              4,
+              8
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "x_wing",
+          "cell": 74,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            5,
+            6,
+            9
+          ],
+          "source": {
+            "digit": 3,
+            "base": [
+              6,
+              7
+            ],
+            "cover": [
+              4,
+              8
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "jellyfish",
+          "cell": 11,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": {
+            "digit": 3,
+            "base": [
+              0,
+              3,
+              6,
+              7
+            ],
+            "cover": [
+              1,
+              2,
+              4,
+              8
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "jellyfish",
+          "cell": 20,
+          "removed": [
+            3
+          ],
+          "remaining": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": {
+            "digit": 3,
+            "base": [
+              0,
+              3,
+              6,
+              7
+            ],
+            "cover": [
+              1,
+              2,
+              4,
+              8
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "jellyfish",
+          "cell": 10,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": {
+            "digit": 7,
+            "base": [
+              0,
+              2,
+              6,
+              8
+            ],
+            "cover": [
+              1,
+              2,
+              6,
+              7
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "jellyfish",
+          "cell": 19,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": {
+            "digit": 7,
+            "base": [
+              0,
+              2,
+              6,
+              8
+            ],
+            "cover": [
+              1,
+              2,
+              6,
+              7
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "jellyfish",
+          "cell": 64,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": {
+            "digit": 7,
+            "base": [
+              0,
+              2,
+              6,
+              8
+            ],
+            "cover": [
+              1,
+              2,
+              6,
+              7
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "squirmbag",
+          "cell": 0,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            5,
+            6,
+            9
+          ],
+          "source": {
+            "digit": 8,
+            "base": [
+              2,
+              4,
+              5,
+              6,
+              7
+            ],
+            "cover": [
+              0,
+              1,
+              2,
+              7,
+              8
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "squirmbag",
+          "cell": 9,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": {
+            "digit": 8,
+            "base": [
+              2,
+              4,
+              5,
+              6,
+              7
+            ],
+            "cover": [
+              0,
+              1,
+              2,
+              7,
+              8
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "squirmbag",
+          "cell": 18,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            3,
+            4,
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": {
+            "digit": 8,
+            "base": [
+              2,
+              4,
+              5,
+              6,
+              7
+            ],
+            "cover": [
+              0,
+              1,
+              2,
+              7,
+              8
+            ],
+            "vertical": true
+          }
+        },
+        {
+          "method": "locked_candidate",
+          "cell": 47,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            6,
+            9
+          ],
+          "source": {
+            "sourceHouse": 4,
+            "targetHouse": 21,
+            "digit": 5
+          }
+        },
+        {
+          "method": "locked_candidate",
+          "cell": 54,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            5,
+            6,
+            7,
+            9
+          ],
+          "source": {
+            "sourceHouse": 21,
+            "targetHouse": 9,
+            "digit": 2
+          }
+        },
+        {
+          "method": "locked_candidate",
+          "cell": 72,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            9
+          ],
+          "source": {
+            "sourceHouse": 21,
+            "targetHouse": 9,
+            "digit": 2
+          }
+        },
+        {
+          "method": "locked_candidate",
+          "cell": 15,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": {
+            "sourceHouse": 23,
+            "targetHouse": 15,
+            "digit": 4
+          }
+        },
+        {
+          "method": "locked_candidate",
+          "cell": 24,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            2,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": {
+            "sourceHouse": 23,
+            "targetHouse": 15,
+            "digit": 4
+          }
+        },
+        {
+          "method": "killer_innie",
+          "cell": 11,
+          "removed": [
+            6,
+            7,
+            8,
+            9
+          ],
+          "remaining": [
+            5
+          ],
+          "source": {
+            "house": 18,
+            "cages": [
+              6,
+              7,
+              9
+            ],
+            "sum": 5,
+            "cells": [
+              11
+            ]
+          }
+        },
+        {
+          "method": "killer_outie",
+          "cell": 12,
+          "removed": [
+            5,
+            6,
+            9
+          ],
+          "remaining": [
+            3
+          ],
+          "source": {
+            "house": 18,
+            "cages": [
+              6,
+              7,
+              9,
+              8
+            ],
+            "sum": 3,
+            "cells": [
+              12
+            ]
+          }
+        },
+        {
+          "method": "renban_sum_lock",
+          "cell": 68,
+          "removed": [
+            2,
+            8,
+            9
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": {
+            "renban": 13,
+            "cage": 14,
+            "digits": [
+              4,
+              5,
+              6
+            ]
+          }
+        },
+        {
+          "method": "renban_sum_lock",
+          "cell": 67,
+          "removed": [
+            2,
+            8,
+            9
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": {
+            "renban": 13,
+            "cage": 14,
+            "digits": [
+              4,
+              5,
+              6
+            ]
+          }
+        },
+        {
+          "method": "renban_sum_lock",
+          "cell": 66,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            4,
+            5,
+            6
+          ],
+          "source": {
+            "renban": 13,
+            "cage": 14,
+            "digits": [
+              4,
+              5,
+              6
+            ]
+          }
+        },
+        {
+          "method": "kropki",
+          "cell": 72,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            4,
+            5,
+            6
+          ],
+          "source": 0
+        },
+        {
+          "method": "kropki",
+          "cell": 73,
+          "removed": [
+            2,
+            9
+          ],
+          "remaining": [
+            4,
+            5,
+            6
+          ],
+          "source": 0
+        },
+        {
+          "method": "kropki",
+          "cell": 74,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": 1
+        },
+        {
+          "method": "kropki",
+          "cell": 76,
+          "removed": [
+            2,
+            9
+          ],
+          "remaining": [
+            5,
+            6,
+            8
+          ],
+          "source": 2
+        },
+        {
+          "method": "kropki",
+          "cell": 76,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            6,
+            8
+          ],
+          "source": 3
+        },
+        {
+          "method": "kropki",
+          "cell": 79,
+          "removed": [
+            3,
+            5,
+            6,
+            8,
+            9
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 5
+        },
+        {
+          "method": "killer_sum",
+          "cell": 0,
+          "removed": [
+            5,
+            9
+          ],
+          "remaining": [
+            6
+          ],
+          "source": 6
+        },
+        {
+          "method": "killer_sum",
+          "cell": 9,
+          "removed": [
+            3,
+            4,
+            9
+          ],
+          "remaining": [
+            5,
+            6,
+            7
+          ],
+          "source": 7
+        },
+        {
+          "method": "killer_sum",
+          "cell": 10,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            4,
+            5,
+            6
+          ],
+          "source": 7
+        },
+        {
+          "method": "killer_sum",
+          "cell": 32,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            9
+          ],
+          "source": 10
+        },
+        {
+          "method": "killer_sum",
+          "cell": 48,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": 12
+        },
+        {
+          "method": "killer_sum",
+          "cell": 49,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": 12
+        },
+        {
+          "method": "renban",
+          "cell": 66,
+          "removed": [
+            5,
+            6
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 13
+        },
+        {
+          "method": "killer_sum",
+          "cell": 78,
+          "removed": [
+            2,
+            5,
+            6,
+            8,
+            9
+          ],
+          "remaining": [
+            3
+          ],
+          "source": 15
+        },
+        {
+          "method": "killer_sum",
+          "cell": 37,
+          "removed": [
+            5,
+            9
+          ],
+          "remaining": [
+            6
+          ],
+          "source": 16
+        },
+        {
+          "method": "thermo",
+          "cell": 44,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            2,
+            6
+          ],
+          "source": 17
+        },
+        {
+          "method": "thermo",
+          "cell": 43,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            3,
+            6,
+            9
+          ],
+          "source": 17
+        },
+        {
+          "method": "thermo",
+          "cell": 43,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            3,
+            6
+          ],
+          "source": 17
+        },
+        {
+          "method": "thermo",
+          "cell": 64,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            2,
+            4,
+            5,
+            6
+          ],
+          "source": 18
+        },
+        {
+          "method": "thermo",
+          "cell": 65,
+          "removed": [
+            5,
+            6,
+            7,
+            9
+          ],
+          "remaining": [
+            3
+          ],
+          "source": 18
+        },
+        {
+          "method": "kropki",
+          "cell": 20,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            5,
+            6,
+            7,
+            8
+          ],
+          "source": 20
+        },
+        {
+          "method": "renban",
+          "cell": 61,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            5,
+            6,
+            9
+          ],
+          "source": 22
+        },
+        {
+          "method": "whisper",
+          "cell": 6,
+          "removed": [
+            5,
+            6
+          ],
+          "remaining": [
+            8,
+            9
+          ],
+          "source": 23
+        },
+        {
+          "method": "whisper",
+          "cell": 15,
+          "removed": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 23
+        },
+        {
+          "method": "whisper",
+          "cell": 14,
+          "removed": [
+            2,
+            5,
+            6
+          ],
+          "remaining": [
+            8,
+            9
+          ],
+          "source": 23
+        },
+        {
+          "method": "whisper",
+          "cell": 23,
+          "removed": [
+            5,
+            6,
+            8,
+            9
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 23
+        },
+        {
+          "method": "arrow",
+          "cell": 42,
+          "removed": [
+            2,
+            3,
+            6
+          ],
+          "remaining": [
+            9
+          ],
+          "source": 24
+        },
+        {
+          "method": "arrow",
+          "cell": 43,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            3
+          ],
+          "source": 24
+        },
+        {
+          "method": "arrow",
+          "cell": 34,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            6
+          ],
+          "source": 24
+        },
+        {
+          "method": "between",
+          "cell": 71,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            9
+          ],
+          "source": 31
+        },
+        {
+          "method": "kropki_partition",
+          "cell": 72,
+          "removed": [
+            5,
+            6
+          ],
+          "remaining": [
+            4
+          ],
+          "source": {
+            "house": 8,
+            "groups": [
+              [
+                72,
+                73,
+                74
+              ],
+              [
+                75,
+                76,
+                77
+              ],
+              [
+                78,
+                79,
+                80
+              ]
+            ]
+          }
+        },
+        {
+          "method": "kropki_partition",
+          "cell": 73,
+          "removed": [
+            4,
+            6
+          ],
+          "remaining": [
+            5
+          ],
+          "source": {
+            "house": 8,
+            "groups": [
+              [
+                72,
+                73,
+                74
+              ],
+              [
+                75,
+                76,
+                77
+              ],
+              [
+                78,
+                79,
+                80
+              ]
+            ]
+          }
+        },
+        {
+          "method": "kropki_partition",
+          "cell": 74,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            6
+          ],
+          "source": {
+            "house": 8,
+            "groups": [
+              [
+                72,
+                73,
+                74
+              ],
+              [
+                75,
+                76,
+                77
+              ],
+              [
+                78,
+                79,
+                80
+              ]
+            ]
+          }
+        },
+        {
+          "method": "kropki_partition",
+          "cell": 75,
+          "removed": [
+            4,
+            5,
+            6
+          ],
+          "remaining": [
+            9
+          ],
+          "source": {
+            "house": 8,
+            "groups": [
+              [
+                72,
+                73,
+                74
+              ],
+              [
+                75,
+                76,
+                77
+              ],
+              [
+                78,
+                79,
+                80
+              ]
+            ]
+          }
+        },
+        {
+          "method": "kropki_partition",
+          "cell": 76,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            8
+          ],
+          "source": {
+            "house": 8,
+            "groups": [
+              [
+                72,
+                73,
+                74
+              ],
+              [
+                75,
+                76,
+                77
+              ],
+              [
+                78,
+                79,
+                80
+              ]
+            ]
+          }
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 5,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            5,
+            8,
+            9
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 7,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            5,
+            8,
+            9
+          ],
+          "source": 0
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 9,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            6,
+            7
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 10,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            4,
+            6
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 13,
+          "removed": [
+            2,
+            5
+          ],
+          "remaining": [
+            6,
+            8,
+            9
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 17,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            6,
+            7,
+            9
+          ],
+          "source": 1
+        },
+        {
+          "method": "hidden_single",
+          "cell": 10,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 1
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 24,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 25,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            4,
+            5,
+            6,
+            8,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 26,
+          "removed": [
+            2
+          ],
+          "remaining": [
+            6,
+            7,
+            9
+          ],
+          "source": 2
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 36,
+          "removed": [
+            6,
+            9
+          ],
+          "remaining": [
+            5
+          ],
+          "source": 4
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 44,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 4
+        },
+        {
+          "method": "hidden_single",
+          "cell": 47,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            9
+          ],
+          "source": 5
+        },
+        {
+          "method": "hidden_single",
+          "cell": 58,
+          "removed": [
+            5,
+            6,
+            9
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 6
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 64,
+          "removed": [
+            4
+          ],
+          "remaining": [
+            2,
+            5,
+            6
+          ],
+          "source": 7
+        },
+        {
+          "method": "hidden_single",
+          "cell": 64,
+          "removed": [
+            5,
+            6
+          ],
+          "remaining": [
+            2
+          ],
+          "source": 7
+        },
+        {
+          "method": "hidden_single",
+          "cell": 69,
+          "removed": [
+            5,
+            6,
+            8
+          ],
+          "remaining": [
+            7
+          ],
+          "source": 7
+        },
+        {
+          "method": "hidden_single",
+          "cell": 70,
+          "removed": [
+            5,
+            6
+          ],
+          "remaining": [
+            8
+          ],
+          "source": 7
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 9,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            7
+          ],
+          "source": 9
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 18,
+          "removed": [
+            4,
+            5,
+            6
+          ],
+          "remaining": [
+            3,
+            7,
+            9
+          ],
+          "source": 9
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 54,
+          "removed": [
+            5,
+            6
+          ],
+          "remaining": [
+            7,
+            9
+          ],
+          "source": 9
+        },
+        {
+          "method": "hidden_single",
+          "cell": 18,
+          "removed": [
+            7,
+            9
+          ],
+          "remaining": [
+            3
+          ],
+          "source": 9
+        },
+        {
+          "method": "hidden_single",
+          "cell": 54,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            9
+          ],
+          "source": 9
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 19,
+          "removed": [
+            4,
+            5,
+            6
+          ],
+          "remaining": [
+            9
+          ],
+          "source": 10
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 20,
+          "removed": [
+            5,
+            6
+          ],
+          "remaining": [
+            7,
+            8
+          ],
+          "source": 11
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 56,
+          "removed": [
+            5,
+            6,
+            9
+          ],
+          "remaining": [
+            7
+          ],
+          "source": 11
+        },
+        {
+          "method": "hidden_single",
+          "cell": 20,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            8
+          ],
+          "source": 11
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 21,
+          "removed": [
+            3,
+            9
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": 12
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 13,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            6,
+            9
+          ],
+          "source": 13
+        },
+        {
+          "method": "hidden_single",
+          "cell": 13,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            9
+          ],
+          "source": 13
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 5,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            5,
+            8
+          ],
+          "source": 14
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 14,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            8
+          ],
+          "source": 14
+        },
+        {
+          "method": "hidden_single",
+          "cell": 68,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            6
+          ],
+          "source": 14
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 6,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            8
+          ],
+          "source": 15
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 24,
+          "removed": [
+            7,
+            9
+          ],
+          "remaining": [
+            5,
+            6,
+            8
+          ],
+          "source": 15
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 60,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": 15
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 7,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            5,
+            9
+          ],
+          "source": 16
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 25,
+          "removed": [
+            6,
+            8
+          ],
+          "remaining": [
+            4,
+            5,
+            9
+          ],
+          "source": 16
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 61,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            5,
+            9
+          ],
+          "source": 16
+        },
+        {
+          "method": "hidden_single",
+          "cell": 25,
+          "removed": [
+            5,
+            9
+          ],
+          "remaining": [
+            4
+          ],
+          "source": 16
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 17,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            6,
+            7
+          ],
+          "source": 17
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 26,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            6,
+            7
+          ],
+          "source": 17
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 5,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            5
+          ],
+          "source": 19
+        },
+        {
+          "method": "hidden_single",
+          "cell": 21,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            6
+          ],
+          "source": 19
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 24,
+          "removed": [
+            8
+          ],
+          "remaining": [
+            5,
+            6
+          ],
+          "source": 20
+        },
+        {
+          "method": "hidden_single",
+          "cell": 7,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            9
+          ],
+          "source": 20
+        },
+        {
+          "method": "naked_subset",
+          "cell": 24,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            5
+          ],
+          "source": {
+            "house": 20,
+            "size": 2,
+            "cells": [
+              17,
+              26
+            ],
+            "digits": [
+              6,
+              7
+            ]
+          }
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 67,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            5
+          ],
+          "source": 25
+        },
+        {
+          "method": "peer_elimination",
+          "cell": 61,
+          "removed": [
+            9
+          ],
+          "remaining": [
+            5
+          ],
+          "source": 26
+        },
+        {
+          "method": "hidden_single",
+          "cell": 60,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            6
+          ],
+          "source": 26
+        },
+        {
+          "method": "locked_candidate",
+          "cell": 17,
+          "removed": [
+            7
+          ],
+          "remaining": [
+            6
+          ],
+          "source": {
+            "sourceHouse": 18,
+            "targetHouse": 1,
+            "digit": 7
+          }
+        },
+        {
+          "method": "locked_candidate",
+          "cell": 26,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            7
+          ],
+          "source": {
+            "sourceHouse": 1,
+            "targetHouse": 20,
+            "digit": 6
+          }
+        },
+        {
+          "method": "locked_candidate",
+          "cell": 48,
+          "removed": [
+            6
+          ],
+          "remaining": [
+            5
+          ],
+          "source": {
+            "sourceHouse": 19,
+            "targetHouse": 12,
+            "digit": 6
+          }
+        },
+        {
+          "method": "locked_candidate",
+          "cell": 49,
+          "removed": [
+            5
+          ],
+          "remaining": [
+            6
+          ],
+          "source": {
+            "sourceHouse": 12,
+            "targetHouse": 22,
+            "digit": 5
+          }
+        }
+      ]
+    }
+  ]
+}

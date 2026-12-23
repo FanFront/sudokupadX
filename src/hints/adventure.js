@@ -19,7 +19,8 @@ import {diagonalSupport} from './diagonal.js';
 import {typedConstraints} from './constraint-data.js';
 import {findCombinedConstraintHint} from './constraint-propagation.js';
 import {hintImpact} from './priority.js';
-import {trustedGraphHint} from './trusted-graph.js';
+import {trustedGraphHint,verifiedGraphHint} from './trusted-graph.js';
+import {standardBoxDimensions} from './normalize-rules.js';
 
 const SIZES=new Set([4,6,9]);
 const whole=n=>Array.from({length:n},(_,i)=>i+1);
@@ -204,6 +205,23 @@ function gridsAndHouses(puzzle,typedRules=[]){
     if(cage?.unique!==true||!Array.isArray(cage.cells))continue;
     const cells=cage.cells.map(p=>point(p,rows,cols));
     if(cells.length<=9) add(cells,'unique',0,'题面指定的不重复组');
+  }
+  if(!houses.length&&Array.isArray(puzzle.hintRules)&&rows===cols&&SIZES.has(rows)){
+    const spec=standardBoxDimensions(rows);
+    if(spec){
+      const [bh,bw]=spec;
+      domains.fill(rows);
+      for(let i=0;i<rows;i++){
+        add(whole(rows).map(c=>i*cols+c-1),'row',rows,'标准数独第 '+(i+1)+' 行');
+        add(whole(rows).map(r=>(r-1)*cols+i),'column',rows,'标准数独第 '+(i+1)+' 列');
+      }
+      for(let r=0;r<rows;r+=bh)for(let c=0;c<cols;c+=bw){
+        add(Array.from({length:bh*bw},(_,j)=>(r+Math.floor(j/bw))*cols+c+j%bw),
+          'box',rows,'标准数独 · '+bh+'×'+bw+' 宫');
+      }
+      sectors.push({top:0,left:0,width:rows,height:cols,
+        title:rows+'×'+cols+' 数独',rules:'标准数独'});
+    }
   }
   return {domains,houses,sectors};
 }
@@ -1312,6 +1330,20 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
           ? (relevant||basic)
           : (basic&&relevant))));
   if(preferCombined)step=combined;
+  // On non-assumed boards (Tier 3–4), run verified candidate-graph patterns
+  // (XY-Wing, Skyscraper, Two-String Kite, W-Wing, Simple Colouring, Medusa, AIC)
+  // when simpler deductions found no placement or multi-cell elimination.
+  const currentImpact=step?hintImpact(step,notesAt(step.cell)):{rank:0,count:0};
+  if(!state.assumed&&tier>=3&&currentImpact.rank<2){
+    const graphStep=verifiedGraphHint(progress,{domains,houses},state,cols,Math.min(tier,4),focus,scopeSet);
+    if(graphStep){
+      const graphImpact=hintImpact(graphStep,notesAt(graphStep.cell));
+      if(!step||graphImpact.rank>currentImpact.rank||
+         (graphImpact.rank===currentImpact.rank&&graphImpact.count>currentImpact.count)){
+        step=graphStep;
+      }
+    }
+  }
   // Only designated entries may be filled under fog. Proofs can use
   // visible digits and executed deductions, never handwritten guesses.
   if(!trustNotes&&step?.remaining?.length!==1){

@@ -1,5 +1,6 @@
 // Browser and Android use this identical comparison for generator boards.
 import {variantProof} from './variant-search.js';
+import {normalizeRule} from './normalize-rules.js';
 export function classicProof(puzzle,progress){
   const n=puzzle.cols;
   if(![4,6,9].includes(n)||puzzle.rows!==n||!Array.isArray(puzzle.hintRules)||
@@ -20,6 +21,9 @@ export function classicProof(puzzle,progress){
     return Array.from({length:n},(_,k)=>k+1).filter(d=>!fixed.has(d));
   });
   const marks=progress.cells.map(c=>(c.center?.length?c.center:c.corner||[]).map(Number));
-  const rules=puzzle.hintRules.map(r=>r.type==='killer'?{...r,unique:true}:r);
+  const rules=puzzle.hintRules
+    .map(r=>normalizeRule(r,n,n))
+    .filter(Boolean)
+    .map(r=>r.type==='killer'?{...r,unique:true}:r);
   return variantProof(puzzle,houses,rules,{values,candidates,marks,creator:true});
 }

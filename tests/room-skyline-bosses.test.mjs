@@ -105,3 +105,18 @@ test('cleanup touches actual peers only and never promotes a handwritten singlet
   result.step.assumptionBased=true;
   assert.deepEqual(withPeerCleanup(puzzle,progress,result,primary),primary);
 });
+
+import {canPeerCleanup} from '../src/hints/peer-cleanup.js';
+test('canPeerCleanup and withPeerCleanup support fog-free 4x4/9x9 generator boards',()=>{
+  const puzzle={rows:4,cols:4,cells:Array.from({length:16},()=>({given:null})),hintRules:[]};
+  const progress={visible:Array(16).fill(true),cells:Array.from({length:16},()=>({value:null,center:['2','3'],corner:[]}))};
+  assert.equal(canPeerCleanup(puzzle,progress.visible,'created-1'),true);
+  const primary=[{index:0,value:'3',center:[],corner:[]}];
+  const result={status:'step',step:{cell:0,method:'hidden_single',removed:[2]}};
+  const batch=withPeerCleanup(puzzle,progress,result,primary);
+  assert.ok(batch.length>1);
+  // Any fogged cell must strictly disable cleanup.
+  progress.visible[15]=false;
+  assert.equal(canPeerCleanup(puzzle,progress.visible,'created-1'),false);
+  assert.deepEqual(withPeerCleanup(puzzle,progress,result,primary),primary);
+});

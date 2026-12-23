@@ -5,6 +5,7 @@ import {caveCounts,validChaos} from './boss-layout.js';
 // The compact SudokuPad SCL format frequently stores artwork only.
 import {missilePath} from './adventure-lines.js';
 import {blinkCells} from './blink.js';
+import {normalizeRule} from './normalize-rules.js';
 const TYPES=new Set([
   'hall_dot','hall_arrow','map_grid','map_book','map_coins','map_eye',
   'hot_arrow','hot_sandwich','recipe_sum','missile',
@@ -51,7 +52,8 @@ export function typedConstraints(puzzle,progress){
     ...(Array.isArray(puzzle.hintConstraints)?puzzle.hintConstraints:[])
   ].slice(0,4000);
   const constraints=[];
-  for(const raw of supplied){
+  for(const rawInput of supplied){
+    const raw=normalizeRule(rawInput,rows,cols);
     if(!raw||typeof raw!=='object')continue;
     const type=raw.type;
     if(!TYPES.has(type))continue;
@@ -162,10 +164,10 @@ export function typedConstraints(puzzle,progress){
       if(rows!==9||cols!==9||cells.length!==81||
          cells.some((cell,i)=>cell!==i))continue;
     }
-    if(['anti_knight_anchors','anti_kropki_black','anti_whisper_anchors']
-      .includes(type)&&(rows!==9||cols!==9))continue;
+    if(['anti_knight_anchors','anti_whisper_anchors']
+      .includes(type)&&(rows!==cols||![4,6,9].includes(rows)))continue;
     if(type==='anti_kropki_black'&&
-       (cells.length!==81||cells.some((v,i)=>v!==i)))continue;
+       (rows!==9||cols!==9||cells.length!==81||cells.some((v,i)=>v!==i)))continue;
     if(type==='shared_ten'){
       if(rows!==9||cols!==9||!Array.isArray(raw.divisors)||raw.divisors.length!==cells.length||
         !raw.divisors.every(d=>[1,2,4,8].includes(d))||
