@@ -1,6 +1,6 @@
 // Project only the clues needed for the opening. These deductions are
 // checked against the live solver before they can become an edit.
-import {iceEndpoints} from './iceEndpoints.js';
+import {ice,endpointProof} from './iceEndpoints.js';
 import {iceRoutes} from './iceRoutes.js';
 
 const page=(cells,text,traces)=>({kind:'deduction',cells,text,traces});
@@ -12,29 +12,8 @@ const ordered=(marks,i)=>marks.indexOf(i)+1;
 
 // Every row contributes exactly one waypoint. Counting a whole row
 // before/after a turn bounds its rank without choosing its precise cell.
-export const ice='.1..3.2.11.2...131.1.1.12.1.1....111.....3..1.2.111121.1.1....121...1.......111..'.split('').map(x=>+x||0);
+export {ice};
 const dry=ice.flatMap((v,i)=>v?[]:[i]);
-function endpointProof(){
-  const ends=iceEndpoints.map(pair=>pair[1]);
-  const ninth=dry.filter(i=>i%9===8),sixth=dry.filter(i=>Math.floor(i/9)===5);
-  const second=dry.filter(i=>i%9===1);
-  // These deductions require specific houses, but no completed route.
-  if(!iceEndpoints.every(([a])=>a===0)||!same(ends,[70,71,79,80])||
-     !same(ninth,[71,80])||!same(sixth,[45,47])||!same(second,[10,37,73]))return;
-  const candidates=ends.filter(i=>ninth.includes(i));
-  const box=i=>Math.floor(i/27)*3+Math.floor(i%9/3);
-  const forced=second.filter(i=>box(i)!==box(0)&&!sixth.every(j=>box(j)===box(i)));
-  if(forced.length!==1)return;
-  const remaining=candidates.filter(i=>Math.floor(i/9)!==Math.floor(forced[0]/9));
-  if(remaining.length!==1)return;
-  return {pair:[0,remaining[0]],steps:[
-    page([0,...ends],'先检查冰道能否走遍非冰格、各段的和有没有重叠范围，并排除两端同行、同列或同宫的走法。程序筛出一端在 R1C1，另一端在右下宫这四格之一。'),
-    page(ends,'两个端点都是路径点。第 9 列只有 R8C9 和 R9C9 是非冰格，必选其一。它占了右下宫的名额，排除 R8C8、R9C8。'),
-    page([0,...second],'再看第 2 列的三个非冰格。左上宫已有端点 R1C1，排除 R2C2。'),
-    page([0,...sixth,37],'第 6 行的非冰格都在左中宫，且第 1 列已有 R1C1。R6C3 占了左中宫的名额，排除 R5C2。'),
-    page([...second,80,71],'第 2 列只剩 R9C2。第 9 行已有路径点，不能再选 R9C9，另一端只能在 R8C9。起终方向还没确定。')
-  ]};
-}
 const endpoints=endpointProof();
 function waypointRows(pair){
   const fixed=new Set(pair);
@@ -98,7 +77,7 @@ function iceOpening(){
     page([71,0],'右下宫五格只能用 1～5。端点只能是 1 或 9，R8C9 在五格段内，所以是起点。')
   ];
   const result=[
-    {cell:71,digit:1,label:'确定每段的和',steps:detail},
+    {cell:71,digit:1,label:'确定每段的和',steps:detail,checks:endpoints.checks},
     {cell:0,digit:9,label:'确定终点',steps:[page([0,71],'两个端点分别是 1 和 9。R8C9 已经是起点，另一个端点 R1C1 必须是 9。')]}
   ];
   // Verify the row groups against the structural route data. Keep the
@@ -265,7 +244,7 @@ const openings={'stalking-the-freezer':iceOpening(),'through-the-ringer':hookOpe
 export const iceSurvivors=openings['stalking-the-freezer'].at(-1)?.survivors||[];
 
 const prompts={
-  71:'先看第 9 列和第 2 列，哪些非冰格能当路径点？',
+  71:'右下宫有几条跨宫通道？再看 R2C2 所在段最多能有几格。',
   0:'回到另一端，按路径点顺序判断它的数字。',
   25:'每行只数一个路径点。试从终点倒数，哪些转弯来得太早？',
   73:'对照左下宫和第 3 列，看看哪些数字对能凑齐段和。',
@@ -282,7 +261,7 @@ export function openingHint(key,start,board,focus){
   // start proof without asking the player to enter the start first.
   if(key==='stalking-the-freezer'&&focus===0&&first?.cell===71&&board[71]===1){
     const end=openings[key][1];
-    first={...end,steps:[...first.steps,...end.steps]};
+    first={...end,checks:first.checks,steps:[...first.steps,...end.steps]};
   }
   if(!first||focus>=0&&focus!==first.cell)return;
   const {cell,digit,label,steps,checks=[]}=first;

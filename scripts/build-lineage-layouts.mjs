@@ -1,5 +1,6 @@
 // Generate candidate geometries from public clues alone. No puzzle input,
 // stored solution or player progress is available to this script.
+import { ice, endpointProof } from "../src/hints/iceEndpoints.js";
 import { writeFileSync } from "node:fs";
 function save(name, rows) {
   const file = new URL("../src/hints/" + name + ".js", import.meta.url);
@@ -29,6 +30,7 @@ function save(name, rows) {
       }
     }
     if (end) {
+      if (pair && i !== pair[1]) return;
       let j = path[0];
       if (j > i || i % 9 === j % 9 || box(i) === box(j) || Math.floor(i / 9) === Math.floor(j / 9)) return;
       let l = seg.length, sum = seg.reduce((n, x) => n + ice[x], 0);
@@ -53,7 +55,6 @@ function save(name, rows) {
     path.pop();
     seen[i] = 0;
   };
-  const ice = ".1..3.2.11.2...131.1.1.12.1.1....111.....3..1.2.111121.1.1....121...1.......111..".split("").map((x) => +x || 0);
   const all = ice.map((_, i) => i).filter((i) => !ice[i]), box = (i) => Math.floor(i / 27) * 3 + Math.floor(i % 9 / 3);
   let grid = ice.map((_, i) => [-9, 9, -1, 1].flatMap((d) => {
     let j = i + d;
@@ -61,15 +62,8 @@ function save(name, rows) {
     return j >= 0 && j < 81 && (Math.abs(d) > 1 || Math.floor(i / 9) === Math.floor(j / 9)) ? [j] : [];
   }));
   let path = [], seen = [], paths = [];
-  for (let i of all) walk(i, 1, 45, [i]);
-  // Keep the endpoint candidates before applying the one-waypoint-per-house
-  // rule. The guide can then explain the exclusions without using the answer.
-  const endpoints = new Map();
-  for (const path of paths) {
-    const pair = [path[0], path.at(-1)];
-    endpoints.set(pair.join(), pair);
-  }
-  save("iceEndpoints", [...endpoints.values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]));
+  const pair = endpointProof()?.pair;
+  for (const i of pair ? [pair[0]] : all) walk(i, 1, 45, [i]);
   const results = [];
   for (const path2 of paths) {
     let add = function(k, r, c, b, list) {
