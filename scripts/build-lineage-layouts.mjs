@@ -62,6 +62,14 @@ function save(name, rows) {
   }));
   let path = [], seen = [], paths = [];
   for (let i of all) walk(i, 1, 45, [i]);
+  // Keep the endpoint candidates before applying the one-waypoint-per-house
+  // rule. The guide can then explain the exclusions without using the answer.
+  const endpoints = new Map();
+  for (const path of paths) {
+    const pair = [path[0], path.at(-1)];
+    endpoints.set(pair.join(), pair);
+  }
+  save("iceEndpoints", [...endpoints.values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]));
   const results = [];
   for (const path2 of paths) {
     let add = function(k, r, c, b, list) {

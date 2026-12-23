@@ -1,5 +1,6 @@
 // Project only the clues needed for the opening. These deductions are
 // checked against the live solver before they can become an edit.
+import {iceEndpoints} from './iceEndpoints.js';
 import {iceRoutes} from './iceRoutes.js';
 
 const page=(cells,text,traces)=>({kind:'deduction',cells,text,traces});
@@ -12,14 +13,37 @@ const ordered=(marks,i)=>marks.indexOf(i)+1;
 // Every row contributes exactly one waypoint. Counting a whole row
 // before/after a turn bounds its rank without choosing its precise cell.
 export const ice='.1..3.2.11.2...131.1.1.12.1.1....111.....3..1.2.111121.1.1....121...1.......111..'.split('').map(x=>+x||0);
-function waypointRows(ice){
-  const cells=ice.flatMap((v,i)=>v?[]:[i]);
+const dry=ice.flatMap((v,i)=>v?[]:[i]);
+function endpointProof(){
+  const ends=iceEndpoints.map(pair=>pair[1]);
+  const ninth=dry.filter(i=>i%9===8),sixth=dry.filter(i=>Math.floor(i/9)===5);
+  const second=dry.filter(i=>i%9===1);
+  // These deductions require specific houses, but no completed route.
+  if(!iceEndpoints.every(([a])=>a===0)||!same(ends,[70,71,79,80])||
+     !same(ninth,[71,80])||!same(sixth,[45,47])||!same(second,[10,37,73]))return;
+  const candidates=ends.filter(i=>ninth.includes(i));
+  const box=i=>Math.floor(i/27)*3+Math.floor(i%9/3);
+  const forced=second.filter(i=>box(i)!==box(0)&&!sixth.every(j=>box(j)===box(i)));
+  if(forced.length!==1)return;
+  const remaining=candidates.filter(i=>Math.floor(i/9)!==Math.floor(forced[0]/9));
+  if(remaining.length!==1)return;
+  return {pair:[0,remaining[0]],steps:[
+    page([0,...ends],'先检查冰道能否走遍非冰格、各段的和有没有重叠范围，并排除两端同行、同列或同宫的走法。程序筛出一端在 R1C1，另一端在右下宫这四格之一。'),
+    page(ends,'两个端点都是路径点。第 9 列只有 R8C9 和 R9C9 是非冰格，必选其一。它占了右下宫的名额，排除 R8C8、R9C8。'),
+    page([0,...second],'再看第 2 列的三个非冰格。左上宫已有端点 R1C1，排除 R2C2。'),
+    page([0,...sixth,37],'第 6 行的非冰格都在左中宫，且第 1 列已有 R1C1。R6C3 占了左中宫的名额，排除 R5C2。'),
+    page([...second,80,71],'第 2 列只剩 R9C2。第 9 行已有路径点，不能再选 R9C9，另一端只能在 R8C9。起终方向还没确定。')
+  ]};
+}
+const endpoints=endpointProof();
+function waypointRows(pair){
+  const fixed=new Set(pair);
   const units=[i=>Math.floor(i/9),i=>i%9,i=>Math.floor(i/27)*3+Math.floor(i%9/3)];
-  const fixed=new Set([0,71]);
+
   let available;
   for(let size=-1;size!==fixed.size;){
     size=fixed.size;
-    available=cells.filter(i=>fixed.has(i)||![...fixed].some(j=>units.some(f=>f(i)===f(j))));
+    available=dry.filter(i=>fixed.has(i)||![...fixed].some(j=>units.some(f=>f(i)===f(j))));
     for(const unit of units)for(let n=0;n<9;n++){
       const spots=available.filter(i=>unit(i)===n);
       if(spots.length===1)fixed.add(spots[0]);
@@ -27,7 +51,7 @@ function waypointRows(ice){
   }
   return Array.from({length:9},(_,n)=>available.filter(i=>units[0](i)===n));
 }
-const rows=waypointRows(ice);
+const rows=waypointRows(endpoints?.pair);
 const tracesFor=route=>route.segments.slice().reverse().map(s=>s.slice().reverse());
 export function iceRank(route,cell){
   const path=tracesFor(route).flat(),at=path.indexOf(cell);
@@ -60,14 +84,14 @@ function iceOpening(){
   // assignment, selected route or winning orientation is stored here.
   const lastBox=iceRoutes.map(r=>r.segments.find(s=>s.length===5&&s.includes(71)&&
     s.every(i=>[60,61,69,70,71,79,80].includes(i))));
-  if(lastBox.some(s=>!s)||!iceRoutes.every(r=>pairColumn.every(pair=>contains(r,pair))&&
+  if(!endpoints||lastBox.some(s=>!s)||!iceRoutes.every(r=>pairColumn.every(pair=>contains(r,pair))&&
      r.marks.every(m=>m[0]===0&&m[8]===71)))return [];
   const alternatives=[...new Map(lastBox.map(s=>[s.slice().sort().join(),s])).values()];
   const minimum=1+2+3+4+5,maximum=(9+8+7+6)/2;
   const routes=iceRoutes.filter(r=>r.total>=minimum&&r.total<=maximum);
   const detail=[
-    page([0,71],'把穿过冰面的直线连成一条边。每个非冰格都要经过一次，只有两个端点能只接一条边。'),
-    page([0,71],'按非冰格连通、每行列宫各一个路径点、各宫段可达到的和筛选，剩 '+iceRoutes.length+' 种路线与段和组合。端点都在 R1C1 和 R8C9，方向待定。'),
+    page([0,2,18],'从 R1C1 可以直穿冰面到 R1C3 或 R3C1。每个非冰格恰好经过一次，两端各接一条边，其余非冰格各接两条。',[[0,1,2],[0,9,18]]),
+    ...endpoints.steps,
     ...alternatives.map((s,k)=>page(s,'右下宫的走法 '+(k+1)+'。这段经过五个非冰格，同宫互异，至少是 1＋2＋3＋4＋5＝15。',[s])),
     page(pairColumn.flat(),'第 3 列有两段，每段都是两个非冰格。四个数同列互异，最多 9＋8＋7＋6＝30。',pairColumn),
     page(pairColumn.flat(),'两段等和，每段至多 30÷2＝15。结合右下宫的下限，每段恰好是 15，第 3 列这四格用完 6、7、8、9。',pairColumn),
@@ -241,7 +265,7 @@ const openings={'stalking-the-freezer':iceOpening(),'through-the-ringer':hookOpe
 export const iceSurvivors=openings['stalking-the-freezer'].at(-1)?.survivors||[];
 
 const prompts={
-  71:'比较右下宫五格段的最小和与第 3 列两段的最大和。',
+  71:'先看第 9 列和第 2 列，哪些非冰格能当路径点？',
   0:'回到另一端，按路径点顺序判断它的数字。',
   25:'每行只数一个路径点。试从终点倒数，哪些转弯来得太早？',
   73:'对照左下宫和第 3 列，看看哪些数字对能凑齐段和。',

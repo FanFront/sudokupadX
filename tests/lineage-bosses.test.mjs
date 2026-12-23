@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {readScl} from '../scripts/read-scl.mjs';
 import {iceRank,iceSurvivors} from '../src/hints/lineage-openings.js';
+import {iceEndpoints} from '../src/hints/iceEndpoints.js';
 import {iceRoutes} from '../src/hints/iceRoutes.js';
 import {approaches,grouping,reach} from '../src/hints/galaxy-reach.js';
 import {galaxyLayouts} from '../src/hints/galaxyLayouts.js';
@@ -57,6 +58,31 @@ test('contradictory player digits stop the hint without touching the board',()=>
   assert.deepEqual(verifiedUpdates(p,g,result),[]);
   assert.deepEqual(g,before);
 });
+test('freezer endpoints follow from the dry waypoint houses before segment arithmetic',()=>{
+  const key='stalking-the-freezer';
+  const {input,puzzle:p,progress:g}=fixture(key);
+  const icy=new Set(readScl(input.trim()).data.o.map(({ct:[r,c]})=>9*Math.floor(r)+Math.floor(c)));
+  const dry=Array.from({length:81},(_,i)=>i).filter(i=>!icy.has(i));
+  assert.deepEqual(iceEndpoints,[[0,70],[0,71],[0,79],[0,80]]);
+  // Independently check every choice of one dry cell per row, column and box.
+  function possible(pair,r=0,cols=0,boxes=0){
+    if(r===9)return true;
+    const end=pair.find(i=>Math.floor(i/9)===r);
+    return dry.some(i=>{
+      if(Math.floor(i/9)!==r||(end!=null&&i!==end))return false;
+      const c=1<<(i%9),b=1<<(Math.floor(i/27)*3+Math.floor(i%9/3));
+      return !(cols&c)&&!(boxes&b)&&possible(pair,r+1,cols|c,boxes|b);
+    });
+  }
+  assert.deepEqual(iceEndpoints.filter(pair=>possible(pair)),[[0,71]]);
+  const {steps}=bossHint(key,p,g,typedConstraints(p,g),-1,1).step.walks[0];
+  assert.deepEqual(steps.slice(1,6).map(e=>e.cells),[
+    [0,70,71,79,80],[70,71,79,80],[0,10,37,73],[0,45,47,37],[10,37,73,80,71]
+  ]);
+  assert.match(steps[5].text,/R9C2.*R9C9.*R8C9/);
+  assert.ok(steps.slice(0,6).every(e=>e.kind==='deduction'&&!e.waypoints&&!e.text.includes('起点')));
+});
+
 test('ice routes visit every dry cell once and turn only on dry cells',()=>{
   const {input}=fixture('stalking-the-freezer');
   const ice=new Set(readScl(input.trim()).data.o.map(({ct:[r,c]})=>9*Math.floor(r)+Math.floor(c)));
