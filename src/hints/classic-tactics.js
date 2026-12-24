@@ -45,7 +45,8 @@ export function runCandidates(puzzle,progress,houses,domains,trustNotes=false,ac
     const ruleCells=new Set(activeRules.flatMap(rule=>rule.cells||[]));
     for(let i=0;i<total;i++){
       if(!isVisible(progress,i)||values[i]||(!domains[i]&&!ruleCells.has(i)))continue;
-      const marks=noteDigits(progress.cells[i],domains[i]||9);
+      const center=progress.cells[i]?.center;
+      const marks=Array.isArray(center)&&center.length?noteDigits({center},domains[i]||9):[];
       if(!marks.length)continue;
       assumed=true;
       const legal=domains[i]?candidates[i]||[]:whole(9);

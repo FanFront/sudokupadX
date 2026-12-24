@@ -25,11 +25,11 @@ test('hint preferences return defaults when storage is absent or corrupt',()=>{
 
 test('hint preferences persist valid updates and sanitize invalid values',()=>{
   const store=memoryStorage();
-  const updated=writeHintPreferences(store,{tier:3,cleanup:false,showProofLines:false,defaultScope:'box'});
-  assert.deepEqual(updated,{tier:3,cleanup:false,showProofLines:false,defaultScope:'box'});
+  const updated=writeHintPreferences(store,{tier:3,cleanup:false,showProofLines:false,defaultScope:'box',trustNotes:false});
+  assert.deepEqual(updated,{tier:3,cleanup:false,showProofLines:false,defaultScope:'box',trustNotes:false});
   assert.deepEqual(readHintPreferences(store),updated);
 
-  const sanitized=writeHintPreferences(store,{tier:99,cleanup:'yes',showProofLines:1,defaultScope:'diagonal'});
+  const sanitized=writeHintPreferences(store,{tier:99,cleanup:'yes',showProofLines:1,defaultScope:'diagonal',trustNotes:'yes'});
   assert.deepEqual(sanitized,DEFAULT_HINT_PREFS);
   assert.deepEqual(readHintPreferences(store),DEFAULT_HINT_PREFS);
 });

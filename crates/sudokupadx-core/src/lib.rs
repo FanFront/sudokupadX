@@ -745,6 +745,11 @@ impl Session {
     }
     /// Capture a read-only, immutable snapshot for an off-thread hint solve.
     pub fn hint_input(&self) -> Result<(usize,Vec<u8>,Vec<creator::Rule>,Vec<Vec<u8>>),String> {
+        self.hint_input_for_mode(false)
+    }
+    /// Capture a hint snapshot; when `trust_notes` is true, read ONLY center
+    /// notes so intentionally partial Snyder corner marks never act as domains.
+    pub fn hint_input_for_mode(&self,trust_notes:bool) -> Result<(usize,Vec<u8>,Vec<creator::Rule>,Vec<Vec<u8>>),String> {
         let n=self.puzzle.rows;
         if self.puzzle.cols!=n || !matches!(n,4|6|9) {
             return Err("提示只适用于标准 4×4、6×6、9×9 棋盘".into());
@@ -765,13 +770,11 @@ impl Session {
                     .ok_or_else(||"当前棋盘含有非数字内容，无法使用数独提示".to_owned()),
             }
         }).collect::<Result<Vec<_>,_>>()?;
-        // A nonempty center note set (or corner notes when center notes are
-        // absent) records candidates the player has already considered. It is
-        // only used to find useful hints, never to prove a deduction: pencil
-        // marks can be incomplete or mistaken.
+        // In non-trust mode, center notes (or fallback corner notes) only skip
+        // duplicate hints. In trust_notes mode, only center notes define domains.
         let notes=self.cells.iter().enumerate().map(|(i,played)|{
             if grid[i]!=0{return Vec::new();}
-            let marks=if played.center.is_empty(){&played.corner}else{&played.center};
+            let marks=if trust_notes || !played.center.is_empty(){&played.center}else{&played.corner};
             let mut digits=marks.iter().filter_map(|mark|
                 mark.parse::<u8>().ok().filter(|&digit|digit>=1&&digit<=n as u8)
             ).collect::<Vec<_>>();

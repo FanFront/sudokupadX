@@ -99,11 +99,12 @@ fn restore_progress(
 async fn hint_step(
     tier: u8, trust_notes:Option<bool>, scope_cells:Option<Vec<usize>>, state: State<'_, AppState>
 ) -> Result<sudokupadx_core::creator::HintResponse, String> {
-    let (n, grid, rules, notes)=with_session(&state, |session|session.hint_input())?;
+    let trust=trust_notes.unwrap_or(false);
+    let (n, grid, rules, notes)=with_session(&state, |session|session.hint_input_for_mode(trust))?;
     tauri::async_runtime::spawn_blocking(move || {
         let scope=scope_cells.as_deref().filter(|s|!s.is_empty());
         sudokupadx_core::creator::next_hint_scoped(
-            n,&grid,&rules,tier,&notes,None,trust_notes.unwrap_or(false),scope)
+            n,&grid,&rules,tier,&notes,None,trust,scope)
     }).await.map_err(|error|format!("提示计算中断：{error}"))?
 }
 
@@ -113,11 +114,12 @@ async fn hint_step(
 async fn hint_step_focus(
     tier:u8, focus:String, trust_notes:Option<bool>, scope_cells:Option<Vec<usize>>, state:State<'_, AppState>
 ) -> Result<sudokupadx_core::creator::HintResponse,String> {
-    let (n,grid,rules,notes)=with_session(&state,|session|session.hint_input())?;
+    let trust=trust_notes.unwrap_or(false);
+    let (n,grid,rules,notes)=with_session(&state,|session|session.hint_input_for_mode(trust))?;
     tauri::async_runtime::spawn_blocking(move || {
         let scope=scope_cells.as_deref().filter(|s|!s.is_empty());
         sudokupadx_core::creator::next_hint_scoped(
-            n,&grid,&rules,tier,&notes,Some(&focus),trust_notes.unwrap_or(false),scope)
+            n,&grid,&rules,tier,&notes,Some(&focus),trust,scope)
     }).await.map_err(|error|format!("专项提示计算中断：{error}"))?
 }
 

@@ -595,66 +595,120 @@ impl Solver {
         }
         Ok(())
     }
-    fn houses(&mut self)->Result<bool,String>{
+    fn peer_eliminate_pass(&mut self)->Result<bool,String>{
+        let snapshot=self.masks.clone();
         let mut changed=false;
         for house in self.units.clone(){
             let mut seen=0;
             for &i in &house {
-                if count(self.masks[i])==1{
-                    if seen&self.masks[i]!=0{return Err("数独某行列宫出现重复数字".into());}
-                    seen|=self.masks[i];
+                if count(snapshot[i])==1{
+                    if seen&snapshot[i]!=0{return Err("数独某行列宫出现重复数字".into());}
+                    seen|=snapshot[i];
                 }
             }
             for &i in &house{
-                if count(self.masks[i])>1{
+                if count(snapshot[i])>1 && (self.masks[i]&seen)!=0 {
                     self.reason=house.iter().copied().filter(|&other|
-                        count(self.masks[other])==1 &&
-                        self.masks[other]&self.masks[i]!=0).collect();
+                        count(snapshot[other])==1 &&
+                        snapshot[other]&self.masks[i]!=0).collect();
                     changed|=self.reduce(i,!seen,"peer_elimination")?;
-                }
-            }
-            for d in 1..=self.n as u8{
-                let positions:Vec<_>=house.iter().copied()
-                    .filter(|&i|self.masks[i]&bit(d)!=0).collect();
-                if positions.is_empty(){return Err("某个数字没有候选位置".into());}
-                if positions.len()==1{
-                    self.reason=house.clone();
-                    changed|=self.reduce(positions[0],bit(d),"hidden_single")?;
                 }
             }
         }
         Ok(changed)
+    }
+    fn hidden_single_pass(&mut self)->Result<bool,String>{
+        let snapshot=self.masks.clone();
+        for house in &self.units {
+            let mut seen=0;
+            for &i in house {
+                if count(snapshot[i])==1{
+                    if seen&snapshot[i]!=0{return Err("数独某行列宫出现重复数字".into());}
+                    seen|=snapshot[i];
+                }
+            }
+        }
+        let n=self.n;
+        let mut claimed:Vec<Option<u8>>=vec![None;n*n];
+        let mut found:Vec<(usize,u8,Vec<usize>)>=Vec::new();
+        // Scan boxes first, then rows, then columns so box hidden singles
+        // are reported with their box as the witness house.
+        let order=(2*n..self.units.len()).chain(0..n).chain(n..2*n);
+        for u_idx in order {
+            let house=&self.units[u_idx];
+            for d in 1..=n as u8{
+                let mut hit_count=0usize;
+                let mut only_cell=0usize;
+                for &i in house {
+                    if snapshot[i]&bit(d)!=0 {
+                        hit_count+=1;
+                        only_cell=i;
+                    }
+                }
+                if hit_count==0{return Err("某个数字没有候选位置".into());}
+                if hit_count==1 && count(snapshot[only_cell])>1 {
+                    if let Some(prev)=claimed[only_cell] {
+                        if prev!=d {return Err("候选数字无解".into());}
+                    } else {
+                        claimed[only_cell]=Some(d);
+                        found.push((only_cell,d,house.clone()));
+                    }
+                }
+            }
+        }
+        found.sort_by_key(|(c,_,_)|*c);
+        let mut changed=false;
+        for (cell,d,house) in found {
+            self.reason=house;
+            changed|=self.reduce(cell,bit(d),"hidden_single")?;
+        }
+        Ok(changed)
+    }
+    fn houses(&mut self)->Result<bool,String>{
+        let a=self.peer_eliminate_pass()?;
+        let b=self.hidden_single_pass()?;
+        Ok(a||b)
     }
     fn subsets(&mut self)->Result<bool,String>{
         let mut changed=false;
         for house in self.units.clone(){
             let unsolved:Vec<_>=house.iter().copied()
                 .filter(|&i|count(self.masks[i])>1).collect();
-            // All 9×9 naked/hidden N-subsets, not only pairs and triples.
-            // N=8 is meaningful as the dual of a hidden single; on 4×4
-            // and 6×6 boards the maximum follows their actual domain.
-            for size in 2..self.n {
-                for selected in combinations(&unsolved,size){
-                    let union=selected.iter().fold(0,|a,&i|a|self.masks[i]);
-                    if count(union)!=size as u32 {continue;}
-                    for &cell in &house {
-                        if !selected.contains(&cell) {
-                            self.reason=selected.clone();
-                            changed|=self.reduce(cell,!union,"naked_subset")?;
+            if unsolved.len()>=3 {
+                // All 9×9 naked/hidden N-subsets, not only pairs and triples.
+                // N=8 is meaningful as the dual of a hidden single; on 4×4
+                // and 6×6 boards the maximum follows their actual domain.
+                for size in 2..unsolved.len() {
+                    for selected in combinations(&unsolved,size){
+                        let union=selected.iter().fold(0,|a,&i|a|self.masks[i]);
+                        if count(union)!=size as u32 {continue;}
+                        for &cell in &unsolved {
+                            if !selected.contains(&cell) && (self.masks[cell]&union)!=0 {
+                                self.reason=selected.clone();
+                                changed|=self.reduce(cell,!union,"naked_subset")?;
+                            }
                         }
                     }
                 }
-                let all:Vec<usize>=(1..=self.n).collect();
-                for chosen in combinations(&all,size){
-                    let union=chosen.iter().fold(0,|a,&d|a|bit(d as u8));
-                    let locations:Vec<_>=house.iter().copied()
-                        .filter(|&i|self.masks[i]&union!=0).collect();
-                    if locations.len()!=size||chosen.iter().any(|&d|
-                        !locations.iter().any(|&i|self.masks[i]&bit(d as u8)!=0))
-                        {continue;}
-                    for &cell in &locations{
-                        self.reason=locations.clone();
-                        changed|=self.reduce(cell,union,"hidden_subset")?;
+                let solved_digits=house.iter().copied()
+                    .filter(|&i|count(self.masks[i])==1)
+                    .fold(0u16,|a,i|a|self.masks[i]);
+                let unplaced:Vec<usize>=(1..=self.n)
+                    .filter(|&d|solved_digits&bit(d as u8)==0).collect();
+                for size in 2..unsolved.len().min(unplaced.len()) {
+                    for chosen in combinations(&unplaced,size){
+                        let union=chosen.iter().fold(0,|a,&d|a|bit(d as u8));
+                        let locations:Vec<_>=unsolved.iter().copied()
+                            .filter(|&i|self.masks[i]&union!=0).collect();
+                        if locations.len()!=size||chosen.iter().any(|&d|
+                            locations.iter().filter(|&&i|self.masks[i]&bit(d as u8)!=0).count()<2)
+                            {continue;}
+                        for &cell in &locations{
+                            if (self.masks[cell]&!union)!=0 {
+                                self.reason=locations.clone();
+                                changed|=self.reduce(cell,union,"hidden_subset")?;
+                            }
+                        }
                     }
                 }
             }
@@ -666,12 +720,13 @@ impl Solver {
                 if common.len()<2||common.len()>=self.n {continue;}
                 for (source,dest) in [(a,b),(b,a)]{
                     for digit in 1..=self.n as u8{
+                        if self.units[source].iter().any(|&i|self.masks[i]==bit(digit)) {continue;}
                         let positions:Vec<_>=self.units[source].iter().copied()
                             .filter(|&i|self.masks[i]&bit(digit)!=0).collect();
-                        if positions.is_empty()||
+                        if positions.len()<2||
                            !positions.iter().all(|p|common.contains(p)){continue;}
                         for cell in self.units[dest].clone(){
-                            if !common.contains(&cell){
+                            if !common.contains(&cell) && (self.masks[cell]&bit(digit))!=0 {
                                 self.reason=positions.clone();
                                 changed|=self.reduce(cell,!bit(digit),"locked_candidate")?;
                             }
@@ -1170,6 +1225,214 @@ pub fn next_hint_scoped(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
     next_hint_mode(n,grid,rules,tier,notes,focus,trust_notes,scope)
 }
 
+fn matches_focus(key:&str,method:&str)->bool {
+    match method {
+        "chain"=>matches!(key,"x_chain"|"xy_chain"|"aic"),
+        "colour"=>matches!(key,"simple_coloring"|"medusa_wrap"|"medusa_trap"),
+        _=>key==method,
+    }
+}
+
+fn pick_best_wave_step(raw_steps:&[Step],grid:&[u8],notes:&[Vec<u8>],
+    focus:Option<&str>,scope:Option<&[usize]>,trust_notes:bool) -> Option<(bool,Step)> {
+    if raw_steps.is_empty() {return None;}
+    let mut options=batch_trace_steps(raw_steps);
+    if let Some(method)=focus {
+        options.retain(|step|matches_focus(&step.method,method) && step.proof.is_some());
+    }
+    if let Some(scope_cells)=scope {
+        options=options.iter()
+            .filter_map(|step|scope_step(step,scope_cells,notes))
+            .collect();
+    }
+    let mut best:Option<((u8,u8,u8,usize,usize),&Step)>=None;
+    for (index,step) in options.iter().enumerate() {
+        if grid[step.cell]!=0 {continue;}
+        let (any_marked,count)=step_actionable_metrics(step,notes);
+        let placement=step.remaining.len()==1 && step.method!="search_contradiction"
+            && (trust_notes || step.before.len()>1);
+        if !placement && count==0 {continue;}
+        let category=if placement {3}else if count>=2 {2}else {1};
+        let actionable=placement || any_marked;
+        let eff_count=if placement {1}else {count};
+        let rank=(actionable as u8,category,5-level_of(&step.method),eff_count,usize::MAX-index);
+        if best.as_ref().is_none_or(|(prior,_)|rank>*prior) {
+            best=Some((rank,step));
+        }
+    }
+    best.map(|((act,_,_,_,_),step)|(act!=0,step.clone()))
+}
+
+fn has_wave_placement(raw_steps:&[Step],trust_notes:bool)->bool {
+    raw_steps.iter().any(|s|
+        s.remaining.len()==1 && s.method!="search_contradiction"
+            && (trust_notes || s.before.len()>1))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn inspect_wave(raw:&[Step],grid:&[u8],notes:&[Vec<u8>],focus:Option<&str>,
+    scope:Option<&[usize]>,trust_notes:bool,
+    any_trace_steps:&mut bool,actionable_pick:&mut Option<Step>,
+    fallback_pick:&mut Option<Step>,solver_trace:&mut bool) {
+    if !raw.is_empty() {*any_trace_steps=true;}
+    if actionable_pick.is_none() {
+        if let Some((is_actionable,step))=pick_best_wave_step(raw,grid,notes,focus,scope,trust_notes) {
+            if is_actionable {
+                *actionable_pick=Some(step);
+                *solver_trace=false;
+            } else if fallback_pick.is_none() {
+                *fallback_pick=Some(step);
+            }
+        }
+    }
+    if actionable_pick.is_none() && focus.is_none() && has_wave_placement(raw,trust_notes) {
+        *solver_trace=false;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_hint_waves(solver:&mut Solver,grid:&[u8],notes:&[Vec<u8>],
+    focus:Option<&str>,scope:Option<&[usize]>,trust_notes:bool,
+    wave0_prefix:Vec<Step>) -> Result<(Option<Step>,Option<Step>,bool,bool),String> {
+    let any_notes=notes.iter().any(|m|!m.is_empty());
+    let mut actionable_pick:Option<Step>=None;
+    let mut fallback_pick:Option<Step>=None;
+    let mut any_trace_steps=false;
+
+    for iteration in 0..150 {
+        let mut changed;
+        if iteration==0 {
+            let p_changed=solver.peer_eliminate_pass()?;
+            let raw_peer=std::mem::take(&mut solver.steps);
+            let h_changed=solver.hidden_single_pass()?;
+            let hs_steps=std::mem::take(&mut solver.steps);
+            changed=p_changed||h_changed;
+            if solver.trace || !raw_peer.is_empty() || !hs_steps.is_empty() || !wave0_prefix.is_empty() {
+                let mut wave0=wave0_prefix.clone();
+                if !trust_notes && focus.is_none() {
+                    if !raw_peer.is_empty() {any_trace_steps=true;}
+                } else {
+                    wave0.extend(raw_peer);
+                }
+                wave0.extend(hs_steps);
+                inspect_wave(&wave0,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+        } else {
+            let p_changed=solver.peer_eliminate_pass()?;
+            let h_changed=solver.hidden_single_pass()?;
+            changed=p_changed||h_changed;
+            let raw=std::mem::take(&mut solver.steps);
+            inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+        }
+
+        for rule in solver.rules.clone() {
+            solver.reason=rule.cells.clone();
+            changed|=solver.rule(&rule)?;
+        }
+        let rule_steps=std::mem::take(&mut solver.steps);
+        inspect_wave(&rule_steps,grid,notes,focus,scope,trust_notes,
+            &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+
+        if solver.tier>=2 {
+            changed|=solver.subsets()?;
+            let sub_steps=std::mem::take(&mut solver.steps);
+            inspect_wave(&sub_steps,grid,notes,focus,scope,trust_notes,
+                &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+        }
+
+        if !changed && solver.tier>=3 {
+            let c=solver.fish(3)?; changed|=c;
+            let raw=std::mem::take(&mut solver.steps);
+            inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            if !changed {
+                let c=solver.finned_x_wing()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+            if !changed {
+                let c=solver.xy_wing()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+            if !changed {
+                let c=solver.skyscraper()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+            if !changed {
+                let c=solver.two_string_kite()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+        }
+
+        if !changed && solver.tier>=4 {
+            let c=solver.fish(4)?; changed|=c;
+            let raw=std::mem::take(&mut solver.steps);
+            inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            if !changed {
+                let c=solver.xyz_wing()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+            if !changed {
+                let c=solver.xy_chains()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+            if !changed {
+                let c=solver.w_wing()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+            if !changed {
+                let c=solver.simple_coloring()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+            if !changed {
+                let c=solver.x_chain()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+            if !changed {
+                let c=solver.advanced_patterns()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+            if !changed {
+                let c=solver.als_advanced()?; changed|=c;
+                let raw=std::mem::take(&mut solver.steps);
+                inspect_wave(&raw,grid,notes,focus,scope,trust_notes,
+                    &mut any_trace_steps,&mut actionable_pick,&mut fallback_pick,&mut solver.trace);
+            }
+        }
+
+        if iteration==0 && actionable_pick.is_none() && fallback_pick.is_some()
+            && !any_notes && focus.is_none() {
+            solver.trace=false;
+        }
+        if !changed {break;}
+        if iteration==149 {return Err("无猜测求解步数超出安全限制".into());}
+    }
+    let solved=solver.masks.iter().all(|&mask|count(mask)==1);
+    Ok((actionable_pick,fallback_pick,any_trace_steps,solved))
+}
+
 fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
     notes:&[Vec<u8>],focus:Option<&str>,trust_notes:bool,scope:Option<&[usize]>)
     -> Result<HintResponse,String> {
@@ -1194,82 +1457,43 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
     if trust_notes && notes.iter().any(|m|!m.is_empty()) {
         return trusted_domain_hint(n,grid,rules,tier,notes,focus,active_scope);
     }
-    let proof=solve(n,grid,rules,tier.min(4),true,None)?;
-    if proof.solved && proof.trace.is_empty() {
+    let mut solver=Solver::new(n,grid,rules,tier.min(4),true,None)?;
+    if solver.masks.iter().all(|&mask|count(mask)==1) {
         return Ok(HintResponse{status:"complete".into(),step:None,level:0});
     }
-    let batched_trace=batch_trace_steps(&proof.trace);
     // Aggregate the exclusions from ALL visible fixed peers of each cell.
     // These are independently proven by row/column/box uniqueness, and give
     // the player one meaningful batch instead of a stream of single removals.
     // Do not derive these groups from incomplete handwritten notes.
-    let mut options=Vec::<Step>::new();
-    let houses=units(n);
-    for cell in 0..n*n {
-        if grid[cell]!=0 {continue;}
-        let mut removed=Vec::<u8>::new();
-        let mut sources=Vec::<usize>::new();
-        for house in houses.iter().filter(|h|h.contains(&cell)) {
-            for &source in house {
-                let digit=grid[source];
-                if source!=cell && digit!=0 {
-                    if !removed.contains(&digit) {removed.push(digit);}
-                    if !sources.contains(&source) {sources.push(source);}
+    let mut wave0_prefix=Vec::<Step>::new();
+    if focus.is_none() {
+        let houses=units(n);
+        for cell in 0..n*n {
+            if grid[cell]!=0 {continue;}
+            let mut removed=Vec::<u8>::new();
+            let mut sources=Vec::<usize>::new();
+            for house in houses.iter().filter(|h|h.contains(&cell)) {
+                for &source in house {
+                    let digit=grid[source];
+                    if source!=cell && digit!=0 {
+                        if !removed.contains(&digit) {removed.push(digit);}
+                        if !sources.contains(&source) {sources.push(source);}
+                    }
                 }
             }
-        }
-        if removed.is_empty() || removed.len()>=n {continue;}
-        removed.sort_unstable();
-        options.push(Step{method:"peer_elimination".into(),cell,
-            remaining:(1..=n as u8).filter(|d|!removed.contains(d)).collect(),
-            before:(1..=n as u8).collect(),removed,sources,proof:None,
-            affected_cells:vec![],proof_domains:BTreeMap::new()});
-    }
-    // Focused native chain/colour hints do not include generic peer
-    // eliminations or other methods, even if those would rank higher.
-    // Every returned certificate retains its exact intermediate domains.
-    if let Some(method)=focus {
-        let matches=|key:&str| match method {
-            "chain"=>matches!(key,"x_chain"|"xy_chain"|"aic"),
-            "colour"=>matches!(key,"simple_coloring"|"medusa_wrap"|"medusa_trap"),
-            _=>key==method,
-        };
-        options.clear();
-        options.extend(batched_trace.iter().filter(|step|
-            matches(&step.method)&&step.proof.is_some()).cloned());
-    }else{
-        // Pencil marks never enter the proof solver.
-        options.extend(batched_trace.iter().cloned());
-    }
-    if let Some(scope_cells)=active_scope {
-        options=options.iter()
-            .filter_map(|step|scope_step(step,scope_cells,notes))
-            .collect();
-    }
-    let mut best:Option<((u8,u8,usize,u8,usize),&Step)>=None;
-    for (index,step) in options.iter().enumerate() {
-        let (any_marked,count)=step_actionable_metrics(step,notes);
-        let placement=step.remaining.len()==1 && step.before.len()>1
-            && step.method!="search_contradiction";
-        if !placement && count==0 {continue;}
-        // Priority A: determined digit. B: remove multiple actionable
-        // candidates. C: remove one. Complexity and trace order only break
-        // ties within the same category.
-        let category=if placement {3}else if count>=2 {2}else {1};
-        // A filled digit or a marked removal is actionable; an empty-note
-        // reduction is a fallback even if it removes many theoretical
-        // candidates. This prevents routine peer cleanup from hiding
-        // genuinely useful deductions in the player's current notes.
-        let actionable=placement || any_marked;
-        let rank=(actionable as u8,category,count,5-level_of(&step.method),
-            usize::MAX-index);
-        if best.as_ref().is_none_or(|(prior,_)|rank>*prior) {
-            best=Some((rank,step));
+            if removed.is_empty() || removed.len()>=n {continue;}
+            removed.sort_unstable();
+            wave0_prefix.push(Step{method:"peer_elimination".into(),cell,
+                remaining:(1..=n as u8).filter(|d|!removed.contains(d)).collect(),
+                before:(1..=n as u8).collect(),removed,sources,proof:None,
+                affected_cells:vec![],proof_domains:BTreeMap::new()});
         }
     }
-    if let Some((_,step))=best {
+    let (actionable,fallback,any_trace,solved)=
+        solve_hint_waves(&mut solver,grid,notes,focus,active_scope,false,wave0_prefix)?;
+    if let Some(step)=actionable.or(fallback) {
         return Ok(HintResponse{
-            status:"step".into(),level:level_of(&step.method),step:Some(step.clone())
+            status:"step".into(),level:level_of(&step.method),step:Some(step)
         });
     }
     if active_scope.is_some() {
@@ -1283,7 +1507,7 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
     // The solver may still have deductions, but all candidate removals are
     // already absent from every annotated cell. Never recycle a stale hint or
     // pretend these notes are validated premises for deeper techniques.
-    if !proof.trace.is_empty() && (tier<5 || proof.solved){
+    if any_trace && (tier<5 || solved){
         return Ok(HintResponse{
             status:"notes_current".into(),step:None,level:tier.min(4)});
     }
@@ -1293,6 +1517,7 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
     if tier<5 {
         return Ok(HintResponse{status:"stalled".into(),step:None,level:tier});
     }
+    let proof_masks=solver.masks;
     // Tier 5 is a deliberately separate, bounded proof by contradiction,
     // NOT a fabricated human-technique deduction. We only remove a tested
     // candidate after exhaustively proving that its branch has no solution.
@@ -1305,15 +1530,15 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
         return Ok(HintResponse{status:"not_unique".into(),step:None,level:5});
     }
     let mut choices:Vec<usize>=(0..n*n)
-        .filter(|&i|count(proof.masks[i])>1 &&
+        .filter(|&i|count(proof_masks[i])>1 &&
             active_scope.is_none_or(|s|s.contains(&i)))
         .collect();
     choices.sort_by_key(|&i|(
         notes.get(i).is_none_or(|marked|marked.is_empty()),
-        count(proof.masks[i])
+        count(proof_masks[i])
     ));
     for &cell in choices.iter().take(4) {
-        let candidates=values(proof.masks[cell],n);
+        let candidates=values(proof_masks[cell],n);
         let prioritized=notes.get(cell).filter(|marked|!marked.is_empty());
         for candidate in candidates {
             if candidate==answer[cell] ||
@@ -1323,11 +1548,11 @@ fn next_hint_mode(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
             let mut hypothetical=grid.to_vec();
             hypothetical[cell]=candidate;
             if let Ok((0,_))=exact_count(n,&hypothetical,rules,20_000) {
-                let after=proof.masks[cell]&!bit(candidate);
+                let after=proof_masks[cell]&!bit(candidate);
                 return Ok(HintResponse{status:"step".into(),level:5,
                     step:Some(Step{method:"search_contradiction".into(),cell,
                         removed:vec![candidate],remaining:values(after,n),
-                        before:values(proof.masks[cell],n),sources:vec![cell],
+                        before:values(proof_masks[cell],n),sources:vec![cell],
                         proof:None,affected_cells:vec![],proof_domains:BTreeMap::new()})});
             }
         }
@@ -1345,47 +1570,25 @@ fn trusted_domain_hint(n:usize,grid:&[u8],rules:&[Rule],tier:u8,
             solver.masks[i]=marks.iter().fold(0,|mask,&d|mask|bit(d));
         }
     }
-    let proof=match solver.run(){
-        Ok(p)=>p,
-        Err(_)=>return Ok(HintResponse{status:"notes_conflict".into(),step:None,level:0}),
-    };
-    let mut options=batch_trace_steps(&proof.trace);
+    let mut wave0_prefix=Vec::<Step>::new();
     if focus.is_none(){
         for (i,marks) in notes.iter().enumerate(){
             if grid[i]==0 && marks.len()==1 {
                 let d=marks[0];
-                options.insert(0,Step{method:"naked_single".into(),cell:i,
+                wave0_prefix.push(Step{method:"naked_single".into(),cell:i,
                     before:vec![d],remaining:vec![d],removed:vec![],sources:vec![i],
                     proof:None,affected_cells:vec![],proof_domains:BTreeMap::new()});
             }
         }
     }
-    if let Some(scope_cells)=scope {
-        options=options.iter()
-            .filter_map(|step|scope_step(step,scope_cells,notes))
-            .collect();
-    }
-    let mut best:Option<((u8,u8,usize,u8,usize),&Step)>=None;
-    for (index,step) in options.iter().enumerate(){
-        if grid[step.cell]!=0 {continue;}
-        if let Some(method)=focus {
-            let matches=match method {
-                "chain"=>matches!(step.method.as_str(),"x_chain"|"xy_chain"|"aic"),
-                "colour"=>matches!(step.method.as_str(),"simple_coloring"|"medusa_wrap"|"medusa_trap"),
-                _=>step.method==method,
-            };
-            if !matches||step.proof.is_none(){continue;}
-        }
-        let (any_marked,count)=step_actionable_metrics(step,notes);
-        let placement=step.remaining.len()==1;
-        if !placement&&count==0{continue;}
-        let category=if placement{3}else if count>=2{2}else{1};
-        let actionable=placement||any_marked;
-        let rank=(actionable as u8,category,count,5-level_of(&step.method),usize::MAX-index);
-        if best.as_ref().is_none_or(|(prior,_)|rank>*prior){best=Some((rank,step));}
-    }
-    if let Some((_,step))=best {
-        return Ok(HintResponse{status:"step".into(),level:level_of(&step.method),step:Some(step.clone())});
+    let (actionable,fallback,_,_)=match solve_hint_waves(
+        &mut solver,grid,notes,focus,scope,true,wave0_prefix
+    ){
+        Ok(res)=>res,
+        Err(_)=>return Ok(HintResponse{status:"notes_conflict".into(),step:None,level:0}),
+    };
+    if let Some(step)=actionable.or(fallback) {
+        return Ok(HintResponse{status:"step".into(),level:level_of(&step.method),step:Some(step)});
     }
     if scope.is_some() {
         return Ok(HintResponse{status:"region_stalled".into(),step:None,level:tier.min(4)});
@@ -2685,5 +2888,111 @@ mod tests{
         let step=solver.steps.iter().find(|s|s.method=="finned_x_wing"&&s.cell==39)
             .expect("finned_x_wing step expected");
         assert_eq!(step.proof.as_ref().map(|p|p.kind.as_str()),Some("fish"));
+    }
+
+    #[test]
+    fn screenshot_board_finds_direct_box3_hidden_single_3_not_teleported_r7c8(){
+        let rows=[
+            ".69.75.2.",
+            "3...6....",
+            ".7.283...",
+            "947851263",
+            "236.4.185",
+            "158632...",
+            "..3.267..",
+            "79..18.4.",
+            "6...9.8.."
+        ];
+        let grid:Vec<u8>=rows.join("").chars().map(|c|
+            c.to_digit(10).unwrap_or(0) as u8).collect();
+        let mut notes=vec![Vec::new();81];
+        let map=[
+            (0,"48"),(3,"14"),(6,"34"),(8,"148"),
+            (10,"28"),(11,"1245"),(12,"149"),(14,"49"),(15,"45"),(16,"1579"),(17,"78"),
+            (18,"45"),(20,"145"),(24,"469"),(25,"159"),(26,"169"),
+            (39,"79"),(41,"79"),
+            (51,"49"),(52,"79"),(53,"479"),
+            (54,"458"),(55,"18"),(57,"45"),(61,"159"),(62,"19"),
+            (65,"25"),(66,"35"),(69,"356"),(71,"26"),
+            (73,"12"),(74,"45"),(75,"457"),(77,"47"),(79,"35"),(80,"12")
+        ];
+        for (i,ds) in map {
+            notes[i]=ds.bytes().map(|b|b-b'0').collect();
+        }
+        let box3=vec![6,7,8,15,16,17,24,25,26];
+        for res in [
+            next_hint_trusting_notes(9,&grid,&[],4,&notes,None).unwrap(),
+            next_hint_with_notes(9,&grid,&[],4,&notes).unwrap(),
+        ] {
+            assert_eq!(res.status,"step");
+            assert_eq!(res.level,1);
+            let step=res.step.unwrap();
+            assert_eq!(step.method,"hidden_single");
+            assert_eq!(step.cell,6,"must report R1C7=3 directly, not teleported R7C8=5");
+            assert_eq!(step.remaining,vec![3]);
+            assert_eq!(step.sources,box3);
+        }
+    }
+
+    #[test]
+    fn hidden_subset_never_includes_placed_cells_or_hidden_singles(){
+        // Row 0: cell 7 is already placed 2; cell 6 is {3,4} (sole 3 in Row 0);
+        // cells 0..=5, 8 have {1,4,5,6,7,8,9}. Neither hidden_subset nor naked_subset
+        // may group placed cell 7 with cell 6.
+        let mut masks=vec![full(9);81];
+        for c in [0,1,2,3,4,5,8] {
+            masks[c]=full(9)&!(bit(2)|bit(3));
+        }
+        masks[6]=bit(3)|bit(4);
+        masks[7]=bit(2);
+        let mut solver=Solver::from_masks(9,masks,&[],2).unwrap();
+        solver.trace=true;
+        solver.subsets().unwrap();
+        assert!(!solver.steps.iter().any(|s|s.method=="hidden_subset"),
+            "hidden_subset must never swallow a placed cell or hidden single: {:?}",solver.steps);
+    }
+
+    #[test]
+    fn hint_never_teleports_past_direct_level1_placement_for_larger_future_count(){
+        let mut grid=vec![0u8;81];
+        // Row 0 has 1..=6 in cols 1..=6, Box 2 has 7 at R2C8 (cell 16), col 0 has 8 at R2C1 (cell 9).
+        // Cell 0 (R1C1) is a direct Wave-0 hidden single 7 (before/notes=[7,9], count=1).
+        grid[1]=1;grid[2]=2;grid[3]=3;grid[4]=4;grid[5]=5;grid[6]=6;
+        grid[9]=8;grid[16]=7;
+        // Cell 18 (R3C1) has 3 candidates [7,8,9] so after R1C1=7 & R2C1=8 it would reduce by 2.
+        let mut notes=vec![Vec::new();81];
+        notes[0]=vec![7,9];
+        notes[18]=vec![7,8,9];
+        let res=next_hint_with_notes(9,&grid,&[],4,&notes).unwrap();
+        assert_eq!(res.status,"step");
+        assert_eq!(res.level,1);
+        let step=res.step.unwrap();
+        assert_eq!(step.method,"hidden_single");
+        assert_eq!(step.cell,0);
+        assert_eq!(step.remaining,vec![7]);
+    }
+
+    #[test]
+    fn hint_input_for_mode_trust_ignores_snyder_corner_marks(){
+        let req=CreateRequest{
+            id:"corner-test".into(),size:4,tier:1,variants:vec![],
+            focus:None,density:None,seed:Some(42),attempts:Some(20),practice:false
+        };
+        let created=generate_puzzle(req).unwrap();
+        let raw=serde_json::to_string(&created.puzzle).unwrap();
+        let loaded=crate::load(&raw).unwrap();
+        let mut session=crate::Session::new(loaded);
+        let blanks:Vec<usize>=(0..16).filter(|&i|session.puzzle.cells[i].given.is_none()).collect();
+        let c0=blanks[0];
+        let c1=blanks[1];
+        session.apply(c0,"corner","2").unwrap();
+        session.apply(c1,"center","3").unwrap();
+        session.apply(c1,"center","4").unwrap();
+        let (_,_,_,trust_notes)=session.hint_input_for_mode(true).unwrap();
+        assert!(trust_notes[c0].is_empty(),"trust_notes must ignore corner-only Snyder marks");
+        assert_eq!(trust_notes[c1],vec![3,4]);
+        let (_,_,_,normal_notes)=session.hint_input_for_mode(false).unwrap();
+        assert_eq!(normal_notes[c0],vec![2]);
+        assert_eq!(normal_notes[c1],vec![3,4]);
     }
 }

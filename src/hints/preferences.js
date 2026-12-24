@@ -7,7 +7,8 @@ export const DEFAULT_HINT_PREFS=Object.freeze({
   tier:4,
   cleanup:true,
   showProofLines:true,
-  defaultScope:'all'
+  defaultScope:'all',
+  trustNotes:true
 });
 
 function sanitizePrefs(raw){
@@ -16,7 +17,8 @@ function sanitizePrefs(raw){
     tier:VALID_TIERS.has(tier)?tier:DEFAULT_HINT_PREFS.tier,
     cleanup:typeof raw?.cleanup==='boolean'?raw.cleanup:DEFAULT_HINT_PREFS.cleanup,
     showProofLines:typeof raw?.showProofLines==='boolean'?raw.showProofLines:DEFAULT_HINT_PREFS.showProofLines,
-    defaultScope:VALID_SCOPES.has(raw?.defaultScope)?raw.defaultScope:DEFAULT_HINT_PREFS.defaultScope
+    defaultScope:VALID_SCOPES.has(raw?.defaultScope)?raw.defaultScope:DEFAULT_HINT_PREFS.defaultScope,
+    trustNotes:typeof raw?.trustNotes==='boolean'?raw.trustNotes:DEFAULT_HINT_PREFS.trustNotes
   };
 }
 

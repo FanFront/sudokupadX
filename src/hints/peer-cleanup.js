@@ -10,9 +10,9 @@ export function canPeerCleanup(puzzle,visible,entryId){
 
 // Only a committed placement or a fixed witness of the current peer
 // deduction can justify extra erasures. Never create secondary placements.
-export function withPeerCleanup(puzzle,progress,result,updates){
+export function withPeerCleanup(puzzle,progress,result,updates,allowAssumed=false){
   const step=result?.step;
-  if(!updates.length||!step||step.assumptionBased||
+  if(!updates.length||!step||(step.assumptionBased&&!allowAssumed)||
      !canPeerCleanup(puzzle,progress.visible,progress.entryId))return updates;
   const placed=updates.find(u=>u.index===step.cell&&u.value!=null);
   if(!placed&&step.method!=='peer_elimination')return updates;

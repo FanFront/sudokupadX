@@ -140,6 +140,23 @@ const ruleText={
 export function cellName(index,size){
   return 'R'+(Math.floor(index/size)+1)+'C'+(index%size+1);
 }
+function hiddenSingleHouseLabel(cell,sources,size){
+  if(!Number.isInteger(cell)||cell<0||cell>=size*size||!Array.isArray(sources))return '';
+  const all=[...new Set([cell,...sources].filter(i=>Number.isInteger(i)&&i>=0&&i<size*size))];
+  if(all.length!==size)return '';
+  const rows=all.map(i=>Math.floor(i/size));
+  const cols=all.map(i=>i%size);
+  if(rows.every(r=>r===rows[0]))return '第 '+(rows[0]+1)+' 行';
+  if(cols.every(c=>c===cols[0]))return '第 '+(cols[0]+1)+' 列';
+  const boxDims=size===9?[3,3]:size===6?[2,3]:size===4?[2,2]:null;
+  if(boxDims){
+    const [bh,bw]=boxDims;
+    const perRow=size/bw;
+    const boxes=all.map(i=>Math.floor(Math.floor(i/size)/bh)*perRow+Math.floor((i%size)/bw));
+    if(boxes.every(b=>b===boxes[0]))return '第 '+(boxes[0]+1)+' 宫';
+  }
+  return '';
+}
 export function describeHint(response,size,cells=[]){
   if(response?.status!=='step'||!response.step){
     const status={
@@ -187,7 +204,10 @@ export function describeHint(response,size,cells=[]){
   const entropicGroups=(step.ruleSize||size)===6?'1–2、3–4、5–6':'1–3、4–6、7–9';
   const rationaleKey=step.method==='skyscraper'&&step.adventure&&step.level<=2
     ?'skyline_clue':step.method;
+  const houseLabel=step.method==='hidden_single'&&!step.reason&&remaining
+    ?hiddenSingleHouseLabel(step.cell,step.sources,size):'';
   const rationale=step.reason||(
+    houseLabel?houseLabel+'中，数字 '+remaining+' 只能落在目标格。':
     step.method==='entropic'
       ?'每组三连格必须分别取自三个数字区间（'+entropicGroups+'），不符合分组的候选数可排除。'
       :ruleText[rationaleKey]||'遵循已知数独规则。');

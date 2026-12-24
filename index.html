@@ -213,12 +213,16 @@
               <option value="medusa_trap">3D Medusa · 双色陷阱</option>
             </select>
           </label>
+          <label class="hint-tier-label" for="hintTrustNotes">
+            手记作为推理前提（默认开启）
+            <input id="hintTrustNotes" type="checkbox" checked>
+          </label>
           <label class="hint-tier-label">漏标可能导致误填
             <button id="hintNotesPreviewButton" type="button" title="基于当前手记预览下一步提示，不改盘面">按手记提示</button>
             <button id="hintNotesButton" type="button">按手记执行</button>
           </label>
           <button id="hintAnalyzeButton" type="button" hidden title="分析当前标准 9×9 盘面的剩余难度和技巧">分析标准数独难度</button>
-          <small class="hint-footnote" id="hintSupportNote">绿色：依据格；橙色：目标格。中心/角标手记用来跳过重复排除，不作为已证明的事实。普通提示不改盘面；提示+ 只执行已验证的步骤。等级 5 可能使用穷举反证。</small>
+          <small class="hint-footnote" id="hintSupportNote">绿色：依据格；橙色：目标格。默认将中心手记作为推理前提（角标不影响候选域，可在提示设置中关闭）。普通提示不改盘面；提示+ 执行当前推导步骤。</small>
           </div>
           <div id="hintGuide" role="group" aria-label="分步提示" hidden>
             <button type="button" data-stage="1">方向</button>
