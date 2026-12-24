@@ -146,6 +146,422 @@ function sumsPossibleMask(lists,limit,exclude=0){
   return sums;
 }
 
+const MARKER_TYPES=new Set(['classic_sudoku','latin_square','map_grid','mini_regions','chaos','cave']);
+const GLOBAL_VARIANT_TYPES=new Set([
+  'snake','queen_bishop_path','equal_sum_path','indexing_rows',
+  'anti_knight_anchors','anti_whisper_anchors','anti_kropki_black',
+  'lava','anti_king','anti_knight','anti_xv','map_coins','star_count','blink'
+]);
+
+function ruleHasDirtyCell(rule,prevDirty){
+  if(Array.isArray(rule.cells)){
+    for(let k=0;k<rule.cells.length;k++){
+      const c=rule.cells[k];
+      if(c>=0&&c<prevDirty.length&&prevDirty[c])return true;
+    }
+  }
+  if(Array.isArray(rule.groups)){
+    for(const g of rule.groups){
+      if(!Array.isArray(g))continue;
+      for(let k=0;k<g.length;k++){
+        const c=g[k];
+        if(c>=0&&c<prevDirty.length&&prevDirty[c])return true;
+      }
+    }
+  }
+  return false;
+}
+
+function filterDirtyRules(activeRules,prevDirty,variantTier){
+  let anyDirty=false;
+  for(let i=0;i<prevDirty.length;i++){
+    if(prevDirty[i]){anyDirty=true;break;}
+  }
+  if(!anyDirty)return [];
+  const needLinkedGroup=variantTier>=3&&activeRules.some(r=>
+    (r.type==='kropki'||r.type==='killer')&&ruleHasDirtyCell(r,prevDirty));
+  const selected=[];
+  const dirtyMissileHeads=new Set();
+  for(const r of activeRules){
+    if(MARKER_TYPES.has(r.type)){selected.push(r);continue;}
+    if(GLOBAL_VARIANT_TYPES.has(r.type)){selected.push(r);continue;}
+    if(needLinkedGroup&&(r.type==='kropki'||r.type==='killer')){selected.push(r);continue;}
+    if(ruleHasDirtyCell(r,prevDirty)){
+      selected.push(r);
+      if(r.type==='missile'&&Array.isArray(r.cells)&&r.cells.length){
+        dirtyMissileHeads.add(r.cells[0]);
+      }
+    }
+  }
+  if(dirtyMissileHeads.size){
+    const chosen=new Set(selected);
+    for(const r of activeRules){
+      if(r.type==='arrow'&&!chosen.has(r)&&Array.isArray(r.cells)&&dirtyMissileHeads.has(r.cells[0])){
+        selected.push(r);
+      }
+    }
+  }
+  return selected;
+}
+
+function buildCompletePairs(completeVisible,total){
+  const completePairs=[];
+  if(completeVisible.length<2)return completePairs;
+  const membership=Array.from({length:total},()=>[]);
+  completeVisible.forEach((h,idx)=>h.cells.forEach(i=>membership[i].push(idx)));
+  for(let a=0;a<completeVisible.length;a++){
+    const from=completeVisible[a];
+    const seen=new Set();
+    for(const cell of from.cells){
+      for(const b of membership[cell]){
+        if(b===a||seen.has(b))continue;
+        seen.add(b);
+        const dest=completeVisible[b];
+        const shared=from.cells.filter(i=>dest.cells.includes(i));
+        if(shared.length>=2&&shared.length<from.cells.length){
+          completePairs.push({from,dest,shared,outside:dest.cells.filter(i=>!shared.includes(i))});
+        }
+      }
+    }
+  }
+  return completePairs;
+}
+
+function propagateTier1({visibleHouses,completeVisible,masks,applyKeep,onConflict,isConflict}){
+  // 1. Peer Elimination & Naked Singles (Tier 1)
+  for(const h of visibleHouses){
+    let fixed=0;
+    for(const i of h.cells){
+      const m=masks[i];
+      if(POP[m]===1){
+        if(fixed&m){
+          const dupSrc=h.cells.filter(j=>j!==i&&masks[j]===m);
+          onConflict(i,h.description+'内出现无法同时满足的重复数字 '+DIGITS_OF[m][0]+'。',dupSrc);
+          return;
+        }
+        fixed|=m;
+      }
+    }
+    if(fixed){
+      const clear=~fixed;
+      for(const i of h.cells){
+        const m=masks[i];
+        if(POP[m]>1&&(m&fixed)){
+          const hit=m&fixed;
+          const srcs=h.cells.filter(j=>j!==i&&POP[masks[j]]===1&&(masks[j]&hit));
+          const next=m&clear;
+          const single=POP[next]===1;
+          applyKeep(i,clear,single?'naked_single':'peer_elimination',srcs,
+            single
+              ?'根据所在不重复组已确定的数字，目标格唯一剩下 '+DIGITS_OF[next][0]+'。'
+              :h.description+'中已确定 '+DIGITS_OF[hit].join('、')+'，目标格可排除这些候选。',1);
+          if(isConflict())return;
+        }
+      }
+    }
+  }
+  // 2. Hidden Singles (Tier 1)
+  for(const h of completeVisible){
+    let fixed=0;
+    for(const i of h.cells)if(POP[masks[i]]===1)fixed|=masks[i];
+    for(let d=1;d<=h.n;d++){
+      const b=bit(d);
+      if(fixed&b)continue;
+      let holder=-1,cnt=0;
+      for(const i of h.cells){
+        if(masks[i]&b){holder=i;cnt++;if(cnt>1)break;}
+      }
+      if(cnt===0){
+        onConflict(h.cells[0],h.description+'中数字 '+d+' 已无处可填。',h.cells);
+        return;
+      }
+      if(cnt===1&&POP[masks[holder]]>1){
+        applyKeep(holder,b,'hidden_single',h.cells.filter(j=>j!==holder&&POP[masks[j]]===1),
+          h.description+'中只有目标格还能填写 '+d+'。',1);
+        if(isConflict())return;
+      }
+    }
+  }
+}
+
+function propagateTier2({visibleHouses,completeVisible,completePairs,localLockRules,masks,applyKeep,onConflict,isConflict}){
+  // Locked Candidates across intersecting complete visible houses.
+  for(const {from,dest,shared,outside} of completePairs){
+    let sharedMask=0,nonSharedMask=0;
+    for(const i of from.cells){
+      if(shared.includes(i))sharedMask|=masks[i];
+      else nonSharedMask|=masks[i];
+    }
+    const locked=sharedMask&~nonSharedMask;
+    if(!locked)continue;
+    for(let m=locked;m;m&=m-1){
+      const b=m&-m,d=ctz(b)+1;
+      if(shared.some(i=>masks[i]===b))continue;
+      const srcs=shared.filter(i=>masks[i]&b);
+      if(srcs.length<2)continue;
+      for(const target of outside){
+        if(masks[target]&b){
+          applyKeep(target,~b,'locked_candidate',srcs,
+            from.description+'中的 '+d+' 只在与'+dest.description+'的交集中出现，因而可从交集外排除 '+d+'。',2);
+          if(isConflict())return;
+        }
+      }
+    }
+  }
+
+  // Naked & Hidden Subsets via 9-bit bitmask DP.
+  for(const h of completeVisible){
+    const multi=h.cells.filter(i=>POP[masks[i]]>1);
+    const m=multi.length;
+    if(m>=3&&m<=9){
+      const cMasks=multi.map(i=>masks[i]);
+      const union=new Uint16Array(1<<m);
+      for(let mask=1,lim=(1<<m)-1;mask<lim;mask++){
+        const lsb=mask&-mask;
+        const u=union[mask]=union[mask^lsb]|cMasks[ctz(lsb)];
+        const cnt=POP[mask];
+        if(cnt<2||cnt>=m||POP[u]!==cnt)continue;
+        const clear=~u;
+        let srcs=null;
+        for(let k=0;k<m;k++)if(!(mask&(1<<k))&&(masks[multi[k]]&u)){
+          if(!srcs){srcs=[];for(let j=0;j<m;j++)if(mask&(1<<j))srcs.push(multi[j]);}
+          applyKeep(multi[k],clear,'naked_subset',srcs,
+            h.description+'中这 '+cnt+' 格的候选数恰好只有 '+DIGITS_OF[u].join('、')+'，其他格可排除这些数字。',2);
+          if(isConflict())return;
+          cMasks[k]=masks[multi[k]];
+        }
+      }
+    }
+
+    // Hidden subsets.
+    let hFixed=0;
+    const openCells=[];
+    for(const i of h.cells){
+      if(POP[masks[i]]===1)hFixed|=masks[i];
+      else openCells.push(i);
+    }
+    const freeDigits=[];
+    for(let d=1;d<=h.n;d++)if(!(hFixed&bit(d)))freeDigits.push(d);
+    const fLen=freeDigits.length;
+    if(fLen>=3&&fLen<=9&&openCells.length<=9){
+      const dPos=new Uint16Array(fLen),dBit=new Uint16Array(fLen);
+      let zeroMask=0,missingDigit=0;
+      for(let k=0;k<fLen;k++){
+        const b=bit(freeDigits[k]);
+        dBit[k]=b;
+        let pm=0;
+        for(let j=0;j<openCells.length;j++)if(masks[openCells[j]]&b)pm|=1<<j;
+        dPos[k]=pm;
+        if(!pm){zeroMask|=1<<k;if(!missingDigit)missingDigit=freeDigits[k];}
+      }
+      if(zeroMask){
+        onConflict(h.cells[0],h.description+'中数字 '+missingDigit+' 已无处可填。',h.cells);
+        return;
+      }
+      const posUnion=new Uint16Array(1<<fLen),digitUnion=new Uint16Array(1<<fLen);
+      for(let mask=1,lim=(1<<fLen)-1;mask<lim;mask++){
+        const lsb=mask&-mask;
+        const bi=ctz(lsb);
+        const pu=posUnion[mask]=posUnion[mask^lsb]|dPos[bi];
+        const du=digitUnion[mask]=digitUnion[mask^lsb]|dBit[bi];
+        const cnt=POP[mask];
+        if(cnt<2||cnt>=openCells.length||POP[pu]!==cnt)continue;
+        let places=null;
+        for(let bits=pu;bits;bits&=bits-1){
+          const j=ctz(bits&-bits),ci=openCells[j];
+          if(masks[ci]&~du){
+            if(!places){
+              places=[];
+              for(let b2=pu;b2;b2&=b2-1)places.push(openCells[ctz(b2&-b2)]);
+            }
+            applyKeep(ci,du,'hidden_subset',places.filter(x=>x!==ci),
+              h.description+'中数字 '+DIGITS_OF[du].join('、')+' 只会出现在这 '+cnt+' 格，可排除其他候选。',2);
+            if(isConflict())return;
+          }
+        }
+      }
+    }
+  }
+
+  // Constraint Locked Digit (mandatory digits inside killer/arrow/little_killer/renban -> shared houses).
+  for(const rule of localLockRules){
+    const shaft=rule.type==='arrow'?rule.cells.slice(1):rule.cells;
+    if(shaft.length<2)continue;
+    const shaftMasks=shaft.map(i=>masks[i]);
+    if(shaftMasks.some(m=>!m))continue;
+    let mandatoryMask=0;
+    if(rule.type==='renban'){
+      const res=renbanMandatory(shaftMasks);
+      if(!res.valid){
+        onConflict(shaft[0],'连续数线无法凑出合法的连续不重复数字组合。',rule.cells);
+        return;
+      }
+      mandatoryMask=res.mandatory;
+    }else{
+      const circles=rule.type==='arrow'?DIGITS_OF[masks[rule.cells[0]]]:[rule.sum];
+      if(!circles.length)continue;
+      const mustDistinct=rule.unique===true||
+        visibleHouses.some(h=>shaft.every(i=>h.cells.includes(i)));
+      if(mustDistinct&&shaft.length<=9){
+        const res=uniqueSumMandatory(shaftMasks,circles);
+        if(!res.valid){
+          onConflict(rule.cells[0],(rule.type==='arrow'?'箭头求和':'求和约束')+'无法凑出合法的不重复数字组合。',rule.cells);
+          return;
+        }
+        mandatoryMask=res.mandatory;
+      }else{
+        const lists=shaftMasks.map(m=>DIGITS_OF[m]);
+        const maxSum=Math.max(...circles);
+        const actual=sumsPossibleMask(lists,maxSum);
+        if(!circles.some(s=>actual.has(s))){
+          onConflict(rule.cells[0],(rule.type==='arrow'?'箭头求和':'求和约束')+'无法凑出合法总和。',rule.cells);
+          return;
+        }
+        let unionMask=0;
+        for(const m of shaftMasks)unionMask|=m;
+        for(let m=unionMask;m;m&=m-1){
+          const b=m&-m,d=ctz(b)+1;
+          const without=sumsPossibleMask(lists,maxSum,d);
+          if(!circles.some(s=>without.has(s)))mandatoryMask|=b;
+        }
+      }
+    }
+    if(!mandatoryMask)continue;
+    const ruleLabel=rule.type==='arrow'?'箭头求和':rule.type==='renban'?'连续数线':'求和约束';
+    for(let m=mandatoryMask;m;m&=m-1){
+      const b=m&-m,d=ctz(b)+1;
+      const holders=shaft.filter(i=>masks[i]&b);
+      if(holders.length<2||holders.some(i=>masks[i]===b))continue;
+      for(const h of visibleHouses){
+        if(!holders.every(i=>h.cells.includes(i)))continue;
+        for(const target of h.cells){
+          if(shaft.includes(target)||!(masks[target]&b))continue;
+          applyKeep(target,~b,'constraint_locked_digit',rule.cells,
+            ruleLabel+'的所有可行组合都必含 '+d+
+            '，其位置被限制在'+h.description+'内，可从其余格排除 '+d+'。',2);
+          if(isConflict())return;
+        }
+      }
+    }
+  }
+}
+
+export function computeVerifiedDomains({
+  puzzle,progress,domains,houses,activeRules=[],tier=2,maxRounds=6
+}){
+  const {rows,cols}=puzzle,total=rows*cols;
+  if(total>256)return {conflict:false,masks:new Uint16Array(0),causes:[]};
+  const values=Array(total).fill(0);
+  const masks=new Uint16Array(total);
+  for(let i=0;i<total;i++){
+    if(!isVisible(progress,i))continue;
+    const raw=puzzle.cells[i]?.given??progress.cells?.[i]?.value??null;
+    const v=/^[1-9]$/.test(String(raw??''))?Number(raw):0;
+    if(v&&(!domains[i]||v<=domains[i])){
+      values[i]=v;
+      masks[i]=bit(v);
+    }else if(domains[i]){
+      masks[i]=(1<<domains[i])-1;
+    }
+  }
+  const visibleHouses=houses.filter(h=>h.cells.length>=2&&h.cells.length<=16&&
+    h.cells.some(i=>masks[i]!==0));
+  const completeVisible=houses.filter(h=>h.n>=2&&h.n<=9&&h.cells.length===h.n&&
+    h.cells.every(i=>isVisible(progress,i)&&masks[i]!==0));
+  const completePairs=tier>=2?buildCompletePairs(completeVisible,total):[];
+  const localLockRules=activeRules.filter(r=>
+    ['arrow','killer','little_killer','renban'].includes(r.type)&&
+    r.cells.every(i=>isVisible(progress,i)&&masks[i]!==0));
+  const peers=Array.from({length:total},()=>[]);
+  if(activeRules.some(r=>r.type==='map_grid')){
+    for(const h of visibleHouses){
+      for(const i of h.cells){
+        if(values[i])continue;
+        for(const j of h.cells){
+          if(i!==j&&values[j])peers[i].push({digit:values[j],source:j,house:h});
+        }
+      }
+    }
+  }
+  const emptyNotes=Array.from({length:total},()=>[]);
+  const causes=Array(total).fill(null);
+  const dirty=new Uint8Array(total);
+  let conflict=false,conflictDetail=null,roundChanged=false;
+
+  const onConflict=(cell,reason,sources)=>{
+    if(conflict)return;
+    conflict=true;
+    conflictDetail={
+      cell,
+      reason,
+      sources:distinct((sources||[]).filter(j=>j>=0&&isVisible(progress,j)))
+    };
+  };
+  const applyKeep=(cell,keepMask,method,sources,reason)=>{
+    const prev=masks[cell];
+    if(!prev||conflict)return false;
+    const next=prev&keepMask;
+    if(!next){
+      onConflict(cell,reason||'当前约束下无合法数字。',sources);
+      return false;
+    }
+    if(next===prev)return false;
+    masks[cell]=next;
+    dirty[cell]=1;
+    roundChanged=true;
+    causes[cell]={
+      method,
+      sources:distinct((sources||[]).filter(j=>j>=0&&j!==cell&&isVisible(progress,j))),
+      reason
+    };
+    return true;
+  };
+
+  const variantTier=Math.min(tier,2);
+  for(let round=0;round<maxRounds;round++){
+    roundChanged=false;
+    propagateTier1({visibleHouses,completeVisible,masks,applyKeep,onConflict,isConflict:()=>conflict});
+    if(conflict)return {conflict:true,detail:conflictDetail};
+
+    if(activeRules.length){
+      const prevDirty=round===0?null:dirty.slice();
+      dirty.fill(0);
+      const rulesToRun=round===0?activeRules:filterDirtyRules(activeRules,prevDirty,variantTier);
+      if(rulesToRun.some(r=>!MARKER_TYPES.has(r.type))){
+        const curValues=Array(total).fill(0);
+        const curCandidates=Array(total).fill(null);
+        for(let i=0;i<total;i++){
+          if(!masks[i])continue;
+          if(values[i])curValues[i]=values[i];
+          else if(POP[masks[i]]===1)curValues[i]=ctz(masks[i])+1;
+          else curCandidates[i]=DIGITS_OF[masks[i]];
+        }
+        const curState={values:curValues,candidates:curCandidates,peers,assumed:false};
+        const variantAdd=(method,cell,removed,remaining,sources,reason)=>{
+          if(conflict||!removed?.length||!masks[cell])return;
+          const rmMask=toMask(removed);
+          if(!(masks[cell]&rmMask))return;
+          applyKeep(cell,~rmMask,method,sources,reason);
+        };
+        evaluateVariantRules({
+          puzzle,progress,domains,houses,state:curState,active:rulesToRun,
+          tier:variantTier,focus:-1,scopeSet:null,add:variantAdd,options:[],notes:emptyNotes,
+          skipMapRules:true
+        });
+        if(conflict)return {conflict:true,detail:conflictDetail};
+      }
+    }
+
+    if(tier>=2){
+      propagateTier2({visibleHouses,completeVisible,completePairs,localLockRules,masks,applyKeep,onConflict,isConflict:()=>conflict});
+      if(conflict)return {conflict:true,detail:conflictDetail};
+    }
+
+    if(!roundChanged)break;
+  }
+  return {conflict:false,masks,causes};
+}
+
 export function findDeepPropagatedHint({
   puzzle,progress,domains,houses,sectors,state,activeRules,tier,focus=-1,scopeSet=null,notes=[],allowGraph=true
 }){
@@ -172,32 +588,14 @@ export function findDeepPropagatedHint({
     h.cells.some(i=>masks[i]!==0));
   const completeVisible=houses.filter(h=>h.n>=2&&h.n<=9&&h.cells.length===h.n&&
     h.cells.every(i=>isVisible(progress,i)&&masks[i]!==0));
-  const completePairs=[];
-  if(tier>=2&&completeVisible.length>=2){
-    const membership=Array.from({length:total},()=>[]);
-    completeVisible.forEach((h,idx)=>h.cells.forEach(i=>membership[i].push(idx)));
-    for(let a=0;a<completeVisible.length;a++){
-      const from=completeVisible[a];
-      const seen=new Set();
-      for(const cell of from.cells){
-        for(const b of membership[cell]){
-          if(b===a||seen.has(b))continue;
-          seen.add(b);
-          const dest=completeVisible[b];
-          const shared=from.cells.filter(i=>dest.cells.includes(i));
-          if(shared.length>=2&&shared.length<from.cells.length){
-            completePairs.push({from,dest,shared,outside:dest.cells.filter(i=>!shared.includes(i))});
-          }
-        }
-      }
-    }
-  }
+  const completePairs=tier>=2?buildCompletePairs(completeVisible,total):[];
 
   const localLockRules=activeRules.filter(r=>
     ['arrow','killer','little_killer','renban'].includes(r.type)&&
     r.cells.every(i=>isVisible(progress,i)&&masks[i]!==0));
 
   const lastCause=Array(total).fill(null);
+  const dirty=new Uint8Array(total);
   const usedMethods=[];
   const usedMethodSet=new Set();
   let maxUsedLevel=1;
@@ -221,6 +619,7 @@ export function findDeepPropagatedHint({
     if(!next){conflict=true;return false;}
     if(next===prev)return false;
     masks[cell]=next;
+    dirty[cell]=1;
     roundChanged=true;
     noteTechnique(method,level);
     lastCause[cell]={
@@ -309,250 +708,47 @@ export function findDeepPropagatedHint({
   let graphRuns=0;
   const maxRounds=allowGraph?14:4;
   const variantTier=allowGraph?Math.min(tier,4):Math.min(tier,2);
+  const onConflict=()=>{conflict=true;};
+  const isConflict=()=>conflict;
   for(let round=0;round<maxRounds;round++){
     roundChanged=false;
 
-    // 1. Peer Elimination & Naked Singles (Tier 1)
-    for(const h of visibleHouses){
-      let fixed=0;
-      for(const i of h.cells){
-        const m=masks[i];
-        if(POP[m]===1){
-          if(fixed&m){conflict=true;break;}
-          fixed|=m;
-        }
-      }
-      if(conflict)break;
-      if(fixed){
-        const clear=~fixed;
-        for(const i of h.cells){
-          const m=masks[i];
-          if(POP[m]>1&&(m&fixed)){
-            const hit=m&fixed;
-            const srcs=h.cells.filter(j=>j!==i&&POP[masks[j]]===1&&(masks[j]&hit));
-            const next=m&clear;
-            const single=POP[next]===1;
-            applyKeep(i,clear,single?'naked_single':'peer_elimination',srcs,
-              single
-                ?'根据所在不重复组已确定的数字，目标格唯一剩下 '+DIGITS_OF[next][0]+'。'
-                :h.description+'中已确定 '+DIGITS_OF[hit].join('、')+'，目标格可排除这些候选。',1);
-            if(conflict)break;
-          }
-        }
-      }
-      if(conflict)break;
-    }
+    propagateTier1({visibleHouses,completeVisible,masks,applyKeep,onConflict,isConflict});
     if(conflict)return {conflict:true};
 
-    // 2. Hidden Singles (Tier 1)
-    for(const h of completeVisible){
-      let fixed=0;
-      for(const i of h.cells)if(POP[masks[i]]===1)fixed|=masks[i];
-      for(let d=1;d<=h.n;d++){
-        const b=bit(d);
-        if(fixed&b)continue;
-        let holder=-1,cnt=0;
-        for(const i of h.cells){
-          if(masks[i]&b){holder=i;cnt++;if(cnt>1)break;}
-        }
-        if(cnt===0){conflict=true;break;}
-        if(cnt===1&&POP[masks[holder]]>1){
-          applyKeep(holder,b,'hidden_single',h.cells.filter(j=>j!==holder&&POP[masks[j]]===1),
-            h.description+'中只有目标格还能填写 '+d+'。',1);
-          if(conflict)break;
-        }
-      }
-      if(conflict)break;
-    }
-    if(conflict)return {conflict:true};
-
-    // 3. Typed Variant Rules (reusing the audited variant evaluators)
+    // 3. Typed Variant Rules (dirty-rule filtered after round 0)
     if(activeRules.length){
-      const curValues=Array(total).fill(0);
-      const curCandidates=Array(total).fill(null);
-      for(let i=0;i<total;i++){
-        if(!masks[i])continue;
-        if(origValues[i])curValues[i]=origValues[i];
-        else if(POP[masks[i]]===1)curValues[i]=ctz(masks[i])+1;
-        else curCandidates[i]=DIGITS_OF[masks[i]];
+      const prevDirty=round===0?null:dirty.slice();
+      dirty.fill(0);
+      const rulesToRun=round===0?activeRules:filterDirtyRules(activeRules,prevDirty,variantTier);
+      if(rulesToRun.some(r=>!MARKER_TYPES.has(r.type))){
+        const curValues=Array(total).fill(0);
+        const curCandidates=Array(total).fill(null);
+        for(let i=0;i<total;i++){
+          if(!masks[i])continue;
+          if(origValues[i])curValues[i]=origValues[i];
+          else if(POP[masks[i]]===1)curValues[i]=ctz(masks[i])+1;
+          else curCandidates[i]=DIGITS_OF[masks[i]];
+        }
+        const curState={values:curValues,candidates:curCandidates,peers:state.peers,assumed:state.assumed};
+        const variantAdd=(method,cell,removed,remaining,sources,reason,level=1)=>{
+          if(conflict||!removed?.length||!masks[cell])return;
+          const rmMask=toMask(removed);
+          if(!(masks[cell]&rmMask))return;
+          applyKeep(cell,~rmMask,method,sources,reason,level);
+        };
+        evaluateVariantRules({
+          puzzle,progress,domains,houses,state:curState,active:rulesToRun,
+          tier:variantTier,focus,scopeSet:null,add:variantAdd,options:[],notes,
+          skipMapRules:true
+        });
+        if(conflict)return {conflict:true};
       }
-      const curState={values:curValues,candidates:curCandidates,peers:state.peers,assumed:state.assumed};
-      const variantAdd=(method,cell,removed,remaining,sources,reason,level=1)=>{
-        if(conflict||!removed?.length||!masks[cell])return;
-        const rmMask=toMask(removed);
-        if(!(masks[cell]&rmMask))return;
-        applyKeep(cell,~rmMask,method,sources,reason,level);
-      };
-      evaluateVariantRules({
-        puzzle,progress,domains,houses,state:curState,active:activeRules,
-        tier:variantTier,focus,scopeSet:null,add:variantAdd,options:[],notes,
-        skipMapRules:true
-      });
-      if(conflict)return {conflict:true};
     }
 
     // 4. Tier 2: Locked Candidates, Naked/Hidden Subsets, and Constraint Locked Digits
     if(tier>=2){
-      // Locked Candidates across intersecting complete visible houses.
-      for(const {from,dest,shared,outside} of completePairs){
-        const maxD=Math.min(from.n,dest.n);
-        let sharedMask=0,nonSharedMask=0;
-        for(const i of from.cells){
-          if(shared.includes(i))sharedMask|=masks[i];
-          else nonSharedMask|=masks[i];
-        }
-        const locked=sharedMask&~nonSharedMask;
-        if(!locked)continue;
-        for(let m=locked;m;m&=m-1){
-          const b=m&-m,d=ctz(b)+1;
-          // Skip if already fixed inside shared.
-          if(shared.some(i=>masks[i]===b))continue;
-          const srcs=shared.filter(i=>masks[i]&b);
-          if(srcs.length<2)continue;
-          for(const target of outside){
-            if(masks[target]&b){
-              applyKeep(target,~b,'locked_candidate',srcs,
-                from.description+'中的 '+d+' 只在与'+dest.description+'的交集中出现，因而可从交集外排除 '+d+'。',2);
-              if(conflict)break;
-            }
-          }
-          if(conflict)break;
-        }
-        if(conflict)break;
-      }
-      if(conflict)return {conflict:true};
-
-      // Naked & Hidden Subsets via 9-bit bitmask DP.
-      for(const h of completeVisible){
-        const multi=h.cells.filter(i=>POP[masks[i]]>1);
-        const m=multi.length;
-        if(m>=3&&m<=9){
-          const cMasks=multi.map(i=>masks[i]);
-          const union=new Uint16Array(1<<m);
-          for(let mask=1,lim=(1<<m)-1;mask<lim;mask++){
-            const lsb=mask&-mask;
-            const u=union[mask]=union[mask^lsb]|cMasks[ctz(lsb)];
-            const cnt=POP[mask];
-            if(cnt<2||cnt>=m||POP[u]!==cnt)continue;
-            const clear=~u;
-            let srcs=null;
-            for(let k=0;k<m;k++)if(!(mask&(1<<k))&&(masks[multi[k]]&u)){
-              if(!srcs){srcs=[];for(let j=0;j<m;j++)if(mask&(1<<j))srcs.push(multi[j]);}
-              applyKeep(multi[k],clear,'naked_subset',srcs,
-                h.description+'中这 '+cnt+' 格的候选数恰好只有 '+DIGITS_OF[u].join('、')+'，其他格可排除这些数字。',2);
-              if(conflict)break;
-              cMasks[k]=masks[multi[k]];
-            }
-            if(conflict)break;
-          }
-        }
-        if(conflict)break;
-
-        // Hidden subsets.
-        let hFixed=0;
-        const openCells=[];
-        for(const i of h.cells){
-          if(POP[masks[i]]===1)hFixed|=masks[i];
-          else openCells.push(i);
-        }
-        const freeDigits=[];
-        for(let d=1;d<=h.n;d++)if(!(hFixed&bit(d)))freeDigits.push(d);
-        const fLen=freeDigits.length;
-        if(fLen>=3&&fLen<=9&&openCells.length<=9){
-          const dPos=new Uint16Array(fLen),dBit=new Uint16Array(fLen);
-          let zeroMask=0;
-          for(let k=0;k<fLen;k++){
-            const b=bit(freeDigits[k]);
-            dBit[k]=b;
-            let pm=0;
-            for(let j=0;j<openCells.length;j++)if(masks[openCells[j]]&b)pm|=1<<j;
-            dPos[k]=pm;
-            if(!pm)zeroMask|=1<<k;
-          }
-          if(zeroMask){conflict=true;break;}
-          const posUnion=new Uint16Array(1<<fLen),digitUnion=new Uint16Array(1<<fLen);
-          for(let mask=1,lim=(1<<fLen)-1;mask<lim;mask++){
-            const lsb=mask&-mask;
-            const bi=ctz(lsb);
-            const pu=posUnion[mask]=posUnion[mask^lsb]|dPos[bi];
-            const du=digitUnion[mask]=digitUnion[mask^lsb]|dBit[bi];
-            const cnt=POP[mask];
-            if(cnt<2||cnt>=openCells.length||POP[pu]!==cnt)continue;
-            let places=null;
-            for(let bits=pu;bits;bits&=bits-1){
-              const j=ctz(bits&-bits),ci=openCells[j];
-              if(masks[ci]&~du){
-                if(!places){
-                  places=[];
-                  for(let b2=pu;b2;b2&=b2-1)places.push(openCells[ctz(b2&-b2)]);
-                }
-                applyKeep(ci,du,'hidden_subset',places.filter(x=>x!==ci),
-                  h.description+'中数字 '+DIGITS_OF[du].join('、')+' 只会出现在这 '+cnt+' 格，可排除其他候选。',2);
-                if(conflict)break;
-              }
-            }
-            if(conflict)break;
-          }
-        }
-        if(conflict)break;
-      }
-      if(conflict)return {conflict:true};
-
-      // Constraint Locked Digit (mandatory digits inside killer/arrow/little_killer/renban -> shared houses).
-      for(const rule of localLockRules){
-        const shaft=rule.type==='arrow'?rule.cells.slice(1):rule.cells;
-        if(shaft.length<2)continue;
-        const shaftMasks=shaft.map(i=>masks[i]);
-        if(shaftMasks.some(m=>!m))continue;
-        let mandatoryMask=0;
-        if(rule.type==='renban'){
-          const res=renbanMandatory(shaftMasks);
-          if(!res.valid){conflict=true;break;}
-          mandatoryMask=res.mandatory;
-        }else{
-          const circles=rule.type==='arrow'?DIGITS_OF[masks[rule.cells[0]]]:[rule.sum];
-          if(!circles.length)continue;
-          const mustDistinct=rule.unique===true||
-            visibleHouses.some(h=>shaft.every(i=>h.cells.includes(i)));
-          if(mustDistinct&&shaft.length<=9){
-            const res=uniqueSumMandatory(shaftMasks,circles);
-            if(!res.valid){conflict=true;break;}
-            mandatoryMask=res.mandatory;
-          }else{
-            const lists=shaftMasks.map(m=>DIGITS_OF[m]);
-            const maxSum=Math.max(...circles);
-            const actual=sumsPossibleMask(lists,maxSum);
-            if(!circles.some(s=>actual.has(s))){conflict=true;break;}
-            let unionMask=0;
-            for(const m of shaftMasks)unionMask|=m;
-            for(let m=unionMask;m;m&=m-1){
-              const b=m&-m,d=ctz(b)+1;
-              const without=sumsPossibleMask(lists,maxSum,d);
-              if(!circles.some(s=>without.has(s)))mandatoryMask|=b;
-            }
-          }
-        }
-        if(!mandatoryMask)continue;
-        const ruleLabel=rule.type==='arrow'?'箭头求和':rule.type==='renban'?'连续数线':'求和约束';
-        for(let m=mandatoryMask;m;m&=m-1){
-          const b=m&-m,d=ctz(b)+1;
-          const holders=shaft.filter(i=>masks[i]&b);
-          if(holders.length<2||holders.some(i=>masks[i]===b))continue;
-          for(const h of visibleHouses){
-            if(!holders.every(i=>h.cells.includes(i)))continue;
-            for(const target of h.cells){
-              if(shaft.includes(target)||!(masks[target]&b))continue;
-              applyKeep(target,~b,'constraint_locked_digit',rule.cells,
-                ruleLabel+'的所有可行组合都必含 '+d+
-                '，其位置被限制在'+h.description+'内，可从其余格排除 '+d+'。',2);
-              if(conflict)break;
-            }
-            if(conflict)break;
-          }
-          if(conflict)break;
-        }
-        if(conflict)break;
-      }
+      propagateTier2({visibleHouses,completeVisible,completePairs,localLockRules,masks,applyKeep,onConflict,isConflict});
       if(conflict)return {conflict:true};
     }
 

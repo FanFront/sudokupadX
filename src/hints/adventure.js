@@ -134,11 +134,13 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
     if(graph&&(b.rank>a.rank||b.rank===a.rank&&(b.count>a.count||
       graph.cell===focus&&step?.cell!==focus)))step=graph;
   }
+  const notesAt=i=>noteDigits(progress.cells[i],domains[i]||9);
+  const basicImpact=step?hintImpact(step,notesAt(step.cell)).rank:0;
   // Join independently proven variant arithmetic with Sudoku all-different
   // reasoning. A sum group can guarantee a digit within a house without
   // fixing which of its arrow-shaft cells contains it.
-  const rawCombined=findCombinedConstraintHint(puzzle,progress,
-    {domains,houses},state,activeRules,Math.min(tier,4),focus);
+  const rawCombined=basicImpact<3?findCombinedConstraintHint(puzzle,progress,
+    {domains,houses},state,activeRules,Math.min(tier,4),focus):null;
   const combined=rawCombined&&(!scopeSet||scopeSet.has(rawCombined.cell))?rawCombined:null;
   if(combined&&state.assumed)combined.assumptionBased=true;
   // Keep a direct, immediately explained variant proof if one exists.
@@ -147,8 +149,6 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   const basic=['peer_elimination','locked_candidate',
     'hidden_single','naked_subset'].includes(step?.method);
   const relevant=combined?.sources.includes(focus)||combined?.cell===focus;
-  const notesAt=i=>noteDigits(progress.cells[i],domains[i]||9);
-  const basicImpact=step?hintImpact(step,notesAt(step.cell)).rank:0;
   const combinedImpact=combined?hintImpact(combined,notesAt(combined.cell)).rank:0;
   // A direct placement must never be displaced by a multi-cell elimination.
   // Within the same impact category, retain the existing variant relevance.
@@ -179,11 +179,20 @@ export function nextAdventureHint(puzzle,progress,tier=4,focus=-1,trustNotes=fal
   const allNotes=Array.from({length:rows*cols},(_,i)=>notesAt(i));
   const stepImpact=step?hintImpact(step,allNotes[step.cell]):{rank:0,count:0};
   const stepHitsMark=Boolean(step&&allNotes[step.cell].some(d=>(step.removed||[]).includes(d)));
-  const boardHasNotes=allNotes.some(list=>list.length>0);
+  let boardHasNotes=false,allOpenAnnotated=true,openDomainCount=0;
+  for(let i=0;i<rows*cols;i++){
+    if(allNotes[i].length)boardHasNotes=true;
+    if(domains[i]&&isVisible(progress,i)&&!state.values[i]){
+      openDomainCount++;
+      if(!allNotes[i].length)allOpenAnnotated=false;
+    }
+  }
+  if(!openDomainCount)allOpenAnnotated=false;
+  const needDeepGraph=!step||(allOpenAnnotated&&stepImpact.rank<3&&!stepHitsMark);
   if(!progress.regionOnly&&(!step||(boardHasNotes&&stepImpact.rank<3&&!stepHitsMark))){
     const deep=findDeepPropagatedHint({
       puzzle,progress,domains,houses,sectors,state,activeRules,
-      tier:Math.min(tier,4),focus,scopeSet,notes:allNotes,allowGraph:!step
+      tier:Math.min(tier,4),focus,scopeSet,notes:allNotes,allowGraph:needDeepGraph
     });
     if(deep?.conflict){
       return {status:state.assumed?'notes_conflict':'variant_conflict',level:0,step:null};

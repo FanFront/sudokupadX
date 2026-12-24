@@ -12,6 +12,8 @@ import {pairRules} from './constraint-propagation.js';
 import {standardBoxDimensions} from './normalize-rules.js';
 import {cellName} from './format.js';
 import {nextAdventureHint} from './adventure.js';
+import {gridsAndHouses} from './board-layout.js';
+import {computeVerifiedDomains} from './domain-propagation.js';
 
 const digitValue=v=>/^[1-9]$/.test(String(v??''))?Number(v):0;
 const uniqueList=items=>[...new Set(items)];
@@ -659,6 +661,8 @@ export function diagnoseMistakes(puzzle,progress,options={}){
   const houseObjects=houses.map((cells,idx)=>({cells,n:cells.length===maxDigit?maxDigit:0,description:'第 '+(idx+1)+' 组'}));
 
   const issues=[];
+  const flaggedWrong=new Set();
+  const flaggedMissing=new Set();
   const addIssue=(kind,cell,digit,sources,title,description,severity)=>{
     issues.push({kind,cell,digit,sources:uniqueList(sources.filter(i=>i>=0)),title,description,severity});
   };
@@ -709,6 +713,7 @@ export function diagnoseMistakes(puzzle,progress,options={}){
         if(peer!=null){peerFound=peer;break;}
       }
       if(peerFound!=null){
+        flaggedWrong.add(i+':'+d);
         addIssue('wrong_pencilmark',i,d,[peerFound],
           '手记候选已排除 · '+label,
           label+' 的手记候选 '+d+' 已被同组 '+cellName(peerFound,cols)+' 中已填的 '+d+' 排除。',2);
@@ -720,12 +725,14 @@ export function diagnoseMistakes(puzzle,progress,options={}){
         if(variantHit)break;
       }
       if(variantHit){
+        flaggedWrong.add(i+':'+d);
         addIssue('wrong_pencilmark',i,d,variantHit.sources,
           '手记候选违反变体规则 · '+label,
           label+' 的手记候选 '+d+' 不合法：'+variantHit.reason,2);
         continue;
       }
       if(Array.isArray(proven[i])&&proven[i].length&&!proven[i].includes(d)){
+        flaggedWrong.add(i+':'+d);
         addIssue('wrong_pencilmark',i,d,[i],
           '手记包含已证明排除的候选 · '+label,
           label+' 的手记候选 '+d+' 已在之前的逻辑推导中被排除（当前已验证候选为 '+proven[i].join('、')+'）。',2);
@@ -735,6 +742,7 @@ export function diagnoseMistakes(puzzle,progress,options={}){
     // 3. Check if player's center notes omitted the sole surviving proven candidate.
     const center=(progress.cells[i]?.center||[]).map(digitValue).filter(Boolean);
     if(center.length&&Array.isArray(proven[i])&&proven[i].length===1&&!center.includes(proven[i][0])){
+      flaggedMissing.add(i);
       addIssue('missing_candidate',i,proven[i][0],[i],
         '手记可能漏标关键候选 · '+label,
         label+' 的中心手记为 '+center.join('、')+'，但已验证推导显示必需候选不在其中，请核对手记。',1);
@@ -743,8 +751,134 @@ export function diagnoseMistakes(puzzle,progress,options={}){
 
   for(let i=0;i<rows*cols;i++)inspectCell(i);
 
+  // 3b. Deep verified domain diagnosis (never trusts pencilmarks, never leaks solution).
+  let ranDeepDeadEnd=false;
+  let verified=null;
+  let layoutHouses=[];
+  if(rows*cols<=256&&!issues.some(item=>item.kind==='placed_conflict')){
+    let layoutBoard=puzzle;
+    if(Array.isArray(puzzle.hintRules)&&rows===cols&&[4,6,9].includes(rows)&&!puzzle.sectors?.length){
+      layoutBoard={...puzzle,sectors:[{top:0,left:0,width:rows,height:cols,
+        title:'数独',rules:'标准数独：每行、每列、每个宫均填写不重复的数字。'}]};
+    }
+    const layout=gridsAndHouses(layoutBoard,activeRules);
+    const layoutDomains=layout.domains;
+    layoutHouses=layout.houses;
+    const anyEmptyNotes=progress.cells.some((c,i)=>
+      progress.visible?.[i]!==false&&!values[i]&&noteSetForCell(progress,i).length>0);
+    const playerPlaced=[];
+    for(let i=0;i<rows*cols;i++){
+      if(progress.visible?.[i]!==false&&puzzle.cells[i]?.given==null&&values[i])playerPlaced.push(i);
+    }
+    if(layoutHouses.length>0&&(anyEmptyNotes||playerPlaced.length>0)){
+      verified=computeVerifiedDomains({
+        puzzle,progress,domains:layoutDomains,houses:layoutHouses,activeRules,tier:2,maxRounds:6
+      });
+      if(verified.conflict){
+        ranDeepDeadEnd=true;
+        const ordered=playerPlaced.slice().sort((a,b)=>Number(b===focus)-Number(a===focus)||b-a).slice(0,24);
+        const detailReason=verified.detail?.reason||'当前约束下出现矛盾。';
+        const suspects=[];
+        for(const idx of ordered){
+          const nextCells=progress.cells.slice();
+          nextCells[idx]={...nextCells[idx],value:null};
+          const probe=computeVerifiedDomains({
+            puzzle,progress:{...progress,cells:nextCells},
+            domains:layoutDomains,houses:layoutHouses,activeRules,tier:2,maxRounds:6
+          });
+          if(!probe.conflict)suspects.push(idx);
+        }
+        if(suspects.length){
+          for(const idx of suspects){
+            addIssue('dead_end_suspect',idx,values[idx],
+              (verified.detail?.sources||[verified.detail?.cell]).filter(s=>s!=null&&s!==idx),
+              '疑似导致无解的填数 · '+cellName(idx,cols),
+              '保留其他已填数字时，'+cellName(idx,cols)+' 填入 '+values[idx]+' 会触发后续矛盾：'+detailReason+' 请复查该格（诊断不会泄露答案）。',2);
+          }
+        }else if(verified.detail){
+          const dc=verified.detail.cell;
+          addIssue('board_contradiction',dc,values[dc]||0,verified.detail.sources||[],
+            '盘面存在隐性矛盾 · '+cellName(dc,cols),
+            '当前已填数字组合导致无法继续推理：'+detailReason+' 请复查最近填写的几格。',2);
+        }
+      }else{
+        for(let i=0;i<rows*cols;i++){
+          if(progress.visible?.[i]===false||values[i]||!layoutDomains[i])continue;
+          const vm=verified.masks[i];
+          if(!vm)continue;
+          const cause=verified.causes[i];
+          const label=cellName(i,cols);
+          const notes=noteSetForCell(progress,i);
+          for(const d of notes){
+            if(!(vm&(1<<(d-1)))&&!flaggedWrong.has(i+':'+d)){
+              flaggedWrong.add(i+':'+d);
+              addIssue('wrong_pencilmark',i,d,cause?.sources||[i],
+                '手记候选经推导已排除 · '+label,
+                label+' 的手记候选 '+d+' 经可见数字与题面规则多轮推导已不可行：'+(cause?.reason||'当前约束下无合法组合。'),2);
+            }
+          }
+          const center=uniqueList((progress.cells[i]?.center||[]).map(digitValue).filter(Boolean));
+          if(center.length&&!flaggedMissing.has(i)){
+            const cm=center.reduce((m,d)=>m|(1<<(d-1)),0);
+            if((cm&vm)===0){
+              const soleDigit=(vm&(vm-1))===0?(32-Math.clz32(vm)):0;
+              flaggedMissing.add(i);
+              addIssue('missing_candidate',i,soleDigit,cause?.sources||[i],
+                '中心手记遗漏了所有合法候选 · '+label,
+                label+' 当前中心手记（'+center.join('、')+'）经可见规则推导已全部不可行，说明您可能误删了必需候选，请核对手记（诊断不会泄露答案）。',2);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 3c. User center-note self-contradiction diagnosis.
+  if(!issues.some(x=>x.kind==='placed_conflict')&&!verified?.conflict){
+    const dupSeen=new Set();
+    const checkHouses=layoutHouses.length?layoutHouses:houseObjects;
+    for(const h of checkHouses){
+      if(!(h.n>=2)||h.cells.length!==h.n||h.cells.some(c=>progress.visible?.[c]===false))continue;
+      const singleByDigit=new Map();
+      const emptyCells=[];
+      let allCentered=true;
+      const presentMask=new Set();
+      for(const c of h.cells){
+        if(values[c]){presentMask.add(values[c]);continue;}
+        emptyCells.push(c);
+        const center=uniqueList((progress.cells[c]?.center||[]).map(digitValue).filter(Boolean));
+        if(!center.length){allCentered=false;continue;}
+        for(const d of center)presentMask.add(d);
+        if(center.length===1){
+          const d=center[0];
+          if(singleByDigit.has(d)){
+            const prev=singleByDigit.get(d);
+            const key=Math.min(prev,c)+':'+Math.max(prev,c)+':'+d;
+            if(!dupSeen.has(key)){
+              dupSeen.add(key);
+              addIssue('notes_conflict',c,d,[prev],
+                '同组手记重复 · '+cellName(c,cols),
+                cellName(c,cols)+' 与 '+cellName(prev,cols)+' 在'+h.description+'中都只剩中心手记 '+d+'，请核对是否误删了其他候选。',2);
+            }
+          }else{
+            singleByDigit.set(d,c);
+          }
+        }
+      }
+      if(emptyCells.length&&allCentered){
+        for(let d=1;d<=h.n;d++){
+          if(!presentMask.has(d)){
+            addIssue('notes_conflict',emptyCells[0],d,emptyCells.slice(1),
+              h.description+'缺少手记候选 '+d,
+              h.description+'的所有空格均已标中心手记，但没有一格包含数字 '+d+'，说明手记中可能误删了 '+d+'。',2);
+          }
+        }
+      }
+    }
+  }
+
   // 4. Synchronous 2nd-order dead-end check when no direct conflict exists.
-  if(!issues.length){
+  if(!issues.length&&!ranDeepDeadEnd){
     issues.push(...diagnoseDeadEnd(puzzle,progress,values,houseObjects,activeRules,focus));
   }
 

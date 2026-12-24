@@ -137,6 +137,7 @@ function resetHintView(){
   updateHintLessonLink(null,false);
   const nextDiag=$('hintDiagnoseNext');
   if(nextDiag)nextDiag.hidden=true;
+  if($('hintTryNotes'))$('hintTryNotes').hidden=true;
   $('hintApply').textContent='提示+';
   $('hintAutoProof').disabled=false;
   hintSettings(false);
@@ -341,6 +342,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
   $('hintTitle').textContent='正在计算逻辑步骤…';
   $('hintDescription').textContent='正在基于当前大数字与题面规则计算下一步，并跳过已完成的排除。';
   if(applyAutomatically)$('hintDescription').textContent='正在基于当前题面和玩家手记计算可执行步骤…';
+  else if(useNotes)$('hintDescription').textContent='正在基于当前手记与题面规则预览下一步（不会修改盘面）…';
   $('hintCandidates').textContent='';
   requestDraw();
   const technique=autoProof?'':$('hintTechnique').value;
@@ -487,6 +489,14 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
     // or an unrelated third-party 9×9 deduction.
     const result=cached||autoProof||onlyFocus||technique||baseResult?.step?.walks?baseResult:
       selectHint(baseResult,puzzle,{cells,visible},tier,focus,trustNotes);
+    if(result.status==='notes_conflict'){
+      const diag=diagnoseMistakes(puzzle,progress,{focus:selected,proven});
+      if(diag.status==='mistake'&&diag.issues.length){
+        diagnosisState={issues:diag.issues,summary:'手记冲突定位：'+diag.summary,index:0};
+        showDiagnosisIssue(0);
+        return;
+      }
+    }
     const data=describeHint(result,puzzle.cols,cells);
     if(data.target>=0&&puzzle.hintConstraints?.some(r=>r.type==='map_grid')){
       data.location=mapLocation(typedConstraints(puzzle,{visible}),data.target);
@@ -518,6 +528,7 @@ async function requestHint(applyAutomatically=false,useNotes=false,onlyFocus=fal
         :' 本次为条件式中心手记推理，请先核实紫色格候选数已列全；它不是已验证的必然排除。';
     if(!applyAutomatically&&result.status==='step'){
       setWalk(result.step);
+      if(trustNotes&&$('hintTryNotes'))$('hintTryNotes').hidden=false;
       if(walk&&!onlyFocus){
         confirmedPreview=result;
         $('hintApply').textContent='执行';
@@ -1236,7 +1247,9 @@ function updateControls() {
   $('undoButton').disabled=$('hintUndo').disabled=undoStack.length===0;
   $('redoButton').disabled=redoStack.length===0;
   $('hintButton').disabled=Boolean(lessonPractice);
+  if($('hintNotesPreviewButton'))$('hintNotesPreviewButton').disabled=Boolean(lessonPractice);
   $('hintNotesButton').disabled=Boolean(lessonPractice);
+  if($('hintTryNotes'))$('hintTryNotes').disabled=Boolean(lessonPractice);
   $('hintPlusButton').disabled=Boolean(lessonPractice);
   $('autoCenterButton').disabled=Boolean(lessonPractice);
   $('clearRedNotesButton').disabled=Boolean(lessonPractice) ||
@@ -2348,6 +2361,7 @@ $('bossLayout').addEventListener('click',()=>{
 $('snakePreviewButton').addEventListener('click',()=>requestHint(false,false,false,true));
 $('hintFocusButton').addEventListener('click',()=>requestHint(false,false,true));
 $('hintButton').addEventListener('click',()=>requestHint());
+$('hintNotesPreviewButton')?.addEventListener('click',()=>requestHint(false,true));
 $('hintNotesButton').addEventListener('click',()=>requestHint(true,true));
 $('hintTryNotes')?.addEventListener('click',()=>requestHint(true,true));
 $('hintPlusButton').addEventListener('click',()=>requestHint(true));

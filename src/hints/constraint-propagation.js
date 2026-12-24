@@ -111,6 +111,36 @@ export function pairRules(puzzle,rules){
   return pairs;
 }
 
+const PAIR_TABLE_CACHE=new Map();
+function compilePairTable(test){
+  const rows=new Uint16Array(9);
+  const colRows=new Uint16Array(9);
+  for(let a=1;a<=9;a++){
+    let r=0;
+    for(let b=1;b<=9;b++){
+      if(test(a,b)){
+        r|=1<<(b-1);
+        colRows[b-1]|=1<<(a-1);
+      }
+    }
+    rows[a-1]=r;
+  }
+  const key=rows.join(',');
+  let table=PAIR_TABLE_CACHE.get(key);
+  if(table)return table;
+  const fwd=new Uint16Array(512);
+  const rev=new Uint16Array(512);
+  for(let m=1;m<512;m++){
+    const lsb=m&-m;
+    const idx=ctz(lsb);
+    fwd[m]=fwd[m^lsb]|rows[idx];
+    rev[m]=rev[m^lsb]|colRows[idx];
+  }
+  table={fwd,rev};
+  PAIR_TABLE_CACHE.set(key,table);
+  return table;
+}
+
 export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,tier=4,focus=-1){
   if(tier<2)return null;
   const total=puzzle.rows*puzzle.cols,cols=puzzle.cols;
@@ -129,7 +159,12 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
       'whisper','odd','even','clone','inequality','parity_line',
       'anti_knight_anchors','anti_kropki_black','lava'].includes(r.type));
   if(!relevant.length&&!houseList.some(h=>h.cells.length>=4))return null;
-  const hasNote=i=>noteSet(progress.cells[i]);
+  const noteCache=new Map();
+  const hasNote=i=>{
+    let s=noteCache.get(i);
+    if(!s){s=noteSet(progress.cells[i]);noteCache.set(i,s);}
+    return s;
+  };
   let invalid=false,changed=false;
   function restrictMask(i,keepMask){
     const prev=boundMask[i];
@@ -156,6 +191,12 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
   // Conservative fixed-point propagation. We do not use unvalidated center
   // pencil marks as premises and do not run speculative solution search.
   const pairs=pairRules(puzzle,localRules);
+  const fnCache=new Map();
+  const compiledPairs=pairs.map(p=>{
+    let tbl=fnCache.get(p.test);
+    if(!tbl){tbl=compilePairTable(p.test);fnCache.set(p.test,tbl);}
+    return {a:p.a,b:p.b,fwd:tbl.fwd,rev:tbl.rev};
+  });
   let earliestSupported=null;
   for(let pass=0;pass<8;pass++){
     changed=false;
@@ -184,12 +225,14 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
       if(invalid)break;
     }
     if(invalid)break;
-    for(const p of pairs){
-      if(!bound[p.a]||!bound[p.b])continue;
-      const left=new Set(bound[p.a].filter(a=>bound[p.b].some(b=>p.test(a,b))));
-      const right=new Set(bound[p.b].filter(b=>bound[p.a].some(a=>p.test(a,b))));
-      if(!left.size||!right.size){invalid=true;break;}
-      restrict(p.a,left);restrict(p.b,right);
+    for(const p of compiledPairs){
+      const ma=boundMask[p.a],mb=boundMask[p.b];
+      if(!ma||!mb)continue;
+      const nextA=ma&p.rev[mb];
+      const nextB=mb&p.fwd[ma];
+      if(!nextA||!nextB){invalid=true;break;}
+      if(nextA!==ma)restrictMask(p.a,nextA);
+      if(nextB!==mb)restrictMask(p.b,nextB);
     }
     if(invalid)break;
     // Keep the first *verified* arithmetic support snapshot before later
@@ -314,29 +357,35 @@ export function findCombinedConstraintHint(puzzle,progress,layout,state,rules,ti
     }});
   };
   // General naked N-tuples made possible by the cross-constraint narrowing.
-  // Use bitmask DP and only materialize strings/arrays when an actual
-  // elimination exists against the original baseline domain.
+  // Select subsets strictly from multi-candidate cells so singles narrowed
+  // by lava/variants do not explode into redundant combinations.
   for(const h of houseList){
     const open=h.cells.filter(i=>boundMask[i]&&!values[i]&&visible(progress,i));
-    const m=open.length;
-    if(m>9||m<3)continue;
-    const cMasks=open.map(i=>boundMask[i]);
-    const baselineMasks=open.map(i=>toMask(baseline[i]||digits(domains[i]||9)));
+    if(open.length<3)continue;
+    const multi=open.filter(i=>POP[boundMask[i]]>1);
+    const m=multi.length;
+    if(m<2||m>9)continue;
+    const cMasks=multi.map(i=>boundMask[i]);
+    const openBit=multi.map(i=>1<<open.indexOf(i));
+    const openBaseline=open.map(i=>toMask(baseline[i]||digits(domains[i]||9)));
     const union=new Uint16Array(1<<m);
-    for(let mask=1,lim=(1<<m)-1;mask<lim;mask++){
+    const openMask=new Uint16Array(1<<m);
+    for(let mask=1,lim=1<<m;mask<lim;mask++){
       const lsb=mask&-mask;
-      const u=union[mask]=union[mask^lsb]|cMasks[ctz(lsb)];
+      const bi=ctz(lsb);
+      const u=union[mask]=union[mask^lsb]|cMasks[bi];
+      const om=openMask[mask]=openMask[mask^lsb]|openBit[bi];
       const n=POP[mask];
-      if(n<2||n>=m||POP[u]!==n)continue;
+      if(n<2||n>=open.length||POP[u]!==n)continue;
       let anyHit=false;
-      for(let k=0;k<m;k++)if(!(mask&(1<<k))&&(baselineMasks[k]&u)){anyHit=true;break;}
+      for(let k=0;k<open.length;k++)if(!(om&(1<<k))&&(openBaseline[k]&u)){anyHit=true;break;}
       if(!anyHit)continue;
       const sources=[];
-      for(let k=0;k<m;k++)if(mask&(1<<k))sources.push(open[k]);
+      for(let k=0;k<m;k++)if(mask&(1<<k))sources.push(multi[k]);
       const set=DIGITS_OF[u];
       const details=sources.map(i=>'R'+(Math.floor(i/cols)+1)+'C'+(i%cols+1)+
         '∈{'+bound[i].join('、')+'}').join('、');
-      for(let k=0;k<m;k++)if(!(mask&(1<<k))&&(baselineMasks[k]&u)){
+      for(let k=0;k<open.length;k++)if(!(om&(1<<k))&&(openBaseline[k]&u)){
         add('naked_subset',open[k],set,sources,
           '多轮题面约束传播后，'+h.description+'中的 '+n+
           ' 格恰好被 '+n+' 个数字 '+set.join('、')+
