@@ -1,21 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
-import {fileURLToPath} from 'node:url';
-import wasmInit,{WasmPuzzleEngine} from '../public/wasm/sudokupadx_web.js';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {describeHint} from '../src/hints/format.js';
 import {nextAdventureHint} from '../src/hints/adventure.js';
 import {DEFAULT_HINT_PREFS} from '../src/hints/preferences.js';
 import {withPeerCleanup} from '../src/hints/peer-cleanup.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-let wasmReady=null;
+const wasmJsPath=resolve(root,'public/wasm/sudokupadx_web.js');
+const wasmBinPath=resolve(root,'public/wasm/sudokupadx_web_bg.wasm');
+const hasWasm=existsSync(wasmJsPath)&&existsSync(wasmBinPath);
+
+let wasmModule=null;
 async function ensureWasm(){
-  if(!wasmReady){
-    wasmReady=wasmInit({module_or_path:readFileSync(resolve(root,'public/wasm/sudokupadx_web_bg.wasm'))});
+  if(!wasmModule){
+    const mod=await import(pathToFileURL(wasmJsPath).href);
+    await mod.default({module_or_path:readFileSync(wasmBinPath)});
+    wasmModule=mod;
   }
-  await wasmReady;
+  return wasmModule;
 }
 
 function makeClassicScl(rows){
@@ -36,8 +41,42 @@ function makeClassicScl(rows){
   });
 }
 
-test('WASM engine reproduces screenshot board and returns direct Box 3 hidden_single R1C7=3',async ()=>{
-  await ensureWasm();
+test('describeHint formats Box/Row/Column labels for hidden_single',()=>{
+  const emptyCells=Array.from({length:81},()=>({value:null,center:[],corner:[]}));
+  const box3=[6,7,8,15,16,17,24,25,26];
+  const boxFormatted=describeHint({
+    status:'step',
+    level:1,
+    step:{method:'hidden_single',cell:6,removed:[4],remaining:[3],before:[3,4],sources:box3}
+  },9,emptyCells);
+  assert.match(boxFormatted.description,/第 3 宫/);
+  assert.match(boxFormatted.description,/R1C7/);
+  assert.match(boxFormatted.description,/3/);
+
+  const row2=Array.from({length:9},(_,c)=>9+c);
+  const rowFormatted=describeHint({
+    status:'step',
+    level:1,
+    step:{method:'hidden_single',cell:10,removed:[8],remaining:[2],before:[2,8],sources:row2}
+  },9,emptyCells);
+  assert.match(rowFormatted.description,/第 2 行/);
+  assert.match(rowFormatted.description,/R2C2/);
+  assert.match(rowFormatted.description,/2/);
+
+  const col4=Array.from({length:9},(_,r)=>r*9+3);
+  const colFormatted=describeHint({
+    status:'step',
+    level:1,
+    step:{method:'hidden_single',cell:3,removed:[1],remaining:[4],before:[1,4],sources:col4}
+  },9,emptyCells);
+  assert.match(colFormatted.description,/第 4 列/);
+  assert.match(colFormatted.description,/R1C4/);
+  assert.match(colFormatted.description,/4/);
+});
+
+test('WASM engine reproduces screenshot board and returns direct Box 3 hidden_single R1C7=3',
+  {skip:!hasWasm?'public/wasm not built':false},async ()=>{
+  const {WasmPuzzleEngine}=await ensureWasm();
   const rows=[
     '.69.75.2.',
     '3...6....',
@@ -87,19 +126,21 @@ test('WASM engine reproduces screenshot board and returns direct Box 3 hidden_si
 });
 
 test('Snyder corner-only marks never trigger notes_conflict in WASM or JS trustNotes mode',async ()=>{
-  await ensureWasm();
-  const emptyRows=Array(9).fill('.........');
-  const engine=new WasmPuzzleEngine();
-  engine.open_puzzle(makeClassicScl(emptyRows),'null');
   const prog=Array.from({length:81},(_,i)=>({
     value:null,
     center:[],
     corner:i===0||i===1?['5']:[],
     colors:[]
   }));
-  engine.restore_progress(JSON.stringify(prog));
-  const wasmRes=JSON.parse(engine.hint_step_scoped(4,'',true,''));
-  assert.notEqual(wasmRes.status,'notes_conflict');
+  if(hasWasm){
+    const {WasmPuzzleEngine}=await ensureWasm();
+    const emptyRows=Array(9).fill('.........');
+    const engine=new WasmPuzzleEngine();
+    engine.open_puzzle(makeClassicScl(emptyRows),'null');
+    engine.restore_progress(JSON.stringify(prog));
+    const wasmRes=JSON.parse(engine.hint_step_scoped(4,'',true,''));
+    assert.notEqual(wasmRes.status,'notes_conflict');
+  }
 
   const puzzle={
     rows:9,cols:9,rules:'标准数独',
