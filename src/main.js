@@ -327,6 +327,7 @@ function revealHint(stage){
 }
 async function requestHint(applyAutomatically=false,useNotes=null,onlyFocus=false,pathPreview=false,autoProof=false,regionOnly=false){
   if(!puzzle||!progress||pending||lessonPractice)return;
+  const cached=applyAutomatically&&useNotes!==true?confirmedPreview:null;
   const serial=++hintSerial;
   if(hintTask){hintTask.cancel?.();hintTask=null;}
   resetHintView();
@@ -362,10 +363,12 @@ async function requestHint(applyAutomatically=false,useNotes=null,onlyFocus=fals
   const centerNotes=cells.map((cell,i)=>visible[i]===false||puzzle.cells[i]?.given!=null||cell.value!=null?[]:
     [...new Set((cell.center||[]).map(Number).filter(d=>Number.isInteger(d)&&d>=1&&d<=9))]);
   const hasCenterNotes=centerNotes.some(list=>list.length);
+  const typed=usesTypedHintEngine(puzzle);
+  const specialAdventure=typed&&(visible.some(v=>v===false)||
+    puzzle.hintConstraints?.some(r=>['chaos','cave','map_grid','lineage_boss'].includes(r.type)));
   const preferNotes=useNotes===true?true:useNotes===false?false:
-    Boolean($('hintTrustNotes')?.checked??true)&&!onlyFocus&&!pathPreview&&!autoProof&&!regionOnly;
-  const trustNotes=preferNotes&&hasCenterNotes;
-  const cached=applyAutomatically&&!trustNotes&&useNotes!==true?confirmedPreview:null;
+    Boolean($('hintTrustNotes')?.checked??true)&&!specialAdventure&&!onlyFocus&&!pathPreview&&!autoProof&&!regionOnly;
+  const trustNotes=!cached&&preferNotes&&hasCenterNotes;
   if(useNotes===true&&!trustNotes){
     $('hintTitle').textContent='没有可用的中心手记';
     $('hintDescription').textContent='请先标记中心候选数，或使用提示+执行常规推理。';
@@ -373,7 +376,6 @@ async function requestHint(applyAutomatically=false,useNotes=null,onlyFocus=fals
     return;
   }
   const proven=currentDomains(undoStack,visible);
-  const typed=usesTypedHintEngine(puzzle);
   const classicBoard=eligibleClassicNine(puzzle,visible)?currentClassicBoard(puzzle,cells):null;
   $('hintAnalyzeButton').hidden=!classicBoard;
   $('hintSupportNote').textContent=typed

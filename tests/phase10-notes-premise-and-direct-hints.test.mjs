@@ -187,3 +187,47 @@ test('index.html defaults #hintTrustNotes to checked and main.js wires persisten
   assert.match(mainJs,/\$\('hintTrustNotes'\)\)\$\('hintTrustNotes'\)\.checked=hintPrefs\.trustNotes/);
   assert.match(mainJs,/writeHintPreferences\(localStorage,\{trustNotes:/);
 });
+
+test('requestHint captures confirmedPreview before resetHintView and guards specialAdventure chaos flow',async ()=>{
+  const mainJs=readFileSync(resolve(root,'src/main.js'),'utf8');
+  const reqIdx=mainJs.indexOf('async function requestHint(');
+  const cachedIdx=mainJs.indexOf('const cached=applyAutomatically&&useNotes!==true?confirmedPreview:null;',reqIdx);
+  const resetIdx=mainJs.indexOf('resetHintView();',reqIdx);
+  assert.ok(cachedIdx>reqIdx&&resetIdx>cachedIdx,'confirmedPreview must be captured before resetHintView()');
+  assert.match(mainJs,/const specialAdventure=typed&&\(visible\.some\(v=>v===false\)\|\|[\s\S]*?\['chaos','cave','map_grid','lineage_boss'\]\.includes\(r\.type\)\)\);/);
+  assert.match(mainJs,/!specialAdventure&&!onlyFocus&&!pathPreview&&!autoProof&&!regionOnly/);
+
+  const {readScl}=await import('../scripts/read-scl.mjs');
+  const {verifiedUpdates}=await import('../src/hints/verified.js');
+  const {regionView}=await import('../src/hints/chaos-marks.js');
+  const id='boss-mtrhhm8g95';
+  const {data:source}=readScl(readFileSync(resolve(root,'public/puzzles',id+'.scl'),'utf8'));
+  const rawRows=source.cells??source.ce;
+  const manifest=JSON.parse(readFileSync(resolve(root,'public/puzzles/hint-constraints',id+'.json'),'utf8'));
+  const puzzle={
+    key:source.id,rows:9,cols:9,rules:source.metadata.rules,sectors:[],
+    cells:rawRows.flatMap(row=>Array.from({length:9},(_,i)=>({given:row[i]?.value??row[i]?.v??null}))),
+    regions:source.regions||source.re||[],cages:source.cages||[],hintConstraints:manifest.constraints
+  };
+  const progress={
+    entryId:id,visible:Array(81).fill(true),penLines:[],
+    cells:puzzle.cells.map(()=>({center:[],corner:[],value:null,color:null}))
+  };
+
+  const r1=nextAdventureHint(puzzle,progress,4,-1,false);
+  assert.equal(r1.status,'step');
+  for(const u of verifiedUpdates(puzzle,progress,r1))Object.assign(progress.cells[u.index],u);
+
+  const r2=nextAdventureHint(puzzle,{...progress,regionOnly:true},4,-1,false);
+  assert.equal(r2.status,'region');
+  assert.match(regionView(r2,4).title,/补涂/);
+  for(const idx of r2.mark.indices)progress.cells[idx].color=r2.mark.fill;
+
+  const r3=nextAdventureHint(puzzle,{...progress,regionTurn:false},4,-1,false);
+  assert.equal(r3.status,'step');
+  for(const u of verifiedUpdates(puzzle,progress,r3))Object.assign(progress.cells[u.index],u);
+
+  const r4=nextAdventureHint(puzzle,{...progress,regionTurn:true},4,-1,false);
+  assert.equal(r4.status,'region');
+  assert.match(regionView(r4,4).title,/补画/);
+});
