@@ -26,7 +26,7 @@ export const ADVENTURE_HANDLERS=Object.freeze([
     minTier:1,
     supportsScope:false,
     matches:({puzzle,progress})=>progress.entryId==='lineage-of-logic'&&lineage(puzzle),
-    evaluate:({puzzle,progress,tier,focus})=>lineageHint(puzzle,progress,tier,focus)
+    evaluate:({puzzle,progress,tier,focus,trustNotes})=>lineageHint(puzzle,progress,tier,focus,trustNotes)
   }),
   Object.freeze({
     id:'lineage_boss',

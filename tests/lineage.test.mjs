@@ -310,6 +310,9 @@ test('R31C21 screenshot board solves via lineage_logic instead of optional-enemy
   assert.equal(h.step.cell,1520);
   assert.deepEqual(h.step.remaining,[9]);
   assert.ok(h.step.removed.includes(6));
+  assert.match(h.step.reason,/推出 R31C22＝7/);
+  assert.ok(h.step.sources.length>0);
+  assert.ok(h.step.sources.every(j=>g.visible[j]));
   const desc=describeHint(h,50,g.cells);
   assert.match(desc.candidates,/本步可删：6/);
   assert.match(desc.candidates,/手记剩余：9/);
@@ -381,4 +384,97 @@ test('Kitchen sandwich clue applies heat=1 to interior cells',()=>{
   // Under Kitchen heat=1, interior digit d contributes d+1=3, so d=2.
   assert.equal(m.board[col[1]],1<<2);
 });
+
+function loadKitchenBoard(withR28C30=true){
+  const raw=readFileSync(new URL('../public/puzzles/lineage-of-logic.scl',import.meta.url),'utf8').trim();
+  const s=JSON.parse(LZString.decompressFromBase64(raw.slice(3)));
+  const manifest=JSON.parse(readFileSync(new URL('../public/puzzles/hint-constraints/lineage-of-logic.json',import.meta.url),'utf8'));
+  const rows=s.cells.length,cols=s.cells[0].length;
+  const p={
+    rows,cols,key:s.id,
+    cells:s.cells.flat().map(c=>({given:c?.value==null?null:String(c.value)})),
+    cages:(s.cages||[]).filter(c=>!c.hidden),lines:s.lines||[],overlays:s.overlays||[],
+    underlays:s.underlays||[],arrows:s.arrows||[],regions:s.regions||[],
+    hintConstraints:manifest.constraints,
+    sectors:(s.metadata.grids||[]).map(z=>({...z,cells:Array.from({length:z.width*z.height},(_,i)=>
+      (z.top+Math.floor(i/z.width))*cols+z.left+i%z.width)}))
+  };
+  const atRC=(r,c)=>(r-1)*50+(c-1);
+  const g={
+    entryId:'lineage-of-logic',solved:false,
+    visible:Array(2500).fill(false),
+    cells:p.cells.map(()=>({value:null,center:[],corner:[]}))
+  };
+  for(const i of [55,105,600])g.visible[i]=true;
+  for(const [r,c] of [[26,23],[26,24],[26,25],[26,26],[27,22],[27,23],[27,24],[27,25],[27,26],[28,22],[28,23],[28,24]])
+    g.visible[atRC(r,c)]=true;
+  for(const [r,c,v] of [[26,23,4],[27,23,9],[28,22,1],[28,23,2],[28,24,3]])
+    g.cells[atRC(r,c)].value=String(v);
+  if(withR28C30){
+    g.visible[atRC(28,30)]=true;
+    g.cells[atRC(28,30)].value='4';
+  }
+  return {p,g,atRC};
+}
+
+test('Kitchen R27C26 solves directly via diamond triple and box pairs without multi-branch trial',()=>{
+  const {p,g,atRC}=loadKitchenBoard(true);
+  const h=lineageHint(p,g,4,atRC(27,26),false);
+  assert.equal(h.status,'step');
+  assert.equal(h.step.cell,atRC(27,26));
+  assert.deepEqual(h.step.remaining,[3]);
+  assert.match(h.step.reason,/连续菱形三格|所在宫/);
+  assert.doesNotMatch(h.step.reason,/若填 1|若填 4/);
+  assert.ok(h.step.sources.every(j=>g.visible[j]));
+});
+
+test('Kitchen R27C26 honors trustNotes center marks and explains cleanly',()=>{
+  const {p,g,atRC}=loadKitchenBoard(true);
+  g.cells[atRC(27,26)].center=['2','3'];
+  const h=lineageHint(p,g,4,atRC(27,26),true);
+  assert.equal(h.status,'step');
+  assert.equal(h.step.cell,atRC(27,26));
+  assert.deepEqual(h.step.remaining,[3]);
+  assert.equal(h.step.assumptionBased,true);
+  assert.match(h.step.reason,/结合当前中心手记/);
+  assert.doesNotMatch(h.step.reason,/若填 1|若填 4/);
+});
+
+test('Kitchen partial board offers step-by-step elimination on annotated cells',()=>{
+  const {p,g,atRC}=loadKitchenBoard(false);
+  g.cells[atRC(26,26)].center=['1','2','3','5','6','7','8','9'];
+  g.cells[atRC(27,25)].center=['1','2','3','4','5','6','7','8'];
+  const h=lineageHint(p,g,4,atRC(27,26),false);
+  assert.equal(h.status,'step');
+  assert.equal(h.step.placement,false);
+  assert.equal(h.step.forceElimination,true);
+  assert.equal(h.step.cell,atRC(26,26));
+  assert.ok(h.step.removed.includes(1));
+  assert.match(h.step.reason,/跳跃鞋三角形/);
+});
+
+test('Locked Candidates eliminates digits outside box-row intersection in propagate()',()=>{
+  const {p,g}=setup();
+  const s67=[];
+  for(let r=19;r<28;r++)for(let c=21;c<30;c++)s67.push(r*50+c);
+  p.sectors[67]={author:'厨房',cells:s67};
+  for(const i of s67)g.visible[i]=true;
+  const m=model(p,g);
+  // Restrict digit 5 in top-left box of Kitchen exclusively to its top row (cols 0,1,2).
+  for(const r of [1,2])for(const c of [0,1,2])m.board[(19+r)*50+21+c]&=~(1<<5);
+  assert.equal(propagate(m,m.board),undefined);
+  // Digit 5 must be eliminated from the rest of Kitchen row 0 (cols 3..8).
+  for(const c of [3,4,5,6,7,8])assert.equal(Boolean(m.board[19*50+21+c]&(1<<5)),false);
+  // Top row intersection cells keep 5.
+  assert.ok(m.board[19*50+21]&(1<<5));
+});
+
+test('trustNotes returns notes_conflict for impossible center notes on visible cell',()=>{
+  const {p,g,atRC}=loadKitchenBoard(true);
+  // R28C22=1 and R27C23=9 already exclude 1 and 9 from R27C26 (Row 27 has 9, R28C22? Wait: Box 8 has 1,2,3,4,9).
+  g.cells[atRC(27,26)].center=['9'];
+  const h=lineageHint(p,g,4,atRC(27,26),true);
+  assert.equal(h.status,'notes_conflict');
+});
+
 

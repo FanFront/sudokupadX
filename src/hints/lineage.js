@@ -1,4 +1,4 @@
-import {range,bit,digits,single,at,name,artifacts,placement} from './lineage-common.js';
+import {range,bit,digits,single,at,name,artifacts,placement,elimination} from './lineage-common.js';
 import {secrets} from './lineage-secrets.js';
 
 // Lineage of Logic. The pinned sidecar distinguishes the bundled drawing
@@ -597,11 +597,108 @@ export function model(p,g){
       }
     }
   }
+  const isTight=pr=>pr.label==='菱形两端相差 1'||pr.label.includes('两倍')||pr.label.includes('十之钥');
+  const isStrong=pr=>isTight(pr)||pr.label.includes('三角形');
+  const dAdj=new Map();
+  for(const pr of pairs)if(pr.label==='菱形两端相差 1'&&pr.a!==pr.b){
+    if(!dAdj.has(pr.a))dAdj.set(pr.a,new Set());
+    if(!dAdj.has(pr.b))dAdj.set(pr.b,new Set());
+    dAdj.get(pr.a).add(pr.b);dAdj.get(pr.b).add(pr.a);
+  }
+  const shareHouse=(x,y)=>houses.some(h=>h.cells.includes(x)&&h.cells.includes(y));
+  const diamondTriples=[];
+  for(const [mid,nbrs] of dAdj){
+    const list=[...nbrs];
+    for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+      const a=list[i],c=list[j];
+      if(shareHouse(a,c)){
+        const hostHouses=houses.filter(h=>h.all&&h.cells.includes(a)&&h.cells.includes(mid)&&h.cells.includes(c));
+        diamondTriples.push({a,mid,c,hostHouses});
+      }
+    }
+  }
+  const boxHouses=houses.filter(h=>h.all&&(h.label.includes('所在宫')||h.label.includes('九宫')||h.label.includes('不规则宫')));
+  const strongPairs=pairs.filter(pr=>pr.a!==pr.b&&isStrong(pr));
+  const boxComponents=[];
+  for(const h of boxHouses){
+    if(h.all!==1022||h.cells.length!==9)continue;
+    const hSet=new Set(h.cells);
+    const localPairs=strongPairs.filter(pr=>hSet.has(pr.a)&&hSet.has(pr.b));
+    if(localPairs.filter(isTight).length<2)continue;
+    const adj=new Map();
+    for(const pr of localPairs){
+      const tight=isTight(pr);
+      if(!adj.has(pr.a))adj.set(pr.a,[]);
+      if(!adj.has(pr.b))adj.set(pr.b,[]);
+      adj.get(pr.a).push({to:pr.b,tight});
+      adj.get(pr.b).push({to:pr.a,tight});
+    }
+    const seen=new Set();
+    for(const start of adj.keys()){
+      if(seen.has(start))continue;
+      const comp=[],q=[start];seen.add(start);
+      while(q.length){
+        const u=q.shift();comp.push(u);
+        const nbrs=adj.get(u);
+        for(const {to,tight} of nbrs)if(tight&&!seen.has(to)){seen.add(to);q.unshift(to);}
+        for(const {to,tight} of nbrs)if(!tight&&!seen.has(to)){seen.add(to);q.push(to);}
+      }
+      if(comp.length>=3&&comp.length<=5){
+        const compSet=new Set(comp);
+        const cPairs=localPairs.filter(pr=>compSet.has(pr.a)&&compSet.has(pr.b));
+        if(cPairs.filter(isTight).length<2)continue;
+        const rest=h.cells.filter(c=>!compSet.has(c));
+        const rels=comp.map(()=>[]);
+        for(const pr of cPairs){
+          const ia=comp.indexOf(pr.a),ib=comp.indexOf(pr.b);
+          if(ia>ib)rels[ia].push([ib,(vCur,vPrev)=>pr.test(vCur,vPrev)]);
+          else rels[ib].push([ia,(vCur,vPrev)=>pr.test(vPrev,vCur)]);
+        }
+        boxComponents.push({h,comp,rest,rels,cache:new Map()});
+      }
+    }
+  }
+  const lineHouses=houses.filter(h=>h.all&&(h.label.includes('行')||h.label.includes('列')));
+  const boxMap=new Map();
+  for(const hBox of boxHouses)for(const c of hBox.cells){
+    let list=boxMap.get(c);
+    if(!list){list=[];boxMap.set(c,list);}
+    list.push(hBox);
+  }
+  const intersections=[];
+  for(const hLine of lineHouses){
+    const counts=new Map();
+    for(const c of hLine.cells)for(const hBox of (boxMap.get(c)||[]))counts.set(hBox,(counts.get(hBox)||0)+1);
+    for(const [hBox,cnt] of counts){
+      if(cnt<2||cnt>=hBox.cells.length||cnt>=hLine.cells.length)continue;
+      const boxSet=new Set(hBox.cells);
+      const inter=hLine.cells.filter(c=>boxSet.has(c));
+      const interSet=new Set(inter);
+      const onlyBox=hBox.cells.filter(c=>!interSet.has(c));
+      const onlyLine=hLine.cells.filter(c=>!interSet.has(c));
+      intersections.push({hA:hBox,hB:hLine,inter,onlyA:onlyBox,onlyB:onlyLine});
+      intersections.push({hA:hLine,hB:hBox,inter,onlyA:onlyLine,onlyB:onlyBox});
+    }
+  }
   for(let i=0;i<board.length;i++)if(board[i]&&read(i)!=null)board[i]&=bit(alphabet.get(i)?.get(read(i))??Number(read(i)));
-  return {board,houses,pairs,sums,targets,lit,read,letters,alphabet,foyer:alphabet.size?p.sectors[66].cells:null};
+  return {board,houses,pairs,sums,targets,lit,read,letters,alphabet,foyer:alphabet.size?p.sectors[66].cells:null,intersections,diamondTriples,boxComponents};
 }
 
-export function propagate({houses,pairs,sums,foyer},board,trace){
+function canMatchBoxRest(restMasks,neededMask){
+  const n=restMasks.length;
+  let union=0;
+  for(let i=0;i<n;i++)union|=restMasks[i];
+  if((union&neededMask)!==neededMask)return false;
+  function walk(k,used){
+    if(k===n)return (used&neededMask)===neededMask;
+    const m=restMasks[k]&neededMask&~used;
+    for(let bits=m;bits;bits&=bits-1)if(walk(k+1,used|(bits&-bits)))return true;
+    return false;
+  }
+  return walk(0,0);
+}
+
+export function propagate({houses,pairs,sums,foyer,intersections=[],diamondTriples=[],boxComponents=[]},board,trace){
   const initialSingle=trace?Uint8Array.from(board,m=>single(m)?1:0):null;
   const singleDep=trace?new Uint16Array(board.length):null;
   const ruleDep=trace?new Uint16Array(board.length):null;
@@ -747,6 +844,30 @@ export function propagate({houses,pairs,sums,foyer},board,trace){
       let x=0,y=0;
       for(const d of digits[board[a]])for(const e of digits[board[b]])if(test(d,e)){x|=bit(d);y|=bit(e);}
       if(!cut(a,x,label+'。',evidence?[b,...evidence]:[b],'pair')||!cut(b,y,label+'。',evidence?[a,...evidence]:[a],'pair'))return label+'无法配对';
+    }
+    for(const {a,mid,c,hostHouses} of diamondTriples){
+      let locked=0,lockedHouse=null;
+      for(const h of hostHouses){
+        let out=0;
+        for(const j of h.cells)if(j!==a&&j!==mid&&j!==c)out|=board[j];
+        const lk=h.all&~out;
+        if(lk){if(!lockedHouse)lockedHouse=h;locked|=lk;}
+      }
+      let sa=0,sm=0,sc=0;
+      for(const m of digits[board[mid]]){
+        const lo=m-1,hi=m+1;
+        if(lo<1||hi>9)continue;
+        if(((bit(lo)|bit(m)|bit(hi))&locked)!==locked)continue;
+        if((board[a]&bit(lo))&&(board[c]&bit(hi))){sa|=bit(lo);sm|=bit(m);sc|=bit(hi);}
+        if((board[a]&bit(hi))&&(board[c]&bit(lo))){sa|=bit(hi);sm|=bit(m);sc|=bit(lo);}
+      }
+      const tripleText=[a,mid,c].map(name).join('、');
+      const why=locked&&lockedHouse
+        ?lockedHouse.label+'的 '+digits[locked].join('、')+' 只能落在连续菱形三格 '+tripleText+' 内，这三格必为包含 '+digits[locked].join('、')+' 的三个连续数字。'
+        :'连续菱形三格 '+tripleText+' 同组互异且相邻差 1，必为三个连续数字。';
+      const src=locked&&lockedHouse?[a,mid,c,...lockedHouse.cells.filter(j=>single(board[j]))]:[a,mid,c];
+      for(const [i,s] of [[a,sa],[mid,sm],[c,sc]])
+        if(!cut(i,s,why,src,'diamond'))return '连续菱形三格 '+tripleText+' 无法构成连续数字';
     }
     for(const {cells,total,label,partial,zip,heat,battery,dual,ends,cache,code,xsum,extra,pathSum,shot,pea,peaDiff,peaRel,lab,labLineRule,tailRule,labWall,observatory,observSum,anyOne,heart,insideLine,evidence} of sums){
       const supports=cells.map(()=>0),path=[];
@@ -1000,6 +1121,39 @@ export function propagate({houses,pairs,sums,foyer},board,trace){
       }else visit(0,total,0);
       for(const [k,i] of cells.entries())if(!cut(i,supports[k],label,evidence??cells,'sum'))return total!=null?'无法凑出 '+total:label+'没有可行组合';
     }
+    for(const {h,comp,rest,rels,cache} of boxComponents){
+      const key=comp.map(i=>board[i]).join(',')+'|'+rest.map(i=>board[i]).join(',');
+      let sup=cache.get(key);
+      if(!sup){
+        const n=comp.length;
+        sup=new Uint16Array(n);
+        const restMasks=rest.map(i=>board[i]);
+        const vals=new Int8Array(n);
+        let nodes=0,aborted=false;
+        function dfs(k,used){
+          if(++nodes>400){aborted=true;return;}
+          if(k===n){
+            if(canMatchBoxRest(restMasks,1022&~used))for(let j=0;j<n;j++)sup[j]|=bit(vals[j]);
+            return;
+          }
+          for(const d of digits[board[comp[k]]&~used]){
+            let ok=true;
+            for(const [prev,fn] of rels[k])if(!fn(d,vals[prev])){ok=false;break;}
+            if(!ok)continue;
+            vals[k]=d;
+            dfs(k+1,used|bit(d));
+            if(aborted)return;
+          }
+        }
+        dfs(0,0);
+        if(aborted)continue;
+        cache.set(key,sup);
+      }
+      const why=h.label+'内，'+comp.map(name).join('、')+' 由菱形与大小关系相连，结合本宫其余格可用数字排除会令其余格无处填数的组合。';
+      const src=[...comp,...rest.filter(j=>single(board[j]))];
+      for(let k=0;k<comp.length;k++)
+        if(!cut(comp[k],sup[k],why,src,'box_pairs'))return h.label+'菱形与大小关系组合冲突';
+    }
     if(!changed)for(const {cells,label} of houses){
       const small=cells.filter(i=>digits[board[i]].length>=2&&digits[board[i]].length<=4);
       for(let subset=1;subset<1<<small.length;subset++){
@@ -1010,6 +1164,16 @@ export function propagate({houses,pairs,sums,foyer},board,trace){
         if(digits[mask].length===group.length)for(const i of cells)if(!group.includes(i)&&(board[i]&mask))
           if(!cut(i,~mask,label+'的 '+group.map(name).join('、')+' 占用 '+digits[mask].join('、')+'。',group,'subset'))return label+'候选不足';
       }
+    }
+    if(!changed)for(const {hA,hB,inter,onlyA,onlyB} of intersections){
+      let outA=0,inM=0;
+      for(const j of onlyA)outA|=board[j];
+      for(const j of inter)inM|=board[j];
+      const locked=hA.all&inM&~outA;
+      if(!locked)continue;
+      const why=hA.label+'的 '+digits[locked].join('、')+' 只能落在与'+hB.label+'的交集 '+inter.map(name).join('、')+' 内，故'+hB.label+'其余格不能填这些数字。';
+      for(const j of onlyB)if(board[j]&locked)
+        if(!cut(j,~locked,why,inter,'locked'))return hB.label+'区块排除后无候选';
     }
   }while(changed);
 }
@@ -1022,6 +1186,9 @@ function roomHint(p,data,id,limit){
     houses:data.houses.filter(h=>h.cells.every(i=>group.has(i))),
     sums:data.sums.filter(h=>h.cells.every(i=>group.has(i))),
     pairs:data.pairs.filter(h=>group.has(h.a)&&group.has(h.b)),
+    intersections:(data.intersections||[]).filter(x=>x.hA.cells.every(i=>group.has(i))&&x.hB.cells.every(i=>group.has(i))),
+    diamondTriples:(data.diamondTriples||[]).filter(t=>group.has(t.a)&&group.has(t.mid)&&group.has(t.c)),
+    boxComponents:(data.boxComponents||[]).filter(bc=>bc.h.cells.every(i=>group.has(i))),
   };
   const union=new Uint16Array(data.board.length);
   let nodes=0,solutions=0;
@@ -1064,7 +1231,10 @@ function localProof(p,data,id){
   const local={
     houses:data.houses.filter(h=>h.cells.every(i=>group.has(i))),
     sums:data.sums.filter(h=>h.cells.every(i=>group.has(i))),
-    pairs:data.pairs.filter(h=>group.has(h.a)&&group.has(h.b))
+    pairs:data.pairs.filter(h=>group.has(h.a)&&group.has(h.b)),
+    intersections:(data.intersections||[]).filter(x=>x.hA.cells.every(i=>group.has(i))&&x.hB.cells.every(i=>group.has(i))),
+    diamondTriples:(data.diamondTriples||[]).filter(t=>group.has(t.a)&&group.has(t.mid)&&group.has(t.c)),
+    boxComponents:(data.boxComponents||[]).filter(bc=>bc.h.cells.every(i=>group.has(i))),
   };
   let budget=900;
   function contradiction(board,depth){
@@ -1105,7 +1275,7 @@ function localProof(p,data,id){
     }
   }
 }
-export function lineageHint(p,g,tier=4,focus=-1){
+export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
   if(g.solved)return {status:'complete',step:null};
   const data=model(p,g),{board,targets,lit,read}=data;
   const startBoard=board.slice();
@@ -1151,21 +1321,60 @@ export function lineageHint(p,g,tier=4,focus=-1){
     if(lit(33+k)&&g.cells[33+k].value==null)
       return placement(33+k,c,(trace.get(j)?.why||'密码表中的字母与数字一一对应。')+'因此 '+c+' 代表 '+k+'。',[]);
   }
-  const solved=[...targets].filter(i=>single(board[i]));
-  if(solved.length){
-    const focusZone=focus>=0?new Set(p.sectors.filter(s=>s.cells?.includes(focus)).flatMap(s=>s.cells)):null;
-    solved.sort((a,b)=>
-      ((trace.get(a)?.singleDep??0)-(trace.get(b)?.singleDep??0))||
-      (Number(a!==focus)-Number(b!==focus))||
-      (Number(!lit(a))-Number(!lit(b)))||
-      ((trace.get(a)?.ruleDep??0)-(trace.get(b)?.ruleDep??0))||
-      (focusZone?Number(!focusZone.has(a))-Number(!focusZone.has(b)):0)||
-      ((trace.get(a)?.solveOrder??0)-(trace.get(b)?.solveOrder??0)));
-    const i=solved[0];
-    const info=trace.get(i)??{why:'已揭示的约束只允许这一个数字。',src:[],previous:0,kind:'rule',singleDep:0,ruleDep:0,events:[],prereqs:[]};
+  const parseMask=list=>{
+    let m=0;
+    for(const x of list||[]){
+      const s=String(x);
+      if(/^[0-9]$/.test(s))m|=bit(Number(s));
+    }
+    return m;
+  };
+  const anyNoteMask=i=>{
+    const entry=g.cells[i];
+    if(!entry)return 0;
+    const marks=Array.isArray(entry.center)&&entry.center.length?entry.center:(entry.corner||[]);
+    return parseMask(marks);
+  };
+  let notedBoard=null,notedStart=null,notedTrace=null;
+  const noteNarrowed=new Set(),userSingle=new Set();
+  if(trustNotes){
+    notedBoard=startBoard.slice();
+    for(let i=0;i<2500;i++){
+      if(!lit(i)||!startBoard[i]||read(i)!=null||g.cells[i]?.value!=null||data.alphabet.has(i))continue;
+      const center=g.cells[i]?.center;
+      if(!Array.isArray(center)||!center.length)continue;
+      const rawMask=parseMask(center);
+      if(!rawMask)continue;
+      const cMask=startBoard[i]&rawMask;
+      if(!cMask)return {status:'notes_conflict',issue:{cells:[i],text:name(i)+' 的中心手记与当前盘面约束矛盾。'},step:null};
+      if((notedBoard[i]&cMask)!==notedBoard[i]){
+        notedBoard[i]&=cMask;
+        noteNarrowed.add(i);
+        if(single(notedBoard[i]))userSingle.add(i);
+      }
+    }
+    if(noteNarrowed.size){
+      notedStart=notedBoard.slice();
+      notedTrace=new Map();
+      const notedErr=propagate(data,notedBoard,notedTrace);
+      if(notedErr)return {status:'notes_conflict',issue:{cells:[],text:'基于当前中心手记推演出现矛盾：'+notedErr},step:null};
+    }else{
+      notedBoard=null;
+    }
+  }
+  const focusZone=focus>=0?new Set(p.sectors.filter(s=>s.cells?.includes(focus)).flatMap(s=>s.cells)):null;
+  const sortWave=(list,activeTrace)=>list.sort((a,b)=>
+    ((activeTrace.get(a)?.singleDep??0)-(activeTrace.get(b)?.singleDep??0))||
+    (Number(a!==focus)-Number(b!==focus))||
+    (Number(!lit(a))-Number(!lit(b)))||
+    ((activeTrace.get(a)?.ruleDep??0)-(activeTrace.get(b)?.ruleDep??0))||
+    (focusZone?Number(!focusZone.has(a))-Number(!focusZone.has(b)):0)||
+    ((activeTrace.get(a)?.solveOrder??0)-(activeTrace.get(b)?.solveOrder??0)));
+  const buildPlacement=(i,activeBoard,activeTrace,activeStart,assumptionBased)=>{
+    const info=activeTrace.get(i)??{why:'已揭示的约束只允许这一个数字。',src:[],previous:0,kind:'rule',singleDep:0,ruleDep:0,events:[],prereqs:[]};
     const evs=info.events||[];
     const finalEv=evs.at(-1);
-    const val=digits[board[i]][0];
+    const val=digits[activeBoard[i]][0];
     const outVal=output(i,val);
     const summarizeWhy=ev=>{
       if(ev.why===extent){
@@ -1216,7 +1425,7 @@ export function lineageHint(p,g,tier=4,focus=-1){
       for(const {cell,ev} of singlePrereqs){
         if(prereqCount>=3)break;
         prefixParts.push(cell>=2500?ev.why.replace(/。$/,'')+'。':
-          '先推得 '+name(cell)+'＝'+output(cell,digits[board[cell]][0])+'（'+summarizeWhy(ev)+'）。');
+          '先推得 '+name(cell)+'＝'+output(cell,digits[activeBoard[cell]][0])+'（'+summarizeWhy(ev)+'）。');
         extraSources.push(...(ev.src||[]),...(ev.activeSrc||[]));
         prereqCount++;
       }
@@ -1235,34 +1444,160 @@ export function lineageHint(p,g,tier=4,focus=-1){
       const skipNarrowed=ownPrior.length&&ownPrior.at(-1).after===info.previous;
       const narrowed=!skipNarrowed&&info.previous&&digits[info.previous].length<=4&&!data.alphabet.has(i)?
         name(i)+' 原先还可填 '+digits[info.previous].join('、')+'。':'';
-      const detail=info.why===extent?(info.src||[]).filter(j=>j!==i&&j<2500&&lit(j)).map(j=>name(j)+" 可填 "+digits[board[j]].join("、")).join("，")+"。这段合计 15，且同宫不能重复。":"";
+      const detail=info.why===extent?(info.src||[]).filter(j=>j!==i&&j<2500&&lit(j)).map(j=>name(j)+" 可填 "+digits[activeBoard[j]].join("、")).join("，")+"。这段合计 15，且同宫不能重复。":"";
       reason=prefixParts.join('')+narrowed+info.why+detail;
       sources=[...new Set([...(info.src||[]),...extraSources])].filter(j=>j!==i&&j<2500&&lit(j));
     }
-    const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[startBoard[i]]:[];
+    if(assumptionBased)reason='结合当前中心手记：'+reason;
+    const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[activeStart[i]]:[];
     const result=placement(i,outVal,reason,sources,'lineage_logic',before);
-    result.step.fogEntry=!lit(i);return result;
+    result.step.fogEntry=!lit(i);
+    if(assumptionBased)result.step.assumptionBased=true;
+    return result;
+  };
+  const verifiedSolved=[...targets].filter(i=>single(board[i]));
+  const notedSolved=notedBoard?[...targets].filter(i=>single(notedBoard[i])&&(!userSingle.has(i)||single(board[i]))):[];
+  if(trustNotes&&notedSolved.length){
+    if(focus>=0&&notedSolved.includes(focus)&&
+      (!verifiedSolved.includes(focus)||(notedTrace.get(focus)?.ruleDep??99)<(trace.get(focus)?.ruleDep??99))){
+      return buildPlacement(focus,notedBoard,notedTrace,notedStart,
+        !verifiedSolved.includes(focus)||noteNarrowed.has(focus)||(notedTrace.get(focus)?.ruleDep??99)<(trace.get(focus)?.ruleDep??99));
+    }
+    if(!verifiedSolved.length){
+      sortWave(notedSolved,notedTrace);
+      return buildPlacement(notedSolved[0],notedBoard,notedTrace,notedStart,true);
+    }
+  }
+  if(verifiedSolved.length){
+    sortWave(verifiedSolved,trace);
+    return buildPlacement(verifiedSolved[0],board,trace,startBoard,false);
+  }
+  const pickTraceElimination=(activeTrace,assumptionBased)=>{
+    const hits=[];
+    for(const i of targets){
+      if(!lit(i)||read(i)!=null||g.cells[i]?.value!=null||data.alphabet.has(i))continue;
+      const noteMask=anyNoteMask(i);
+      if(!noteMask)continue;
+      const evs=activeTrace.get(i)?.events||[];
+      const ev=evs.find(e=>(e.removed&noteMask)!==0&&(e.kind!=='peer'||e.singleDep===0)&&!single(e.after));
+      if(!ev)continue;
+      hits.push({i,ev,hitCount:digits[ev.removed&noteMask].length});
+    }
+    if(!hits.length)return null;
+    hits.sort((a,b)=>
+      (a.ev.singleDep-b.ev.singleDep)||
+      (Number(a.i!==focus)-Number(b.i!==focus))||
+      (a.ev.ruleDep-b.ev.ruleDep)||
+      (focusZone?Number(!focusZone.has(a.i))-Number(!focusZone.has(b.i)):0)||
+      (b.hitCount-a.hitCount)||
+      (a.i-b.i));
+    const {i,ev}=hits[0];
+    const sources=[...new Set([...(ev.src||[]),...(ev.activeSrc||[])])].filter(j=>j!==i&&j<2500&&lit(j));
+    const reason=(assumptionBased?'结合当前中心手记：':'')+ev.why;
+    return elimination(i,digits[ev.removed],digits[ev.after],digits[ev.before],reason,sources,'lineage_logic',assumptionBased);
+  };
+  const verifiedElim=pickTraceElimination(trace,false);
+  if(verifiedElim)return verifiedElim;
+  if(notedTrace){
+    const notedElim=pickTraceElimination(notedTrace,true);
+    if(notedElim)return notedElim;
   }
   if(tier<4)return {status:'fog_stalled',step:null};
   const secret=secrets(p,g,data);if(secret)return secret;
-  for(const i of [...targets].sort((a,b)=>
+  const explainTrialBranch=(activeBoard,i,d)=>{
+    const test=activeBoard.slice();test[i]=bit(d);
+    const tr=new Map();
+    const err=propagate(data,test,tr);
+    if(!err)return null;
+    const forced=[...tr.entries()]
+      .filter(([j,info])=>j<2500&&j!==i&&lit(j)&&info.solveOrder>0&&single(test[j]))
+      .sort((a,b)=>a[1].solveOrder-b[1].solveOrder);
+    const chain=forced.slice(0,4);
+    const text=chain.length
+      ?'若填 '+d+'，推出 '+chain.map(([j])=>name(j)+'＝'+output(j,digits[test[j]][0])).join('、')+(forced.length>4?' 等':'')+'，导致'+err
+      :'若填 '+d+'，'+err;
+    return {text,srcs:chain.map(([j])=>j)};
+  };
+  const trialTargets=[...targets].sort((a,b)=>
     digits[board[a]].length-digits[board[b]].length||
     Number(a!==focus)-Number(b!==focus)||
-    Number(!lit(a))-Number(!lit(b)))){
-    if(!lit(i)&&digits[board[i]].length>4&&!data.sums.some(s=>s.cells.includes(i)))continue;
-    const why=[],keep=[];
-    for(const d of digits[board[i]]){
+    Number(!lit(a))-Number(!lit(b)));
+  let bestMulti=null;
+  for(const i of trialTargets){
+    const ds=digits[board[i]];
+    if(!lit(i)&&ds.length>4&&!data.sums.some(s=>s.cells.includes(i)))continue;
+    const keep=[];
+    for(const d of ds){
       const test=board.slice();test[i]=bit(d);
-      const error=propagate(data,test);
-      if(error)why.push('若填 '+d+'，'+error);else keep.push(d);
+      if(!propagate(data,test))keep.push(d);
       if(keep.length>1)break;
     }
     if(keep.length===1){
-      const outVal=output(i,keep[0]);
-      const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[startBoard[i]]:[];
-      const result=placement(i,outVal,'候选为 '+digits[board[i]].join('、')+'。'+why.join('。')+'。',[],'lineage_logic',before);
-      result.step.fogEntry=!lit(i);return result;
+      if(ds.length===2){
+        const elim=ds.filter(d=>d!==keep[0]);
+        const branches=elim.map(d=>explainTrialBranch(board,i,d)).filter(Boolean);
+        const sources=[...new Set(branches.flatMap(b=>b.srcs))].filter(j=>j!==i&&j<2500&&lit(j));
+        const outVal=output(i,keep[0]);
+        const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[startBoard[i]]:[];
+        const result=placement(i,outVal,'候选为 '+ds.join('、')+'。'+branches.map(b=>b.text).join('。')+'。',sources,'lineage_logic',before);
+        result.step.fogEntry=!lit(i);return result;
+      }
+      if(!bestMulti){bestMulti={i,keep:keep[0],ds};break;}
     }
+  }
+  if(trustNotes&&notedBoard){
+    const notedTrialTargets=[...targets]
+      .filter(i=>digits[notedBoard[i]].length===2)
+      .sort((a,b)=>Number(a!==focus)-Number(b!==focus)||Number(!lit(a))-Number(!lit(b)));
+    for(const i of notedTrialTargets){
+      const ds=digits[notedBoard[i]];
+      const keep=[];
+      for(const d of ds){
+        const test=notedBoard.slice();test[i]=bit(d);
+        if(!propagate(data,test))keep.push(d);
+        if(keep.length>1)break;
+      }
+      if(keep.length===1){
+        const elim=ds.filter(d=>d!==keep[0]);
+        const branches=elim.map(d=>explainTrialBranch(notedBoard,i,d)).filter(Boolean);
+        const sources=[...new Set(branches.flatMap(b=>b.srcs))].filter(j=>j!==i&&j<2500&&lit(j));
+        const outVal=output(i,keep[0]);
+        const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[notedStart[i]]:[];
+        const result=placement(i,outVal,'结合当前中心手记：候选为 '+ds.join('、')+'。'+branches.map(b=>b.text).join('。')+'。',sources,'lineage_logic',before);
+        result.step.fogEntry=!lit(i);
+        result.step.assumptionBased=true;
+        return result;
+      }
+    }
+  }
+  if(bestMulti&&bestMulti.ds.length>=4){
+    const annotated=[...targets]
+      .filter(i=>lit(i)&&read(i)==null&&g.cells[i]?.value==null&&!data.alphabet.has(i)&&digits[anyNoteMask(i)&board[i]].length>=2)
+      .sort((a,b)=>
+        Number(a!==focus)-Number(b!==focus)||
+        (focusZone?Number(!focusZone.has(a))-Number(!focusZone.has(b)):0)||
+        digits[anyNoteMask(a)&board[a]].length-digits[anyNoteMask(b)&board[b]].length||
+        a-b);
+    for(const i of annotated){
+      const mask=anyNoteMask(i)&board[i];
+      for(const d of digits[mask]){
+        const test=board.slice();test[i]=bit(d);
+        if(propagate(data,test)){
+          const br=explainTrialBranch(board,i,d);
+          if(br)return elimination(i,[d],digits[board[i]&~bit(d)],digits[board[i]],br.text+'。',br.srcs,'lineage_logic',false);
+        }
+      }
+    }
+  }
+  if(bestMulti){
+    const {i,keep,ds}=bestMulti;
+    const elim=ds.filter(d=>d!==keep);
+    const branches=elim.map(d=>explainTrialBranch(board,i,d)).filter(Boolean);
+    const sources=[...new Set(branches.flatMap(b=>b.srcs))].filter(j=>j!==i&&j<2500&&lit(j));
+    const outVal=output(i,keep);
+    const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[startBoard[i]]:[];
+    const result=placement(i,outVal,'候选为 '+ds.join('、')+'。'+branches.map(b=>b.text).join('。')+'。',sources,'lineage_logic',before);
+    result.step.fogEntry=!lit(i);return result;
   }
   if(lit(1050)&&lit(1640)&&p.sectors[75].cells.some(i=>targets.has(i))){
     const proof=roomHint(p,data,75,1800);if(proof)return proof;

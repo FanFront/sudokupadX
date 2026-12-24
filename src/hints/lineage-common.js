@@ -14,5 +14,11 @@ function placement(cell,d,reason,sources,method='lineage_logic',before=[]){
     sources,reason,adventure:true,placement:true}};
 }
 
+function elimination(cell,removed,remaining,before,reason,sources,method='lineage_logic',assumptionBased=false){
+  return {status:'step',level:4,step:{cell,method,level:4,before,remaining,removed,
+    sources,reason,adventure:true,placement:false,forceElimination:true,
+    ...(assumptionBased?{assumptionBased:true}:{})}};
+}
 
-export {range,bit,digits,single,at,name,artifacts,placement};
+
+export {range,bit,digits,single,at,name,artifacts,placement,elimination};
