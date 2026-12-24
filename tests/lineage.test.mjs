@@ -240,3 +240,145 @@ test('pure naked single chain picks earlier wave even when dependent cell preced
   assert.ok(h.step.sources.includes(1565));
   assert.ok(h.step.sources.every(j=>g.visible[j]));
 });
+
+test('optional enemies never trigger lineage_reward and boss rewards wait for logic to stall',()=>{
+  const optionalEnemies=[1666,1520,1575,1581,2035,2021,1325,682,
+    922,768,621,1910,1241,1779,2280,1539,1686,1996,
+    2366,1957,1089,1028,437,237,117,71,326];
+  const {p,g}=setup();
+  for(const i of optionalEnemies)g.visible[i]=true;
+  assert.equal(lineageHint(p,g,4).status,'fog_stalled');
+
+  // Revealing a main-quest boss alongside an available deduction must run the deduction first.
+  g.visible[171]=true;
+  g.visible[1558]=true;
+  const logicFirst=lineageHint(p,g,4);
+  assert.equal(logicFirst.step.method,'lineage_logic');
+  assert.equal(logicFirst.step.cell,1558);
+
+  // Once no logical step remains, the revealed boss may yield lineage_reward.
+  g.cells[1558].value='3';
+  const reward=lineageHint(p,g,4);
+  assert.equal(reward.step.method,'lineage_reward');
+  assert.equal(reward.step.cell,171);
+});
+
+test('R31C21 screenshot board solves via lineage_logic instead of optional-enemy reward',()=>{
+  const raw=readFileSync(new URL('../public/puzzles/lineage-of-logic.scl',import.meta.url),'utf8').trim();
+  const s=JSON.parse(LZString.decompressFromBase64(raw.slice(3)));
+  const manifest=JSON.parse(readFileSync(new URL('../public/puzzles/hint-constraints/lineage-of-logic.json',import.meta.url),'utf8'));
+  const rows=s.cells.length,cols=s.cells[0].length;
+  const p={
+    rows,cols,key:s.id,
+    cells:s.cells.flat().map(c=>({given:c?.value==null?null:String(c.value)})),
+    cages:(s.cages||[]).filter(c=>!c.hidden),lines:s.lines||[],overlays:s.overlays||[],
+    underlays:s.underlays||[],arrows:s.arrows||[],regions:s.regions||[],
+    hintConstraints:manifest.constraints,
+    sectors:(s.metadata.grids||[]).map(z=>({...z,cells:Array.from({length:z.width*z.height},(_,i)=>
+      (z.top+Math.floor(i/z.width))*cols+z.left+i%z.width)}))
+  };
+  const lit=new Set((s.foglight||[]).map(([r,c])=>r*cols+c));
+  for(const i of [456,500,501,502,503,504,505,1264,1265,1266,1267,1268,1269,1270,
+    1314,1315,1316,1317,1318,1319,1320,1321,1364,1365,1366,1367,1368,1369,1370,1371,1372,
+    1415,1416,1417,1418,1419,1420,1421,1422,1465,1466,1467,1468,1469,1470,1471,1472,
+    1515,1516,1517,1518,1519,1520,1521,1522,1523,1565,1566,1567,1568,1569,1570,1571,1572,1573,
+    1615,1616,1617,1618,1619,1620,1621,1622,1623,1665,1666,1667,1668,1669,1670,1671,1672,1673,1674,
+    1722,1723,1724,1772])lit.add(i);
+  const g={
+    entryId:'lineage-of-logic',solved:false,
+    visible:p.cells.map((_,i)=>lit.has(i)),
+    cells:p.cells.map(()=>({value:null,center:[],corner:[]}))
+  };
+  const atRC=(r,c)=>(r-1)*50+(c-1);
+  const plays=[
+    [34,14,2],[34,15,1],[34,16,8],[34,17,4],[34,18,6],[34,19,2],[34,20,5],[34,21,7],[34,22,9],[34,23,3],[34,24,4],
+    [33,15,6],[33,16,5],[33,17,7],[33,18,4],[33,19,9],[33,20,3],[33,23,8],[33,24,3],
+    [32,15,3],[32,16,2],[32,17,9],[32,20,1],[32,23,6],[32,24,2],
+    [31,15,2],[31,17,8],[31,18,3],[31,19,1],[31,20,4],[31,23,5],[31,24,9],
+    [30,14,3],[30,19,6],
+    [29,14,6],[29,16,6],[29,20,9],
+    [28,15,9],[28,16,4],[28,17,6],[28,19,5],
+    [27,16,3],[27,17,5],[27,18,1],[27,19,4],
+    [26,16,1],[26,17,2],[26,18,9],[26,19,3],
+    // Off-screen Entrance/Offices direct singles resolved so trial contradiction targets Lower Corridor.
+    [34,13,3],[34,25,8],[35,24,5],[35,25,2],[35,26,1],
+  ];
+  for(const [r,c,v] of plays)g.cells[atRC(r,c)].value=String(v);
+  g.cells[1520].center=['6','9'];
+  const h=lineageHint(p,g,4,1520);
+  assert.equal(h.step.method,'lineage_logic');
+  assert.equal(h.step.cell,1520);
+  assert.deepEqual(h.step.remaining,[9]);
+  assert.ok(h.step.removed.includes(6));
+  const desc=describeHint(h,50,g.cells);
+  assert.match(desc.candidates,/本步可删：6/);
+  assert.match(desc.candidates,/手记剩余：9/);
+});
+
+test('Armory infers fogged non-gold neighbor from lit non-gold 9 except in Lab overlap',()=>{
+  const {p,g}=setup();
+  p.sectors[75].cells=Array.from({length:81},(_,k)=>(29+Math.floor(k/9))*50+34+k%9);
+  p.sectors[77].cells=Array.from({length:81},(_,k)=>(36+Math.floor(k/9))*50+41+k%9);
+  p.underlays=[
+    {backgroundColor:'#c8c09fff',center:[33.5,36.5]}, // 1686 gold
+    {backgroundColor:'#c8c09fff',center:[36.5,41.5]}, // 1841 gold inside Lab overlap
+  ];
+  // 1586 (R32C37) lit non-gold 9 -> fogged 1636 (R33C37) cannot be gold -> 1686 > 1636.
+  // 1792 (R36C43) lit non-gold 9 -> fogged 1842 (R37C43) is in Lab (s77), so no pair is added.
+  for(const i of [1586,1686,1792,1841])g.visible[i]=true;
+  g.cells[1586].value='9';
+  g.cells[1792].value='9';
+  const m=model(p,g);
+  const pair1686=m.pairs.find(pr=>pr.a===1686&&pr.b===1636);
+  assert.ok(pair1686);
+  assert.deepEqual(pair1686.evidence,[1586]);
+  assert.equal(m.pairs.some(pr=>pr.a===1841&&pr.b===1842),false);
+  m.board[1686]=(1<<1)|(1<<2);
+  assert.equal(propagate(m,m.board),undefined);
+  assert.equal(m.board[1686],1<<2);
+});
+
+test('Sewers enclosed Box 6 activates only after Boxes 3, 4, and 5 are all lit',()=>{
+  const {p,g}=setup();
+  const b3=[2109,2110,2111,2160,2161,2162,2163,2164,2165];
+  const b4=[1959,2009,2011,2059,2060,2061,2062,2112,2113];
+  const b5=[1757,1758,1759,1760,1807,1857,1907,1957,1958];
+  const b6=[2007,2008,2057,2058,2107,2108,2157,2158,2159];
+  g.visible[800]=true;
+  for(const i of [...b3,...b4,...b5.slice(0,-1)])g.visible[i]=true;
+  assert.equal(model(p,g).houses.some(h=>h.cells.length===9&&h.cells.every(i=>b6.includes(i))),false);
+  g.visible[b5.at(-1)]=true;
+  assert.equal(model(p,g).houses.some(h=>h.cells.length===9&&h.cells.every(i=>b6.includes(i))),true);
+});
+
+test('generalized Observatory observSum narrows R3C18 to {1,3} without pre-filling it',()=>{
+  const {p,g}=setup();
+  p.sectors[76].cells=Array.from({length:81},(_,k)=>16+50*Math.floor(k/9)+k%9);
+  for(const i of [105,250,117,167,217,267,317,166,168,216,218,266,268])g.visible[i]=true;
+  const m=model(p,g);
+  assert.ok(m.sums.some(s=>s.observSum&&s.cells.length===5&&s.cells[0]===117));
+  assert.equal(propagate(m,m.board),undefined);
+  assert.equal(m.board[117],(1<<1)|(1<<3));
+  assert.equal(m.board[317],(1<<1)|(1<<3));
+  assert.equal(m.board[217],1<<7);
+  m.board[317]&=~(1<<1);
+  assert.equal(propagate(m,m.board),undefined);
+  assert.equal(m.board[117],1<<1);
+});
+
+test('Kitchen sandwich clue applies heat=1 to interior cells',()=>{
+  const {p,g}=setup();
+  p.sectors[67].cells=Array.from({length:81},(_,k)=>(19+Math.floor(k/9))*50+21+k%9);
+  const col=Array.from({length:9},(_,r)=>(19+r)*50+24);
+  for(const i of [107,1424,1851,1852,...col])g.visible[i]=true;
+  g.cells[1851].value='1';
+  g.cells[1852].value='9';
+  const m=model(p,g);
+  // Pin crusts at rows 0 and 2 so row 1 is the sole interior cell.
+  m.board[col[0]]=1<<1;
+  m.board[col[2]]=1<<9;
+  assert.equal(propagate(m,m.board),undefined);
+  // Under Kitchen heat=1, interior digit d contributes d+1=3, so d=2.
+  assert.equal(m.board[col[1]],1<<2);
+});
+

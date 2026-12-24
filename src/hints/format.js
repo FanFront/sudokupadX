@@ -3,7 +3,7 @@ import {local as throneCell} from './throne-layout.js';
 import {hintImpact} from './priority.js';
 import {normalizeCandidateProof} from './proof-view.js';
 export const TECHNIQUES=Object.freeze({
-  lineage_logic:'城堡分区推理',lineage_reward:'领取支线奖励',
+  lineage_logic:'城堡分区推理',lineage_reward:'领取首领奖励',
   lineage_boss:'首领联合推理',chaos_joint:'线索联合推理',chaos_lock:'必含数字锁定',chaos_shape:'宫形与数字匹配',
   cave:'洞穴照明',map_search:'分区联合推理',map_portal:'通道分区',map_mini:'隐藏小盘',map_recipe:'食物配方',
   map_secret:'城堡外的线索',map_title:'标题谜题',map_throne:'王座厅推理',

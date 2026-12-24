@@ -8,9 +8,6 @@ export function lineage(p){
     p.sectors?.length===175&&p.hintConstraints?.some(r=>r.type==='killer'&&r.cells[0]===1673);
 }
 const rewards=new Map([[1383,1],[2333,4],[1076,9],[825,6],[1816,9],[1395,3],[171,4],[2298,2],[1210,'X']]);
-const enemies=new Map([[1666,4],[1520,9],[1575,5],[1581,2],[2035,5],[2021,5],[1325,3],[682,8],
-  [922,6],[768,7],[621,2],[1910,1],[1241,1],[1779,7],[2280,6],[1539,4],[1686,2],[1996,3],
-  [2366,2],[1957,5],[1089,4],[1028,4],[437,7],[237,9],[117,1],[71,6],[326,9]]);
 const segments=[
   [1659,1660,1661],[1662,1612,1613,1663,1664],[1414,1464,1413],
   [1664,1615,1566],[1567,1568],[1519,1518,1517,1467,1417],[1366,1316,1365],
@@ -120,8 +117,9 @@ export function model(p,g){
   }
   if(lit(800)){
     // A sewer region is uncovered as a unit. Do not use its outline
-    // until every cell of that region has been revealed.
-    for(const cells of [
+    // until every cell of that region has been revealed, or the three
+    // surrounding revealed regions completely enclose the corner pocket.
+    const sewerBoxes=[
       [1764,1765,1813,1814,1815,1865,1914,1915,1965],
       [1761,1762,1763,1811,1812,1862,1863,1864,1913],
       [1963,1964,2014,2015,2063,2064,2065,2114,2115],
@@ -131,7 +129,10 @@ export function model(p,g){
       [2007,2008,2057,2058,2107,2108,2157,2158,2159],
       [1910,1911,1912,1960,1961,1962,2010,2012,2013],
       [1808,1809,1810,1858,1859,1860,1861,1908,1909]
-    ])if(cells.every(lit))house(cells,'下水道已揭示的不规则宫',1022);
+    ];
+    for(const cells of sewerBoxes)if(cells.every(lit))house(cells,'下水道已揭示的不规则宫',1022);
+    if(!sewerBoxes[6].every(lit)&&[3,4,5].every(k=>sewerBoxes[k].every(lit)))
+      house(sewerBoxes[6],'下水道左下方被已揭示宫格围出的九格必为同一不规则宫',1022);
   }
   // The tunnel sections share rows and columns across gaps. Only use
   // sections whose outlines are already fully exposed.
@@ -230,14 +231,15 @@ export function model(p,g){
       if(!lit(a)||!lit(b)||!cells.every(i=>board[i]))continue;
       if(!inside.every(lit)&&!(a===426&&b===324&&lit(375)&&lit(425)))continue;
       if(a===426&&b===324&&!lit(374))targets.add(374);
-      sums.push({cells,pea:true,label:'豌豆线从 '+name(a)+' 到 '+name(b)+'，中间 '+inside.length+' 格之和等于端点数字正序或倒序拼成的数。'});
+      sums.push({cells,pea:true,cache:cells.length<=8?new Map():null,label:'豌豆线从 '+name(a)+' 到 '+name(b)+'，中间 '+inside.length+' 格之和等于端点数字正序或倒序拼成的数。'});
     }
   }
   if(lit(250)&&lit(105)&&read(324)==2&&read(370)==1&&[317,318,319,321,322,323].every(lit))
     sums.push({cells:range(9).map(k=>316+k),observatory:true,cache:new Map(),
       label:'右边三个连续数的和为 12 或 21，只能选 345 或 678。左边两格的和至少 11，不能含 1。若左端是 1，两格要凑 11，但 2 和右侧三个数已占用，找不到合适的一对。再排除下方 1 所在的宫。'});
-  if(lit(105)&&lit(250)&&[117,167,217,267,317,166,168,216,218,266,268].every(lit)&&read(117)==1){
-    sums.push({cells:[167,267,317],observSum:true,label:"这一宫共 45。豌豆线没经过的上下两格都与中间格连续，所以相差 2。两格不能用第 18 列已有的 1，最小和为 6。剩下七格至少 28、最多 39，端点是 1，只有 31 可行。"});
+  if(lit(105)&&lit(250)&&[117,167,217,267,317,166,168,216,218,266,268].every(lit)){
+    sums.push({cells:[117,167,217,267,317],observSum:true,
+      label:'这一宫九格共 45，豌豆线经过其中七格，七格之和为 45 减去未经过的 R4C18 与 R6C18。这两格均与 R5C18 差 1 且同列互异，七格之和等于两端点 R3C18 与 R7C18 正序或倒序拼成的两位数。'});
   }
   if([316,67,174,22,422,169,219,220,270,271].every(lit)){
     const code=[..."TEN"].map(c=>range(10).find(d=>read(33+d)===c));
@@ -369,6 +371,13 @@ export function model(p,g){
   for(const i of gold)if(lit(i)&&(p.sectors[75].cells.includes(i)||p.sectors[83].cells.includes(i)))
     for(const j of [i-1,i+1,i-50,i+50])if(lit(j)&&!gold.has(j)&&board[j])
       pair(i,j,(a,b)=>a>b,'宝库金格大于正交相邻的非金格');
+  const s75=new Set(p.sectors[75].cells),s77=new Set(p.sectors[77].cells);
+  for(const i of gold)if(lit(i)&&s75.has(i))
+    for(const j of [i-1,i+1,i-50,i+50])if(!lit(j)&&s75.has(j)&&!s77.has(j)&&board[j]){
+      const nine=[j-1,j+1,j-50,j+50].find(k=>s75.has(k)&&lit(k)&&!gold.has(k)&&read(k)==9);
+      if(nine!=null)pairs.push({a:i,b:j,test:(a,b)=>a>b,evidence:[nine],
+        label:name(nine)+' 是非宝库格且已填 9，与其相邻的 '+name(j)+' 不可能是宝库格，故金色宝库格 '+name(i)+' 大于 '+name(j)});
+    }
   if(lit(50)&&segments.slice(0,2).flat().every(lit)){
     if(lit(1088)&&lit(1089)&&read(1088)==8&&read(1089)==4){
       // Only 3 remains in this box. Either a single 3, or adjacent
@@ -385,6 +394,11 @@ export function model(p,g){
     if([1190,1191,1192].every(lit))sums.push({cells:[1141,1142],partial:true,total:15,label:"紫线从 R24C41 斜向右上进入，下面两格没有线，第一格最多 9，只能向右续一格。两格合计至多 15。"});
     if([1241,1242,1193,1192].every(lit))sums.push({cells:[1241,1242,1193,1243],total:15,label:"沿紫线从 R25C42 进入，到 R24C44 折回下方，四格合计 15。"});
     if([1040,1142,991,992,1093].every(lit))sums.push({cells:[1091,1092],total:15,partial:true,extra:[1041,1042,1043,993],pathSum:true,label:"两条可见线头指向下排相邻两格，本宫的 1、2、4 都不在线上。若绕行，中间的每格也都要计入 15。"});
+    if([1189,1190,1240,1241,1191,1192].every(lit)&&!lit(1242)){
+      const extra=[1143,1193,1243].filter(j=>!lit(j));
+      sums.push({cells:[1241,1242],total:15,partial:true,extra,
+        label:'紫线经 R24C41—R24C40—R25C41 分别从上下两处进入本宫，左侧已连通不能成环；中间两格无线，上段必经 R23C42、R23C43，故下段 R25C42、R25C43 只能由右侧三格补足，合计至多 15。'});
+    }
     if([1241,1242].every(lit)&&!lit(1193))
       sums.push({cells:[1241,1242,1193],partial:true,total:15,label:'紫线从右上方进入，三格合计至多 15。'});
     for(const [a,b,c] of [[1089,1088,1090],[1189,1190,1240],[1289,1290,1340]]){
@@ -432,15 +446,26 @@ export function model(p,g){
     for(const [a,b,heat] of [[2079,2081,0],[1779,2082,0],[1179,2132,1],[629,2131,0]])
       sums.push({cells:[a,b,2179],zip:true,heat,label:'从星号向两边只数方块标记，配对数值相加等于星号格。'+(heat?'厨房内数字要加 1。':'')});
   }
-  if(lit(107))for(const [i,sector,total,slot] of [[782,71,6,1901],[2212,70,20,1951],[518,72,10,2001],[866,72,21,2001],[125,76,17,2051]]){
+  if(lit(107))for(const [i,sector,total,slot] of [[782,71,6,1901],[2212,70,20,1951],[518,72,10,2001],[866,72,21,2001],[125,76,17,2051],[1424,67,3,1851],[980,67,6,1851],[927,67,0,1851]]){
     if(!lit(i)||!read(slot)||!read(slot+1))continue;
     const cells=p.sectors[sector].cells.filter(j=>j%50===i%50||Math.floor(j/50)===Math.floor(i/50));
     if(cells.length!==9||!cells.every(j=>board[j]))continue;
     const ends=[Number(read(slot)),Number(read(slot+1))];
-    sums.push({cells,total,ends,cache:new Map(),label:name(i)+' 的食谱使用 '+ends.join(' 和 ')+'，两者之间的数字合计 '+total+'，不计两端。'});
+    const heat=sector===67?1:0;
+    sums.push({cells,total,ends,heat,cache:new Map(),label:name(i)+' 的食谱使用 '+ends.join(' 和 ')+'，两者之间的'+(heat?'数值（厨房每格数字加 1）':'数字')+'合计 '+total+'，不计两端。'});
   }
   const batteries=[2180,2130,2080,2032,2085,2334];
   if(lit(155)){
+    if(lit(1027)&&!lit(1077)&&board[1027]&&board[1077])
+      pairs.push({a:1027,b:1077,test:(x,y)=>x>y,label:'厨房墙格箭身向下延伸，同列不能相等，因此墙格 R21C28 必须大于下方邻格 R22C28'});
+    if(lit(1027)&&lit(1077)&&!lit(1126)&&board[1126]&&read(1077)!=null){
+      let peerMask=0;
+      for(const h of houses)if(h.cells.includes(1126))for(const j of h.cells)if(read(j)!=null)peerMask|=bit(Number(read(j)));
+      const min1126=digits[board[1126]&~peerMask][0];
+      if(min1126&&(min1126+1)+(Number(read(1077))+1)>=9)
+        sums.push({cells:[1126,1077,1027],zip:true,heat:1,
+          label:'R23C27 至少填 '+min1126+'，与 R22C28 按厨房数值相加已达 '+((min1126+1)+(Number(read(1077))+1))+'，无法再延伸第三格；两格数值之和等于墙格 R21C28（厨房每格加 1）。'});
+    }
     for(const [a,b] of [[612,662],[615,665]])if(lit(a)&&!lit(b))
       pairs.push({a,b,test:(x,y)=>x<y,label:"阳台箭身向上方延伸，墙格必须比已见的箭身数字更大"});
     if(lit(633)&&lit(583))pairs.push({a:633,b:582,test:(a,b)=>a===b,label:'斜向箭身只有一格，墙格与它相等'});
@@ -556,6 +581,21 @@ export function model(p,g){
     if(cage.hidden||!Number.isInteger(cage.value)||cage.cells.length<2)continue;
     const cells=cage.cells.map(at);
     if(cells.every(i=>board[i]&&lit(i))||cage.value===18&&cells[0]===1524&&[1524,1528,1574,1575,1576,1577,1578].every(lit))sums.push({cells,total:cage.value,label:'黄色笼内数字不重复，合计 '+cage.value+'。'});
+  }
+  for(const sm of sums)if(sm.pea&&!sm.lab&&sm.cache){
+    const {cells}=sm,n=cells.length;
+    sm.peaDiff=range(n).map(()=>[]);
+    for(let a=0;a<n;a++)for(let b=a+1;b<n;b++)
+      if(houses.some(h=>h.cells.includes(cells[a])&&h.cells.includes(cells[b])))
+        sm.peaDiff[b].push(a);
+    sm.peaRel=range(n).map(()=>[]);
+    for(const pr of pairs){
+      const ia=cells.indexOf(pr.a),ib=cells.indexOf(pr.b);
+      if(ia>=0&&ib>=0&&ia!==ib){
+        if(ia>ib)sm.peaRel[ia].push([ib,(vCur,vPrev)=>pr.test(vCur,vPrev)]);
+        else sm.peaRel[ib].push([ia,(vCur,vPrev)=>pr.test(vPrev,vCur)]);
+      }
+    }
   }
   for(let i=0;i<board.length;i++)if(board[i]&&read(i)!=null)board[i]&=bit(alphabet.get(i)?.get(read(i))??Number(read(i)));
   return {board,houses,pairs,sums,targets,lit,read,letters,alphabet,foyer:alphabet.size?p.sectors[66].cells:null};
@@ -703,12 +743,12 @@ export function propagate({houses,pairs,sums,foyer},board,trace){
         if(forced&&!cut(i,forced,label+'只有这里能放 '+digits[forced][0]+'。',cells,'hidden'))return label+'有空格无候选';
       }
     }
-    for(const {a,b,test,label} of pairs){
+    for(const {a,b,test,label,evidence} of pairs){
       let x=0,y=0;
       for(const d of digits[board[a]])for(const e of digits[board[b]])if(test(d,e)){x|=bit(d);y|=bit(e);}
-      if(!cut(a,x,label+'。',[b],'pair')||!cut(b,y,label+'。',[a],'pair'))return label+'无法配对';
+      if(!cut(a,x,label+'。',evidence?[b,...evidence]:[b],'pair')||!cut(b,y,label+'。',evidence?[a,...evidence]:[a],'pair'))return label+'无法配对';
     }
-    for(const {cells,total,label,partial,zip,heat,battery,dual,ends,cache,code,xsum,extra,pathSum,shot,pea,lab,labLineRule,tailRule,labWall,observatory,observSum,anyOne,heart,insideLine,evidence} of sums){
+    for(const {cells,total,label,partial,zip,heat,battery,dual,ends,cache,code,xsum,extra,pathSum,shot,pea,peaDiff,peaRel,lab,labLineRule,tailRule,labWall,observatory,observSum,anyOne,heart,insideLine,evidence} of sums){
       const supports=cells.map(()=>0),path=[];
       function connects(i,left,used){
         const adjacent=j=>[1,49,50,51].includes(Math.abs(i-j));
@@ -756,9 +796,17 @@ export function propagate({houses,pairs,sums,foyer},board,trace){
       }else if(anyOne){
         for(const [k,i] of cells.entries())supports[k]=cells.some(j=>j!==i&&board[j]&bit(1))?board[i]:bit(1);
       }else if(observSum){
-        for(const a of digits[board[167]])for(const b of digits[board[267]])for(const d of digits[board[317]])
-          if(Math.abs(a-b)===2&&[10+d,10*d+1].includes(45-a-b))
-            [a,b,d].forEach((v,k)=>supports[k]|=bit(v));
+        for(const e of digits[board[117]])for(const a of digits[board[167]])for(const c of digits[board[217]]){
+          if(Math.abs(a-c)!==1)continue;
+          for(const b of digits[board[267]]){
+            if(Math.abs(b-c)!==1||a===b)continue;
+            for(const d of digits[board[317]]){
+              if(new Set([e,a,c,b,d]).size!==5)continue;
+              const need=45-a-b;
+              if(need===10*e+d||need===10*d+e)[e,a,c,b,d].forEach((v,k)=>supports[k]|=bit(v));
+            }
+          }
+        }
       }else if(observatory){
         const key=cells.map(i=>board[i]).join(',')+':'+board[370];
         if(!cache.has(key)){
@@ -810,24 +858,62 @@ export function propagate({houses,pairs,sums,foyer},board,trace){
         if(!cache.has(key))cache.set(key,labSupports(board,cells.length===13));
         supports.splice(0,cells.length,...cache.get(key));
       }else if(pea){
-        const prefix=[new Set([0])];
-        for(const i of cells.slice(2)){
-          const prev=prefix.at(-1),next=new Set();
-          for(const sum of prev)for(const d of digits[board[i]])next.add(sum+d);
-          prefix.push(next);
-        }
-        let possible=new Set();
-        for(const a of digits[board[cells[0]]])for(const b of digits[board[cells[1]]])
-          for(const v of lab?[b,2*b]:[b])for(const raw of [Number(String(a)+v),Number(String(v)+a)])
-          for(const sum of lab?[raw,...digits[board[1891]].map(d=>raw-d),...digits[board[1892]].map(d=>raw-d)]:[raw])if(prefix.at(-1).has(sum)){
-            possible.add(sum);supports[0]|=bit(a);supports[1]|=bit(b);
+        if(!lab&&cache&&peaDiff){
+          const n=cells.length;
+          const key=cells.map(i=>board[i]).join(',');
+          let cached=cache.get(key);
+          if(!cached){
+            cached=cells.map(()=>0);
+            const vals=new Int8Array(n);
+            const maxRem=new Int16Array(n+1),minRem=new Int16Array(n+1);
+            for(let k=n-1;k>=2;k--){
+              const ds=digits[board[cells[k]]];
+              maxRem[k]=maxRem[k+1]+(ds.length?ds[ds.length-1]:0);
+              minRem[k]=minRem[k+1]+(ds.length?ds[0]:99);
+            }
+            function dfs(k,sum,targetsArr){
+              if(k===n){
+                if(targetsArr.includes(sum))for(let j=0;j<n;j++)cached[j]|=bit(vals[j]);
+                return;
+              }
+              if(k>=2&&!targetsArr.some(t=>sum+minRem[k]<=t&&sum+maxRem[k]>=t))return;
+              for(const d of digits[board[cells[k]]]){
+                let bad=false;
+                for(const prev of peaDiff[k])if(vals[prev]===d){bad=true;break;}
+                if(bad)continue;
+                for(const [prev,fn] of peaRel[k])if(!fn(d,vals[prev])){bad=true;break;}
+                if(bad)continue;
+                vals[k]=d;
+                if(k===1){
+                  const a=vals[0],b=d,t1=10*a+b,t2=10*b+a;
+                  dfs(2,0,t1===t2?[t1]:[t1,t2]);
+                }else dfs(k+1,k>=2?sum+d:0,targetsArr);
+              }
+            }
+            dfs(0,0,null);
+            cache.set(key,cached.slice());
           }
-        for(let k=cells.length-1;k>=2;k--){
-          const next=new Set();
-          for(const sum of possible)for(const d of digits[board[cells[k]]])if(prefix[k-2].has(sum-d)){
-            supports[k]|=bit(d);next.add(sum-d);
+          supports.splice(0,n,...cached);
+        }else{
+          const prefix=[new Set([0])];
+          for(const i of cells.slice(2)){
+            const prev=prefix.at(-1),next=new Set();
+            for(const sum of prev)for(const d of digits[board[i]])next.add(sum+d);
+            prefix.push(next);
           }
-          possible=next;
+          let possible=new Set();
+          for(const a of digits[board[cells[0]]])for(const b of digits[board[cells[1]]])
+            for(const v of lab?[b,2*b]:[b])for(const raw of [Number(String(a)+v),Number(String(v)+a)])
+            for(const sum of lab?[raw,...digits[board[1891]].map(d=>raw-d),...digits[board[1892]].map(d=>raw-d)]:[raw])if(prefix.at(-1).has(sum)){
+              possible.add(sum);supports[0]|=bit(a);supports[1]|=bit(b);
+            }
+          for(let k=cells.length-1;k>=2;k--){
+            const next=new Set();
+            for(const sum of possible)for(const d of digits[board[cells[k]]])if(prefix[k-2].has(sum-d)){
+              supports[k]|=bit(d);next.add(sum-d);
+            }
+            possible=next;
+          }
         }
       }else if(shot){
         const [head,tail]=cells;
@@ -880,9 +966,10 @@ export function propagate({houses,pairs,sums,foyer},board,trace){
             }
             for(const v of digits[board[cells[k]]&~used]){
               const end=bread&bit(v);
-              if(end&&open&&left||!end&&open&&v>left)continue;
+              const val=v*(cells[k]===2146?2:1)+(heat||0);
+              if(end&&open&&left||!end&&open&&val>left)continue;
               path[k]=v;
-              line(k+1,used|bit(v),open&&!end?left-v*(cells[k]===2146?2:1):left,end?!open:open);
+              line(k+1,used|bit(v),open&&!end?left-val:left,end?!open:open);
             }
           }
           line(0,0,total,false);
@@ -1156,11 +1243,12 @@ export function lineageHint(p,g,tier=4,focus=-1){
     const result=placement(i,outVal,reason,sources,'lineage_logic',before);
     result.step.fogEntry=!lit(i);return result;
   }
-  for(const [i,d] of [...rewards,...enemies])if(lit(i)&&g.cells[i].value==null&&p.cells[i].given==null)
-    return placement(i,d,(enemies.has(i)?'可选敌人':'首领')+'已揭示，按已完成支线领取对应格奖励。',[],'lineage_reward');
   if(tier<4)return {status:'fog_stalled',step:null};
   const secret=secrets(p,g,data);if(secret)return secret;
-  for(const i of [...targets].sort((a,b)=>digits[board[a]].length-digits[board[b]].length)){
+  for(const i of [...targets].sort((a,b)=>
+    digits[board[a]].length-digits[board[b]].length||
+    Number(a!==focus)-Number(b!==focus)||
+    Number(!lit(a))-Number(!lit(b)))){
     if(!lit(i)&&digits[board[i]].length>4&&!data.sums.some(s=>s.cells.includes(i)))continue;
     const why=[],keep=[];
     for(const d of digits[board[i]]){
@@ -1170,7 +1258,9 @@ export function lineageHint(p,g,tier=4,focus=-1){
       if(keep.length>1)break;
     }
     if(keep.length===1){
-      const result=placement(i,output(i,keep[0]),'候选为 '+digits[board[i]].join('、')+'。'+why.join('。')+'。',[]);
+      const outVal=output(i,keep[0]);
+      const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[startBoard[i]]:[];
+      const result=placement(i,outVal,'候选为 '+digits[board[i]].join('、')+'。'+why.join('。')+'。',[],'lineage_logic',before);
       result.step.fogEntry=!lit(i);return result;
     }
   }
@@ -1184,5 +1274,7 @@ export function lineageHint(p,g,tier=4,focus=-1){
     const result=roomHint(p,data,72,3000);
     if(result)return result;
   }
+  for(const [i,d] of rewards)if(lit(i)&&g.cells[i].value==null&&p.cells[i].given==null)
+    return placement(i,d,'首领已揭示，常规推理暂无法继续推进，按已完成首领挑战领取对应格奖励。',[],'lineage_reward');
   return {status:'fog_stalled',step:null};
 }
