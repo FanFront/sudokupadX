@@ -242,7 +242,7 @@ export function describeHint(response,size,cells=[]){
       throneCell(step.cell)+'。'+rationale:
       step.method==='lineage_boss'&&step.guidePrompt&&!conditional?rationale:(conditional?'【基于玩家手记的条件推理，不是已证明的排除】 ':'')+
       cellName(step.cell,size)+'：'+rationale+
-      ' 由此'+action+'。'+(sourceCells.length&&!step.method.startsWith('chaos_')?
+      (rationale.includes('\n')?'\n':' ')+'由此'+action+'。'+(sourceCells.length&&!step.method.startsWith('chaos_')?
         ' 参考格：'+sourceCells.slice(0,12).map(i=>cellName(i,size)).join('、')+
         (sourceCells.length>12?' 等':'')+'。':'')+
       (also.length?' 同一证明还可以从 '+also.slice(0,18).map(i=>

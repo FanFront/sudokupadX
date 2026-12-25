@@ -75,7 +75,7 @@ export function model(p,g){
     const z=p.sectors[id],cells=z.cells;
     if(!cells.some(lit))return;
     const mask=(1<<(max+1))-2;
-    const title=id===78?'阳台':z.author;
+    const title=id===78?'阳台':id===64?'办公室':z.author;
     for(const i of cells){
       board[i]=(board[i]||mask)&mask;
       if(read(i)==null&&g.cells[i].value==null&&(lit(i)||lit(({62:400,63:450,64:500,65:550,67:600,68:650,70:800,71:750,72:850,73:950,74:1000,75:1050,76:1100,77:1150,78:905})[id])))targets.add(i);
@@ -699,6 +699,27 @@ function canMatchBoxRest(restMasks,neededMask){
   return walk(0,0);
 }
 
+function formatDigits(mask){
+  const ds=digits[mask];
+  if(ds.length>=5&&ds[ds.length-1]-ds[0]+1===ds.length)return ds[0]+'–'+ds[ds.length-1];
+  return ds.join('、');
+}
+
+function toReplayMask(mask){
+  return (mask&~1)>>1;
+}
+
+function pairConflictText(a,b,label){
+  if(label==='菱形两端相差 1')return name(a)+' 与 '+name(b)+' 无法满足菱形相差 1';
+  if(label==='跳跃鞋三角形的大边一侧较大')return name(a)+' ＞ '+name(b)+' 的三角形大小关系不成立';
+  if(label==='沿可见的耳语线方向，邻格与本格相差至少 5')return name(a)+' 与 '+name(b)+' 无法满足耳语线相差至少 5';
+  if(label==='桥形线索两侧数值成两倍关系')return name(a)+' 与 '+name(b)+' 无法满足倍比桥两倍关系';
+  if(label==='王室寝宫对角不能重复')return name(a)+' 与 '+name(b)+' 违反王室寝宫对角不重复';
+  if(label==='宝库金格大于正交相邻的非金格')return name(a)+' ＞ '+name(b)+' 的宝库金格大小关系不成立';
+  if(label.startsWith('舞厅相邻数值之和不能是 5 或 10'))return name(a)+' 与 '+name(b)+' 违反舞厅相邻之和不为 5 或 10';
+  return (a===b?name(a):name(a)+' 与 '+name(b))+' 无法满足「'+label.replace(/。$/,'')+'」';
+}
+
 function pairWhy(target,other,a,b,label){
   if(a===b||label.includes(name(other)))return label.replace(/。$/,'')+'。';
   if(label==='菱形两端相差 1')return '与 '+name(other)+' 之间的菱形要求两端相差 1。';
@@ -709,6 +730,7 @@ function pairWhy(target,other,a,b,label){
   if(label==='王室寝宫对角不能重复')return '王室寝宫内与对角格 '+name(other)+' 不能重复。';
   if(label.startsWith('舞厅相邻数值之和不能是 5 或 10'))
     return '舞厅内与相邻格 '+name(other)+' 数值之和不能是 5 或 10'+label.slice('舞厅相邻数值之和不能是 5 或 10'.length)+'。';
+  if(label.startsWith('夹心线'))return label.replace(/。$/,'')+'（参考 '+name(other)+'）。';
   return '受 '+name(other)+' 约束（'+label.replace(/。$/,'')+'）。';
 }
 
@@ -810,14 +832,14 @@ export function propagate({houses,pairs,sums,foyer,intersections=[],diamondTripl
       let fixed=0;
       for(const i of cells){
         const m=board[i];
-        if(!m)return fail(label+'有空格无候选',cells);
+        if(!m)return fail(label+'的 '+name(i)+' 无候选',cells);
         if(initialSingle[i]){
           if(fixed&m)return fail(label+'重复 '+digits[m][0],cells);
           fixed|=m;
         }
       }
       for(const i of cells)if(!initialSingle[i])
-        if(!cut(i,~fixed,label+'内不能重复已有数字。',cells,'peer',true))return fail(label+'有空格无候选',cells);
+        if(!cut(i,~fixed,label+'内不能重复已有数字。',cells,'peer',true))return fail(label+'的 '+name(i)+' 无候选',cells);
     }
   }
   do{
@@ -833,34 +855,34 @@ export function propagate({houses,pairs,sums,foyer,intersections=[],diamondTripl
       let fixed=0;
       for(const i of cells){
         const m=board[i];
-        if(!m)return fail(label+'有空格无候选',cells);
+        if(!m)return fail(label+'的 '+name(i)+' 无候选',cells);
         if(single(m)){
           if(fixed&m)return fail(label+'重复 '+digits[m][0],cells);
           fixed|=m;
         }
       }
       for(const i of cells)if(!single(board[i]))
-        if(!cut(i,~fixed,label+'内不能重复已有数字。',cells,'peer',false))return fail(label+'有空格无候选',cells);
+        if(!cut(i,~fixed,label+'内不能重复已有数字。',cells,'peer',false))return fail(label+'的 '+name(i)+' 无候选',cells);
     }
     for(const {cells,label,all} of houses){
       if(!all)continue;
       let union=0,multi=0;
       for(const i of cells){
         const m=board[i];
-        if(!m)return fail(label+'有空格无候选',cells);
+        if(!m)return fail(label+'的 '+name(i)+' 无候选',cells);
         multi|=union&m;union|=m;
       }
       if((union&all)!==all)return fail(label+'无处填 '+digits[all&~union][0],cells);
       for(const i of cells)if(!single(board[i])){
         const forced=all&board[i]&~multi;
-        if(forced&&!single(forced))return fail(label+'有多个数字争用同一格',cells);
-        if(forced&&!cut(i,forced,label+'只有这里能放 '+digits[forced][0]+'。',cells,'hidden'))return fail(label+'有空格无候选',cells);
+        if(forced&&!single(forced))return fail(label+'的 '+digits[forced].join('、')+' 争用同一格 '+name(i),cells);
+        if(forced&&!cut(i,forced,label+'只有这里能放 '+digits[forced][0]+'。',cells,'hidden'))return fail(label+'的 '+name(i)+' 无候选',cells);
       }
     }
     for(const {a,b,test,label,evidence} of pairs){
       let x=0,y=0;
       for(const d of digits[board[a]])for(const e of digits[board[b]])if(test(d,e)){x|=bit(d);y|=bit(e);}
-      const pairErr=(a===b?name(a)+' 的':name(a)+' 与 '+name(b)+' 的')+label+'无法配对';
+      const pairErr=pairConflictText(a,b,label);
       if(!cut(a,x,pairWhy(a,b,a,b,label),evidence?[b,...evidence]:[b],'pair',false,{pairOther:b})||
          !cut(b,y,pairWhy(b,a,a,b,label),evidence?[a,...evidence]:[a],'pair',false,{pairOther:a}))
         return fail(pairErr,a===b?[a]:[a,b]);
@@ -1144,7 +1166,8 @@ export function propagate({houses,pairs,sums,foyer,intersections=[],diamondTripl
         }
       }else visit(0,total,0);
       const sumMeta=zip?{zipCells:cells,heat:heat||0,zipPair}:null;
-      for(const [k,i] of cells.entries())if(!cut(i,supports[k],label,evidence??cells,'sum',false,sumMeta))return fail(total!=null?'无法凑出 '+total:label+'没有可行组合',cells);
+      const sumErr=total!=null?(cells.length<=6?cells.map(name).join('、')+' 无法凑出 '+total:label.replace(/。$/,'')+'，无法凑出 '+total):label.replace(/。$/,'')+'没有可行组合';
+      for(const [k,i] of cells.entries())if(!cut(i,supports[k],label,evidence??cells,'sum',false,sumMeta))return fail(sumErr,cells);
     }
     for(const {h,comp,rest,rels,cache} of boxComponents){
       const key=comp.map(i=>board[i]).join(',')+'|'+rest.map(i=>board[i]).join(',');
@@ -1177,7 +1200,7 @@ export function propagate({houses,pairs,sums,foyer,intersections=[],diamondTripl
       const why=h.label+'内，'+comp.map(name).join('、')+' 由菱形与大小关系相连，结合本宫其余格可用数字排除会令其余格无处填数的组合。';
       const src=[...comp,...rest.filter(j=>single(board[j]))];
       for(let k=0;k<comp.length;k++)
-        if(!cut(comp[k],sup[k],why,src,'box_pairs'))return fail(h.label+'菱形与大小关系组合冲突',comp);
+        if(!cut(comp[k],sup[k],why,src,'box_pairs'))return fail(h.label+'的 '+comp.map(name).join('、')+' 无法同时满足菱形、大小关系与宫内不重复',comp);
     }
     if(!changed)for(const {cells,label} of houses){
       const small=cells.filter(i=>digits[board[i]].length>=2&&digits[board[i]].length<=4);
@@ -1185,9 +1208,9 @@ export function propagate({houses,pairs,sums,foyer,intersections=[],diamondTripl
         if(digits[subset].length<2||digits[subset].length>4)continue;
         const group=digits[subset].map(k=>small[k]);
         const mask=group.reduce((m,i)=>m|board[i],0);
-        if(digits[mask].length<group.length)return fail(label+'可用数字不足',group);
+        if(digits[mask].length<group.length)return fail(label+'的 '+group.map(name).join('、')+' 共 '+group.length+' 格却只剩 '+digits[mask].join('、')+'（可用数字不足）',group);
         if(digits[mask].length===group.length)for(const i of cells)if(!group.includes(i)&&(board[i]&mask))
-          if(!cut(i,~mask,label+'的 '+group.map(name).join('、')+' 占用 '+digits[mask].join('、')+'。',group,'subset'))return fail(label+'候选不足',cells);
+          if(!cut(i,~mask,label+'的 '+group.map(name).join('、')+' 占用 '+digits[mask].join('、')+'。',group,'subset'))return fail(label+'的 '+name(i)+' 在 '+group.map(name).join('、')+' 占用 '+digits[mask].join('、')+' 后无候选',[...group,i]);
       }
     }
     if(!changed)for(const {hA,hB,inter,onlyA,onlyB} of intersections){
@@ -1251,7 +1274,7 @@ function roomHint(p,data,id,limit){
 }
 // Search only a single room. A failed branch must exhaust all candidates
 // of its next cell. Budget exhaustion counts as unknown.
-function localProof(p,data,id){
+function localProof(p,data,id,parentTrace=null,narrowingIntroFn=null,formatEvFn=null){
   const cells=p.sectors[id].cells,group=new Set(cells);
   const local={
     houses:data.houses.filter(h=>h.cells.every(i=>group.has(i))),
@@ -1262,10 +1285,64 @@ function localProof(p,data,id){
     boxComponents:(data.boxComponents||[]).filter(bc=>bc.h.cells.every(i=>group.has(i))),
   };
   let budget=900;
-  function contradiction(board,depth){
+  const pickCausal=(tr,board,anchor)=>{
+    const forcedVal=j=>{
+      if(single(board[j]))return digits[board[j]][0];
+      const fe=(tr.get(j)?.events||[]).find(e=>single(e.after));
+      return fe?digits[fe.after][0]:null;
+    };
+    const allForced=[...tr.entries()]
+      .filter(([j,info])=>j<2500&&j!==anchor&&info.solveOrder>0&&forcedVal(j)!=null)
+      .sort((a,b)=>a[1].solveOrder-b[1].solveOrder);
+    const causalSet=new Set();
+    const queue=(tr.conflictCells||[]).filter(j=>j<2500&&j!==anchor);
+    for(const j of queue)causalSet.add(j);
+    let head=0;
+    while(head<queue.length&&causalSet.size<80){
+      const u=queue[head++];
+      for(const ev of (tr.get(u)?.events||[])){
+        for(const s of [...(ev.activeSrc||[]),...(ev.src||[])]){
+          if(s<2500&&s!==anchor&&!causalSet.has(s)){causalSet.add(s);queue.push(s);}
+        }
+      }
+    }
+    const causal=allForced.filter(([j])=>causalSet.has(j));
+    const pool=causal.length?causal:allForced;
+    return {pool,forcedVal};
+  };
+  const pushDeductions=(targetSteps,tr,board,pool,forcedVal,anchor)=>{
+    const srcs=[];
+    for(const [j] of pool.slice(0,8)){
+      const val=forcedVal(j);
+      const ev=(tr.get(j)?.events||[]).find(e=>single(e.after))||tr.get(j)?.events?.at(-1);
+      const visSrcs=[...new Set([...(ev?.activeSrc||[]),...(ev?.src||[])])].filter(s=>s<2500&&s!==j&&data.lit(s));
+      const stepCells=data.lit(j)?[j,...visSrcs]:(visSrcs.length?visSrcs:[data.lit(anchor)?anchor:cells[0]]);
+      const why=ev?(formatEvFn?formatEvFn(ev,j,board):ev.why.replace(/。$/,'')):'由当前约束推出';
+      const evMask=data.lit(j)&&!data.alphabet.has(j)&&ev&&!(ev.before&1)&&!(ev.after&1)?
+        {before:toReplayMask(ev.before),after:toReplayMask(ev.after)}:{};
+      targetSteps.push({kind:'deduction',cells:stepCells,...evMask,
+        text:name(j)+(data.lit(j)?'':'（雾格）')+'＝'+val+'：'+why+'。'});
+      if(data.lit(j))srcs.push(j);
+    }
+    return srcs;
+  };
+  function contradiction(board,depth,splitDepth,anchor,walkSteps){
     if(--budget<0)return null;
-    const error=propagate(local,board);
-    if(error)return error;
+    const tr=new Map();
+    const error=propagate(local,board,tr);
+    if(error){
+      const {pool,forcedVal}=pickCausal(tr,board,anchor);
+      const srcs=pushDeductions(walkSteps,tr,board,pool,forcedVal,anchor);
+      const conflictVis=(tr.conflictCells||[]).filter(j=>j<2500&&data.lit(j));
+      walkSteps.push({kind:'conflict',cells:conflictVis.length?conflictVis:[data.lit(anchor)?anchor:cells[0]],
+        text:'矛盾：'+error+'。'});
+      const leadErr=/^[A-Za-z0-9]/.test(error)?'导致 '+error:'导致'+error;
+      const chainText=pool.slice(0,4).map(([j])=>name(j)+(data.lit(j)?'':'（雾格）')+'＝'+forcedVal(j)).join(' → ');
+      const summary=chainText
+        ?'推出 '+chainText+(pool.length>4?' 等':'')+'，'+leadErr
+        :leadErr;
+      return {summary,direct:true,srcs:[...srcs,...conflictVis]};
+    }
     if(!depth)return null;
     let next=-1,size=10;
     for(const i of cells){
@@ -1273,29 +1350,52 @@ function localProof(p,data,id){
       if(n>1&&n<size){size=n;next=i;}
     }
     if(next<0)return null;
-    const failures=[];
-    for(const d of digits[board[next]]){
+    const {pool:prePool,forcedVal:preForcedVal}=pickCausal(tr,board,anchor);
+    const preSrcs=pushDeductions(walkSteps,tr,board,prePool.slice(0,4),preForcedVal,anchor);
+    const opts=digits[board[next]];
+    const subResults=[],allSrcs=[...preSrcs];
+    const nextCell=data.lit(next)?next:(data.lit(anchor)?anchor:cells[0]);
+    for(const d of opts){
+      const subSteps=[{kind:'split',depth:splitDepth,options:opts,digit:d,cells:[nextCell],
+        text:'假设 '+name(next)+(data.lit(next)?'':'（雾格）')+'＝'+d+'。'}];
       const branch=board.slice();branch[next]=bit(d);
-      const conflict=contradiction(branch,depth-1);
+      const conflict=contradiction(branch,depth-1,splitDepth+1,next,subSteps);
       if(!conflict)return null;
-      failures.push(d+' → '+conflict);
+      subResults.push({d,...conflict});
+      allSrcs.push(...conflict.srcs);
+      walkSteps.push(...subSteps);
     }
-    return name(next)+' 的各个候选均冲突（'+failures.join('，')+'）';
+    walkSteps.push({kind:'closed',depth:splitDepth,cells:[nextCell],
+      text:name(next)+(data.lit(next)?'':'（雾格）')+' 的候选 '+opts.join('、')+' 均导致矛盾。'});
+    const preText=prePool.length?'推出 '+prePool.slice(0,3).map(([j])=>name(j)+(data.lit(j)?'':'（雾格）')+'＝'+preForcedVal(j)).join(' → ')+'，随后':'';
+    const summary=subResults.every(r=>r.direct)&&subResults.length<=2
+      ?preText+'在 '+name(next)+' 分别试 '+subResults.map(r=>r.d+'：'+r.summary).join('；')+'，均矛盾'
+      :preText+'在 '+name(next)+'（候选 '+opts.join('、')+'）分情况讨论均导致矛盾（可点「看推导」逐步查看）';
+    return {summary,direct:false,srcs:allSrcs};
   }
   const zones=new Set(local.sums.flatMap(s=>s.cells));
   for(const i of [...zones,...cells.filter(j=>!zones.has(j))]){
     if(!data.targets.has(i)||budget<=0)continue;
-    const reasons=[],remaining=[];
-    for(const d of digits[data.board[i]]){
+    const ds=digits[data.board[i]];
+    const reasons=[],remaining=[],walks=[],allSrcs=[];
+    for(const d of ds){
+      const walkSteps=[{kind:'assume',cells:[i],digit:d,text:'假设 '+name(i)+' 填 '+d+'。'}];
       const trial=data.board.slice();trial[i]=bit(d);
-      const failure=contradiction(trial,5);
-      if(failure)reasons.push('若填 '+d+'，'+failure);
-      else remaining.push(d);
+      const failure=contradiction(trial,5,0,i,walkSteps);
+      if(failure){
+        reasons.push('若填 '+d+'，'+failure.summary+'。');
+        walks.push({digit:d,label:'假设 '+d,steps:walkSteps});
+        allSrcs.push(...failure.srcs);
+      }else remaining.push(d);
       if(remaining.length>1)break;
     }
     if(remaining.length===1){
-      const result=placement(i,remaining[0],reasons.join('。')+'。',[]);
+      const intro=narrowingIntroFn?narrowingIntroFn(i,parentTrace):{text:'',srcs:[]};
+      const sources=[...new Set([...intro.srcs,...allSrcs])].filter(j=>j<2500&&j!==i&&data.lit(j));
+      const lines=[...(intro.text?[intro.text]:[]),'候选为 '+ds.join('、')+'。',...reasons];
+      const result=placement(i,remaining[0],lines.join('\n'),sources,'lineage_logic',ds);
       result.step.fogEntry=!data.lit(i);
+      result.step.walks=walks;
       return result;
     }
   }
@@ -1395,14 +1495,15 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
     ((activeTrace.get(a)?.ruleDep??0)-(activeTrace.get(b)?.ruleDep??0))||
     (focusZone?Number(!focusZone.has(a))-Number(!focusZone.has(b)):0)||
     ((activeTrace.get(a)?.solveOrder??0)-(activeTrace.get(b)?.solveOrder??0)));
-  const describeCellState=(j,dom)=>{
+  const describeCellState=(j,dom,activeBoard=board)=>{
     const rv=read(j);
     if(rv!=null)return '已有 '+rv;
-    if(!dom)return '';
-    if(single(dom))return '为 '+output(j,digits[dom][0]);
-    return '候选 '+digits[dom].join('、');
+    const m=dom??activeBoard[j];
+    if(!m)return '';
+    if(single(m))return '为 '+output(j,digits[m][0]);
+    return '候选 '+formatDigits(m);
   };
-  const formatEventWhy=(ev,targetCell)=>{
+  const formatEventWhy=(ev,targetCell,activeBoard=board)=>{
     if(ev.why===extent){
       const known=(ev.src||[]).filter(j=>j<2500&&lit(j)&&read(j)!=null);
       return '紫线同宫分段合计 15'+(known.length?'（'+known.map(j=>name(j)+' 已有 '+read(j)).join('、')+'）':'');
@@ -1417,10 +1518,10 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
       for(const j of others){
         const rv=read(j);
         if(j===a&&heat===1&&!kitchenStar&&rv!=null){
-          ann.push(name(j)+'（厨房内 '+rv+'＋1＝'+(Number(rv)+1)+'）');
+          ann.push(name(j)+' 厨房内 '+rv+'＋1＝'+(Number(rv)+1));
         }else{
-          const st=describeCellState(j,ev.srcDoms?.get(j)??board[j]);
-          if(st)ann.push(name(j)+'（'+st+'）');
+          const st=describeCellState(j,ev.srcDoms?.get(j)??activeBoard[j],activeBoard);
+          if(st)ann.push(name(j)+' '+st);
         }
       }
       let eq='';
@@ -1439,11 +1540,17 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
     }
     if(ev.kind==='pair'&&ev.meta?.pairOther!=null&&ev.meta.pairOther<2500&&ev.meta.pairOther!==targetCell){
       const other=ev.meta.pairOther;
-      const st=describeCellState(other,ev.srcDoms?.get(other)??board[other]);
+      const st=describeCellState(other,ev.srcDoms?.get(other)??activeBoard[other],activeBoard);
       const oName=name(other);
+      const refTag='（参考 '+oName+'）';
+      if(st&&base.includes(refTag)){
+        return base.replace(refTag,'（参考 '+oName+'，'+st+'）');
+      }
       const idx=base.indexOf(oName);
       if(st&&idx>=0&&base[idx+oName.length]!=='（'){
-        return base.slice(0,idx+oName.length)+'（'+st+'）'+base.slice(idx+oName.length);
+        const rest=base.slice(idx+oName.length);
+        const trimmedRest=/^ [\u4e00-\u9fff]/.test(rest)?rest.slice(1):rest;
+        return base.slice(0,idx+oName.length)+'（'+st+'）'+trimmedRest;
       }
     }
     return base;
@@ -1454,7 +1561,7 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
     const finalEv=evs.at(-1);
     const val=digits[activeBoard[i]][0];
     const outVal=output(i,val);
-    let reason,sources;
+    let reason,sources,walks=null;
     if(finalEv?.kind==='peer'&&info.singleDep===0&&info.ruleDep===0){
       const allSrc=[];
       for(const ev of evs)if(ev.kind==='peer')allSrc.push(...(ev.activeSrc||[]));
@@ -1468,13 +1575,14 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
         const seenOwn=new Set();
         for(const ev of evs.slice(0,-1)){
           if(ev.kind==='peer'&&ev.singleDep===0)continue;
-          const formatted=formatEventWhy(ev,i);
+          if(ev.why===finalEv?.why)continue;
+          const formatted=formatEventWhy(ev,i,activeBoard);
           if(seenOwn.has(formatted))continue;
           seenOwn.add(formatted);
           ownPrior.push({ev,formatted});
         }
         for(const {ev,formatted} of ownPrior.slice(-2)){
-          const tail=data.alphabet.has(i)?'':'（使 '+name(i)+' 缩小到 '+digits[ev.after].join('、')+'）';
+          const tail=data.alphabet.has(i)?'':'，使 '+name(i)+' 缩小到 '+formatDigits(ev.after);
           prefixParts.push(formatted+tail+'。');
           extraSources.push(...(ev.src||[]),...(ev.activeSrc||[]));
         }
@@ -1496,46 +1604,122 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
           entry.srcs.push(...(ev.src||[]),...(ev.activeSrc||[]));
         }
       }
+      const flatInner=s=>s.replace(/。$/,'').replace(/（([^（）]*)）/g,'，$1');
+      const mentionedWhys=new Set([finalEv?.why,...ownPrior.map(x=>x.ev.why)].filter(Boolean));
+      const emittedSingles=[],emittedGrouped=[];
       let prereqCount=0;
       for(const {cell,ev} of singlePrereqs){
         if(prereqCount>=3)break;
-        prefixParts.push(cell>=2500?ev.why.replace(/。$/,'')+'。':
-          '先推得 '+name(cell)+'＝'+output(cell,digits[activeBoard[cell]][0])+'（'+formatEventWhy(ev,cell)+'）。');
+        const txt=cell>=2500?ev.why.replace(/。$/,'')+'。':
+          ev.why===finalEv?.why
+            ?'先推得 '+name(cell)+'＝'+output(cell,digits[activeBoard[cell]][0])+'（同约束）。'
+            :'先推得 '+name(cell)+'＝'+output(cell,digits[activeBoard[cell]][0])+'（'+flatInner(formatEventWhy(ev,cell,activeBoard))+'）。';
+        prefixParts.push(txt);
+        emittedSingles.push({cell,ev,text:txt});
         extraSources.push(...(ev.src||[]),...(ev.activeSrc||[]));
         prereqCount++;
       }
       for(const entry of grouped.values()){
         if(prereqCount>=3)break;
+        extraSources.push(...entry.srcs);
+        if(entry.ev.why===finalEv?.why)continue;
         const sameAfter=entry.items.every(x=>x.after===entry.items[0].after);
+        let txt='';
         if(sameAfter){
           const after=entry.items[0].after;
           const cells=entry.items.map(x=>x.cell);
-          if(entry.ev.why===extent){
+          if(mentionedWhys.has(entry.ev.why)){
+            txt='前提：同约束下 '+cells.map(name).join('、')+' 也缩小到 '+formatDigits(after)+'。';
+          }else if(entry.ev.why===extent){
             const known=[...new Set(entry.srcs)].filter(j=>j<2500&&lit(j)&&read(j)!=null);
             const knownText=known.length?'（'+known.map(j=>name(j)+' 已有 '+read(j)).join('、')+'）':'';
-            prefixParts.push('前提：紫线同宫分段合计 15'+knownText+'，故 '+cells.map(name).join('、')+' 只剩 '+digits[after].join('、')+'。');
+            txt='前提：紫线同宫分段合计 15'+knownText+'，故 '+cells.map(name).join('、')+' 只剩 '+formatDigits(after)+'。';
           }else{
-            prefixParts.push('前提：'+cells.map(name).join('、')+' 经约束缩小到 '+digits[after].join('、')+'（'+entry.ev.why.replace(/。$/,'')+'）。');
+            txt='前提：'+cells.map(name).join('、')+' 经约束缩小到 '+formatDigits(after)+'（'+flatInner(entry.ev.why)+'）。';
           }
+        }else if(mentionedWhys.has(entry.ev.why)){
+          txt='前提：同约束下 '+entry.items.map(x=>name(x.cell)+'（'+formatDigits(x.after)+'）').join('、')+' 也同步缩小。';
         }else{
-          prefixParts.push('前提：'+entry.items.map(x=>name(x.cell)+'（'+digits[x.after].join('、')+'）').join('、')+' 经约束缩小（'+entry.ev.why.replace(/。$/,'')+'）。');
+          txt='前提：'+entry.items.map(x=>name(x.cell)+'（'+formatDigits(x.after)+'）').join('、')+' 经约束缩小（'+flatInner(entry.ev.why)+'）。';
         }
-        extraSources.push(...entry.srcs);
+        prefixParts.push(txt);
+        emittedGrouped.push({entry,text:txt});
+        mentionedWhys.add(entry.ev.why);
         prereqCount++;
       }
       const skipNarrowed=directZip||(ownPrior.length&&ownPrior.at(-1).ev.after===info.previous);
       const narrowed=!skipNarrowed&&info.previous&&digits[info.previous].length<=4&&!data.alphabet.has(i)?
         name(i)+' 原先还可填 '+digits[info.previous].join('、')+'。':'';
-      const finalWhy=finalEv?formatEventWhy(finalEv,i)+'。':info.why;
-      const detail=info.why===extent?(info.src||[]).filter(j=>j!==i&&j<2500&&lit(j)).map(j=>name(j)+" 可填 "+digits[activeBoard[j]].join("、")).join("，")+"。这段合计 15，且同宫不能重复。":"";
-      reason=prefixParts.join('')+narrowed+finalWhy+detail;
+      let finalWhy=finalEv?formatEventWhy(finalEv,i,activeBoard)+'。':info.why;
+      if(!directZip&&finalEv&&info.why!==extent&&!data.alphabet.has(i)&&info.previous&&
+         digits[info.previous].length>=2&&digits[info.previous].length<=4&&
+         finalEv.kind!=='hidden'&&finalEv.kind!=='peer'){
+        const elimDs=digits[info.previous&~activeBoard[i]];
+        if(elimDs.length&&!finalWhy.includes('仅剩')&&!finalWhy.includes('＝')){
+          finalWhy=finalWhy.replace(/。$/,'')+'，排除 '+elimDs.join('、')+'，仅剩 '+outVal+'。';
+        }
+      }
+      const detail=info.why===extent?(info.src||[]).filter(j=>j!==i&&j<2500&&lit(j)).map(j=>name(j)+" 可填 "+formatDigits(activeBoard[j])).join("，")+"。这段合计 15，且同宫不能重复。":"";
+      const clauses=[...prefixParts,...(narrowed?[narrowed]:[]),finalWhy+detail].filter(Boolean);
+      reason=clauses.length>=2?clauses.join('\n'):clauses.join('');
       sources=[...new Set([...(info.src||[]),...extraSources])].filter(j=>j!==i&&j<2500&&lit(j));
+      if(!directZip&&(ownPrior.length+emittedSingles.length+emittedGrouped.length>=1)&&finalEv){
+        const walkSteps=[{
+          kind:'deduction',
+          cells:[i,...sources.slice(0,6)],
+          text:'目标格 '+name(i)+(activeStart[i]&&!data.alphabet.has(i)?'（当前候选 '+formatDigits(activeStart[i])+'）':'')+'，按以下步骤推导。'
+        }];
+        for(const {ev,formatted} of ownPrior.slice(-2)){
+          const visSrcs=[...new Set([...(ev.activeSrc||[]),...(ev.src||[])])].filter(j=>j<2500&&j!==i&&lit(j));
+          const evMask=lit(i)&&!data.alphabet.has(i)&&!(ev.before&1)&&!(ev.after&1)?
+            {before:toReplayMask(ev.before),after:toReplayMask(ev.after)}:{};
+          walkSteps.push({
+            kind:'deduction',
+            cells:lit(i)?[i,...visSrcs]:(visSrcs.length?visSrcs:[i]),
+            ...evMask,
+            text:formatted+(data.alphabet.has(i)?'':'，使 '+name(i)+' 缩小到 '+formatDigits(ev.after))+'。'
+          });
+        }
+        for(const {cell,ev,text} of emittedSingles){
+          const visSrcs=[...new Set([...(ev.activeSrc||[]),...(ev.src||[])])].filter(j=>j<2500&&j!==cell&&lit(j));
+          const evMask=cell<2500&&lit(cell)&&!data.alphabet.has(cell)&&!(ev.before&1)&&!(ev.after&1)?
+            {before:toReplayMask(ev.before),after:toReplayMask(ev.after)}:{};
+          walkSteps.push({
+            kind:'deduction',
+            cells:cell<2500&&lit(cell)?[cell,...visSrcs]:(visSrcs.length?visSrcs:[i]),
+            ...evMask,
+            text
+          });
+        }
+        for(const {entry,text} of emittedGrouped){
+          const visGroupCells=entry.items.map(x=>x.cell).filter(j=>j<2500&&lit(j));
+          const visSrcs=[...new Set(entry.srcs)].filter(j=>j<2500&&lit(j)&&!visGroupCells.includes(j));
+          walkSteps.push({
+            kind:'deduction',
+            cells:[...visGroupCells,...visSrcs].length?[...visGroupCells,...visSrcs]:[i],
+            text
+          });
+        }
+        const visFinalSrcs=[...new Set([...(finalEv.activeSrc||[]),...(finalEv.src||[])])].filter(j=>j<2500&&j!==i&&lit(j));
+        const finalMask=lit(i)&&!data.alphabet.has(i)&&!(finalEv.before&1)&&!(finalEv.after&1)?
+          {before:toReplayMask(finalEv.before),after:toReplayMask(finalEv.after)}:{};
+        walkSteps.push({
+          kind:'deduction',
+          cells:lit(i)?[i,...visFinalSrcs]:(visFinalSrcs.length?visFinalSrcs:[i]),
+          ...finalMask,
+          text:finalWhy+detail
+        });
+        if(walkSteps.length>=2){
+          walks=[{region:[i],label:'逐步推导',conclusion:name(i)+' 填 '+outVal+'。',steps:walkSteps}];
+        }
+      }
     }
     if(assumptionBased)reason='结合当前中心手记：'+reason;
     const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[activeStart[i]]:[];
     const result=placement(i,outVal,reason,sources,'lineage_logic',before);
     result.step.fogEntry=!lit(i);
     if(assumptionBased)result.step.assumptionBased=true;
+    if(walks)result.step.walks=walks;
     return result;
   };
   const verifiedSolved=[...targets].filter(i=>single(board[i]));
@@ -1597,7 +1781,7 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
       picked.push({ev,formatted});
     }
     const chosen=picked.slice(-2);
-    const text=chosen.map(({ev,formatted})=>formatted+(data.alphabet.has(i)?'':'（使 '+name(i)+' 缩小到 '+digits[ev.after].join('、')+'）')+'。').join('');
+    const text=chosen.map(({ev,formatted})=>formatted+(data.alphabet.has(i)?'':'，使 '+name(i)+' 缩小到 '+formatDigits(ev.after))+'。').join('');
     const srcs=chosen.flatMap(({ev})=>[...(ev.src||[]),...(ev.activeSrc||[])]).filter(j=>j!==i&&j<2500&&lit(j));
     return {text,srcs};
   };
@@ -1644,13 +1828,44 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
         }
       }
     }
-    const stepParts=[...chainParts,...extraNarrow.map(j=>name(j)+' 缩小到 '+digits[test[j]].join('、'))];
+    const stepParts=[...chainParts,...extraNarrow.map(j=>name(j)+' 缩小到 '+formatDigits(test[j]))];
     const hasMore=pickedPool.length>chain.length;
+    const leadErr=/^[A-Za-z0-9]/.test(err)?'导致 '+err:'导致'+err;
     const text=stepParts.length
-      ?'若填 '+d+'，推出 '+stepParts.join('、')+(hasMore?' 等':'')+'，导致'+err
-      :'若填 '+d+'，'+err;
+      ?'若填 '+d+'，推出 '+stepParts.join(' → ')+(hasMore?' 等':'')+'，'+leadErr
+      :'若填 '+d+'，'+leadErr;
     const srcs=[...chain.map(([j])=>j),...extraNarrow].filter(j=>j<2500&&j!==i&&lit(j));
-    return {text,srcs};
+    const walkSteps=[{kind:'assume',cells:[i],digit:d,text:'假设 '+name(i)+' 填 '+output(i,d)+'。'}];
+    for(const [j] of pickedPool.slice(0,12)){
+      const val=forcedVal(j);
+      const ev=(tr.get(j)?.events||[]).find(e=>single(e.after))||tr.get(j)?.events?.at(-1);
+      const visSrcs=[...new Set([...(ev?.activeSrc||[]),...(ev?.src||[])])].filter(s=>s<2500&&s!==j&&lit(s));
+      const stepCells=lit(j)?[j,...visSrcs]:(visSrcs.length?visSrcs:[i]);
+      const evMask=lit(j)&&!data.alphabet.has(j)&&ev&&!(ev.before&1)&&!(ev.after&1)?
+        {before:toReplayMask(ev.before),after:toReplayMask(ev.after)}:{};
+      walkSteps.push({
+        kind:'deduction',
+        cells:stepCells,
+        ...evMask,
+        text:name(j)+(lit(j)?'':'（雾格）')+'＝'+output(j,val)+'：'+(ev?formatEventWhy(ev,j,test):'由当前约束推出')+'。'
+      });
+    }
+    if(pickedPool.length<=1)for(const j of extraNarrow){
+      const ev=tr.get(j)?.events?.at(-1);
+      const visSrcs=[...new Set([...(ev?.activeSrc||[]),...(ev?.src||[])])].filter(s=>s<2500&&s!==j&&lit(s));
+      const evMask=lit(j)&&!data.alphabet.has(j)&&ev&&!(ev.before&1)&&!(ev.after&1)?
+        {before:toReplayMask(ev.before),after:toReplayMask(ev.after)}:{};
+      walkSteps.push({
+        kind:'deduction',
+        cells:[j,...visSrcs],
+        ...evMask,
+        text:name(j)+' 缩小到 '+formatDigits(test[j])+'：'+(ev?formatEventWhy(ev,j,test):'受当前约束限制')+'。'
+      });
+    }
+    const conflictVis=(tr.conflictCells||[]).filter(j=>j<2500&&j!==i&&lit(j));
+    walkSteps.push({kind:'conflict',cells:conflictVis.length?conflictVis:[i],text:'矛盾：'+err+'。'});
+    const walk={digit:d,label:'假设 '+output(i,d),steps:walkSteps};
+    return {text,srcs,walk};
   };
   const trialTargets=[...targets].sort((a,b)=>
     digits[board[a]].length-digits[board[b]].length||
@@ -1674,8 +1889,12 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
         const sources=[...new Set([...intro.srcs,...branches.flatMap(b=>b.srcs)])].filter(j=>j!==i&&j<2500&&lit(j));
         const outVal=output(i,keep[0]);
         const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[startBoard[i]]:[];
-        const result=placement(i,outVal,intro.text+'候选为 '+ds.join('、')+'。'+branches.map(b=>b.text).join('。')+'。',sources,'lineage_logic',before);
-        result.step.fogEntry=!lit(i);return result;
+        const lines=[...(intro.text?[intro.text]:[]),'候选为 '+ds.join('、')+'。',...branches.map(b=>b.text+'。')];
+        const result=placement(i,outVal,lines.join('\n'),sources,'lineage_logic',before);
+        result.step.fogEntry=!lit(i);
+        const walks=branches.map(b=>b.walk).filter(Boolean);
+        if(walks.length)result.step.walks=walks;
+        return result;
       }
       if(!bestMulti){bestMulti={i,keep:keep[0],ds};break;}
     }
@@ -1699,9 +1918,12 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
         const sources=[...new Set([...intro.srcs,...branches.flatMap(b=>b.srcs)])].filter(j=>j!==i&&j<2500&&lit(j));
         const outVal=output(i,keep[0]);
         const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[notedStart[i]]:[];
-        const result=placement(i,outVal,'结合当前中心手记：'+intro.text+'候选为 '+ds.join('、')+'。'+branches.map(b=>b.text).join('。')+'。',sources,'lineage_logic',before);
+        const lines=['结合当前中心手记：'+(intro.text||''), '候选为 '+ds.join('、')+'。',...branches.map(b=>b.text+'。')];
+        const result=placement(i,outVal,lines.join('\n'),sources,'lineage_logic',before);
         result.step.fogEntry=!lit(i);
         result.step.assumptionBased=true;
+        const walks=branches.map(b=>b.walk).filter(Boolean);
+        if(walks.length)result.step.walks=walks;
         return result;
       }
     }
@@ -1720,7 +1942,11 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
         const test=board.slice();test[i]=bit(d);
         if(propagate(data,test)){
           const br=explainTrialBranch(board,i,d);
-          if(br)return elimination(i,[d],digits[board[i]&~bit(d)],digits[board[i]],br.text+'。',br.srcs,'lineage_logic',false);
+          if(br){
+            const result=elimination(i,[d],digits[board[i]&~bit(d)],digits[board[i]],br.text+'。',br.srcs,'lineage_logic',false);
+            if(br.walk)result.step.walks=[br.walk];
+            return result;
+          }
         }
       }
     }
@@ -1733,14 +1959,18 @@ export function lineageHint(p,g,tier=4,focus=-1,trustNotes=false){
     const sources=[...new Set([...intro.srcs,...branches.flatMap(b=>b.srcs)])].filter(j=>j!==i&&j<2500&&lit(j));
     const outVal=output(i,keep);
     const before=!data.alphabet.has(i)&&typeof outVal==='number'?digits[startBoard[i]]:[];
-    const result=placement(i,outVal,intro.text+'候选为 '+ds.join('、')+'。'+branches.map(b=>b.text).join('。')+'。',sources,'lineage_logic',before);
-    result.step.fogEntry=!lit(i);return result;
+    const lines=[...(intro.text?[intro.text]:[]),'候选为 '+ds.join('、')+'。',...branches.map(b=>b.text+'。')];
+    const result=placement(i,outVal,lines.join('\n'),sources,'lineage_logic',before);
+    result.step.fogEntry=!lit(i);
+    const walks=branches.map(b=>b.walk).filter(Boolean);
+    if(walks.length)result.step.walks=walks;
+    return result;
   }
   if(lit(1050)&&lit(1640)&&p.sectors[75].cells.some(i=>targets.has(i))){
     const proof=roomHint(p,data,75,1800);if(proof)return proof;
   }
   if(lit(1000)&&lit(1340)){
-    const proof=localProof(p,data,74);if(proof)return proof;
+    const proof=localProof(p,data,74,trace,narrowingIntro,formatEventWhy);if(proof)return proof;
   }
   if(lit(850)&&lit(518)&&lit(866)){
     const result=roomHint(p,data,72,3000);

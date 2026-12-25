@@ -726,7 +726,7 @@ function drawCellInk(index,x,y,fogLayer=false) {
   if(!ink || ink.fogged!==fogLayer)return;
   const mark=currentHint?.preview?.get(index);
   if(mark&&!ink.fogged&&!ink.given){
-    drawReplayMark(ctx,mark,x,y,CELL,puzzle.cols);
+    drawReplayMark(ctx,mark,x,y,CELL,Math.min(puzzle.cols,9));
     return;
   }
   if(ink.value){

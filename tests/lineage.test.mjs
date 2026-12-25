@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import LZString from 'lz-string';
 import {lineage,lineageHint,model,propagate} from '../src/hints/lineage.js';
 import {describeHint} from '../src/hints/format.js';
+import {replayBoard} from '../src/hints/replay-board.js';
 
 function setup(){
   const cells=()=>Array.from({length:2500},()=>({}));
@@ -576,6 +577,50 @@ test('trial contradiction includes narrowing intro, fogged deduced step, cell-na
   assert.ok(h.step.sources.every(j=>g.visible[j]));
   assert.doesNotMatch(h.step.reason,/导致(菱形两端相差 1|跳跃鞋三角形的大边一侧较大)无法配对/);
 });
+
+test('multi-step direct deduction attaches valid region walkthrough and avoids duplicate sentences',()=>{
+  const {p,g,atRC}=loadKitchenBoard(true);
+  const target=atRC(27,26);
+  const h=lineageHint(p,g,4,target,false);
+  assert.equal(h.status,'step');
+  assert.equal(h.step.cell,target);
+  const parts=h.step.reason.split(/[。\n]+/).map(s=>s.trim()).filter(Boolean);
+  assert.equal(new Set(parts).size,parts.length,'No duplicate sentences in explanation');
+  assert.ok(Array.isArray(h.step.walks)&&h.step.walks.length>=1,'Expected interactive walkthrough');
+  const walk=h.step.walks[0];
+  assert.deepEqual(walk.region,[target]);
+  assert.equal(replayBoard(walk,0).size,0,'Region walk starts empty at setup step 0');
+  const finalMarks=replayBoard(walk,walk.steps.length-1);
+  assert.ok(finalMarks.has(target),'Final walkthrough step should highlight target cell');
+  assert.equal(finalMarks.get(target).digit,h.step.remaining[0]);
+  assert.ok(h.step.sources.every(j=>g.visible[j]));
+});
+
+test('conflict messages use Chinese sector name 办公室 and name specific cells',()=>{
+  const {p,g,atRC}=loadLineageManifestPuzzle();
+  for(const i of p.sectors[64].cells)g.visible[i]=true;
+  const m=model(p,g);
+  assert.ok(m.houses.every(h=>!h.label.includes('Offices')),'Expected Offices to be translated to 办公室');
+  assert.ok(m.houses.some(h=>h.label.includes('办公室')),'Expected 办公室 sector label');
+  // Trigger an empty-cell conflict inside an Offices row house
+  const row=m.houses.find(h=>h.label.startsWith('办公室第 1 行'));
+  assert.ok(row);
+  const badBoard=m.board.slice();
+  badBoard[row.cells[0]]=0;
+  const err=propagate({houses:[row],pairs:[],sums:[],foyer:null},badBoard);
+  assert.ok(err);
+  assert.doesNotMatch(err,/Offices|有空格无候选/);
+  assert.match(err,/办公室第 1 行.*无候选/);
+});
+
+test('describeHint puts conclusion on a new line when rationale is multi-line',()=>{
+  const {p,g,atRC}=loadKitchenBoard(true);
+  const h=lineageHint(p,g,4,atRC(27,26),false);
+  assert.ok(h.step.reason.includes('\n'));
+  const desc=describeHint(h,50,g.cells);
+  assert.match(desc.description,/\n由此确定填入 /);
+});
+
 
 
 
