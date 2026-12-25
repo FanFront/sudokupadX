@@ -14,6 +14,12 @@ const DIGITS_OF=Array.from({length:512},(_,m)=>Array.from({length:9},(_,i)=>i+1)
 const toMask=arr=>arr?arr.reduce((m,d)=>m|(1<<(d-1)),0):0;
 const ctz=m=>31-Math.clz32(m&-m);
 const bit=d=>1<<(d-1);
+const fmtCell=(i,cols)=>'R'+(Math.floor(i/cols)+1)+'C'+(i%cols+1);
+const fmtDigits=mask=>{
+  const ds=DIGITS_OF[mask];
+  return ds.length>=5&&ds[ds.length-1]-ds[0]+1===ds.length?ds[0]+'–'+ds[ds.length-1]:ds.join('、');
+};
+const flatInner=s=>s.replace(/。$/,'').replace(/（([^（）]*)）/g,'，$1');
 
 function hasMatching(cellMasks,digitMask){
   const k=cellMasks.length;
@@ -227,7 +233,7 @@ function buildCompletePairs(completeVisible,total){
   return completePairs;
 }
 
-function propagateTier1({visibleHouses,completeVisible,masks,applyKeep,onConflict,isConflict}){
+function propagateTier1({visibleHouses,completeVisible,masks,cols,applyKeep,onConflict,isConflict}){
   // 1. Peer Elimination & Naked Singles (Tier 1)
   for(const h of visibleHouses){
     let fixed=0;
@@ -253,8 +259,8 @@ function propagateTier1({visibleHouses,completeVisible,masks,applyKeep,onConflic
           const single=POP[next]===1;
           applyKeep(i,clear,single?'naked_single':'peer_elimination',srcs,
             single
-              ?'根据所在不重复组已确定的数字，目标格唯一剩下 '+DIGITS_OF[next][0]+'。'
-              :h.description+'中已确定 '+DIGITS_OF[hit].join('、')+'，目标格可排除这些候选。',1);
+              ?'结合所在不重复组已确定的数字，'+fmtCell(i,cols)+' 仅剩唯一候选 '+DIGITS_OF[next][0]+'。'
+              :h.description+'已确定 '+DIGITS_OF[hit].join('、')+'，'+fmtCell(i,cols)+' 可排除这些候选。',1);
           if(isConflict())return;
         }
       }
@@ -277,14 +283,14 @@ function propagateTier1({visibleHouses,completeVisible,masks,applyKeep,onConflic
       }
       if(cnt===1&&POP[masks[holder]]>1){
         applyKeep(holder,b,'hidden_single',h.cells.filter(j=>j!==holder&&POP[masks[j]]===1),
-          h.description+'中只有目标格还能填写 '+d+'。',1);
+          h.description+'中只有 '+fmtCell(holder,cols)+' 还能填写 '+d+'。',1);
         if(isConflict())return;
       }
     }
   }
 }
 
-function propagateTier2({visibleHouses,completeVisible,completePairs,localLockRules,masks,applyKeep,onConflict,isConflict}){
+function propagateTier2({visibleHouses,completeVisible,completePairs,localLockRules,masks,cols,applyKeep,onConflict,isConflict}){
   // Locked Candidates across intersecting complete visible houses.
   for(const {from,dest,shared,outside} of completePairs){
     let sharedMask=0,nonSharedMask=0;
@@ -302,7 +308,7 @@ function propagateTier2({visibleHouses,completeVisible,completePairs,localLockRu
       for(const target of outside){
         if(masks[target]&b){
           applyKeep(target,~b,'locked_candidate',srcs,
-            from.description+'中的 '+d+' 只在与'+dest.description+'的交集中出现，因而可从交集外排除 '+d+'。',2);
+            from.description+'中的 '+d+' 只落在与'+dest.description+'的交集（'+srcs.map(c=>fmtCell(c,cols)).join('、')+'）内，因而可从交集外排除 '+d+'。',2);
           if(isConflict())return;
         }
       }
@@ -326,7 +332,7 @@ function propagateTier2({visibleHouses,completeVisible,completePairs,localLockRu
         for(let k=0;k<m;k++)if(!(mask&(1<<k))&&(masks[multi[k]]&u)){
           if(!srcs){srcs=[];for(let j=0;j<m;j++)if(mask&(1<<j))srcs.push(multi[j]);}
           applyKeep(multi[k],clear,'naked_subset',srcs,
-            h.description+'中这 '+cnt+' 格的候选数恰好只有 '+DIGITS_OF[u].join('、')+'，其他格可排除这些数字。',2);
+            h.description+'中的 '+srcs.map(c=>fmtCell(c,cols)).join('、')+' 候选数恰好只有 '+DIGITS_OF[u].join('、')+'，其他格可排除这些数字。',2);
           if(isConflict())return;
           cMasks[k]=masks[multi[k]];
         }
@@ -375,7 +381,7 @@ function propagateTier2({visibleHouses,completeVisible,completePairs,localLockRu
               for(let b2=pu;b2;b2&=b2-1)places.push(openCells[ctz(b2&-b2)]);
             }
             applyKeep(ci,du,'hidden_subset',places.filter(x=>x!==ci),
-              h.description+'中数字 '+DIGITS_OF[du].join('、')+' 只会出现在这 '+cnt+' 格，可排除其他候选。',2);
+              h.description+'中数字 '+DIGITS_OF[du].join('、')+' 只会出现在 '+places.map(c=>fmtCell(c,cols)).join('、')+'，可排除这些格的其他候选。',2);
             if(isConflict())return;
           }
         }
@@ -437,8 +443,8 @@ function propagateTier2({visibleHouses,completeVisible,completePairs,localLockRu
         for(const target of h.cells){
           if(shaft.includes(target)||!(masks[target]&b))continue;
           applyKeep(target,~b,'constraint_locked_digit',rule.cells,
-            ruleLabel+'的所有可行组合都必含 '+d+
-            '，其位置被限制在'+h.description+'内，可从其余格排除 '+d+'。',2);
+            ruleLabel+'（'+shaft.map(c=>fmtCell(c,cols)).join('、')+'）的所有可行组合都必含 '+d+
+            '，且可能位置全在'+h.description+'内，可从其余格排除 '+d+'。',2);
           if(isConflict())return;
         }
       }
@@ -520,7 +526,7 @@ export function computeVerifiedDomains({
   const variantTier=Math.min(tier,2);
   for(let round=0;round<maxRounds;round++){
     roundChanged=false;
-    propagateTier1({visibleHouses,completeVisible,masks,applyKeep,onConflict,isConflict:()=>conflict});
+    propagateTier1({visibleHouses,completeVisible,masks,cols,applyKeep,onConflict,isConflict:()=>conflict});
     if(conflict)return {conflict:true,detail:conflictDetail};
 
     if(activeRules.length){
@@ -553,7 +559,7 @@ export function computeVerifiedDomains({
     }
 
     if(tier>=2){
-      propagateTier2({visibleHouses,completeVisible,completePairs,localLockRules,masks,applyKeep,onConflict,isConflict:()=>conflict});
+      propagateTier2({visibleHouses,completeVisible,completePairs,localLockRules,masks,cols,applyKeep,onConflict,isConflict:()=>conflict});
       if(conflict)return {conflict:true,detail:conflictDetail};
     }
 
@@ -595,22 +601,13 @@ export function findDeepPropagatedHint({
     r.cells.every(i=>isVisible(progress,i)&&masks[i]!==0));
 
   const lastCause=Array(total).fill(null);
+  const eventsByCell=Array.from({length:total},()=>[]);
+  let eventSeq=0;
   const dirty=new Uint8Array(total);
-  const usedMethods=[];
-  const usedMethodSet=new Set();
   let maxUsedLevel=1;
   let conflict=false;
   let roundChanged=false;
   let graphStepBest=null;
-
-  function noteTechnique(method,level){
-    if(level>maxUsedLevel)maxUsedLevel=level;
-    const lbl=labelOf(method);
-    if(!usedMethodSet.has(lbl)){
-      usedMethodSet.add(lbl);
-      usedMethods.push(lbl);
-    }
-  }
 
   function applyKeep(cell,keepMask,method,sources,reason,level=1,extra=null){
     const prev=masks[cell];
@@ -621,24 +618,117 @@ export function findDeepPropagatedHint({
     masks[cell]=next;
     dirty[cell]=1;
     roundChanged=true;
-    noteTechnique(method,level);
-    lastCause[cell]={
+    if(level>maxUsedLevel)maxUsedLevel=level;
+    const ev={
+      cell,
       method,
       sources:distinct((sources||[]).filter(j=>j>=0&&j!==cell&&isVisible(progress,j))),
       reason,
       level,
       beforeMask:prev,
+      afterMask:next,
       removedMask:prev&~next,
+      seq:++eventSeq,
       ...(extra||{})
     };
+    eventsByCell[cell].push(ev);
+    lastCause[cell]=ev;
     return true;
   }
 
   const inScope=i=>!scopeSet||scopeSet.has(i);
 
-  function buildChainPrefix(method){
-    const prereqs=usedMethods.filter(m=>m!==labelOf(method)).slice(0,4);
-    return prereqs.length?'经多轮联合推理（'+prereqs.join(' → ')+'）收窄候选后，':'多轮联合推理后，';
+  function buildCausalProof(targetCell,finalEv,finalMask,overrideSources=null){
+    const ownAll=targetCell>=0&&targetCell<total?eventsByCell[targetCell].slice(0,-1):[];
+    const ownPrior=[];
+    const seenOwn=new Set();
+    for(const ev of ownAll){
+      if(ev.method==='peer_elimination'&&!ev.sources.some(s=>eventsByCell[s].length>0))continue;
+      if(ev.reason===finalEv.reason)continue;
+      if(seenOwn.has(ev.reason))continue;
+      seenOwn.add(ev.reason);
+      ownPrior.push(ev);
+    }
+    const keptOwn=ownPrior.slice(-2);
+    const seedSources=distinct([...(overrideSources||finalEv.sources||[]),...keptOwn.flatMap(e=>e.sources||[])]);
+    const prereqMap=new Map();
+    const visited=new Set([targetCell]);
+    const queue=seedSources.map(s=>({cell:s,depth:0}));
+    while(queue.length){
+      const {cell:src,depth}=queue.shift();
+      if(src<0||src>=total||visited.has(src)||origValues[src])continue;
+      visited.add(src);
+      const evs=eventsByCell[src];
+      if(!evs.length)continue;
+      const keyEv=POP[masks[src]]===1?evs.find(e=>POP[e.afterMask]===1)||evs.at(-1):evs.at(-1);
+      if(keyEv.method==='peer_elimination'&&POP[keyEv.afterMask]!==1&&!keyEv.sources.some(s=>eventsByCell[s].length>0))continue;
+      prereqMap.set(keyEv.seq,keyEv);
+      if(depth<1){
+        for(const nextSrc of keyEv.sources)if(!visited.has(nextSrc))queue.push({cell:nextSrc,depth:depth+1});
+      }
+    }
+    const prereqEvents=[...prereqMap.values()].sort((a,b)=>a.seq-b.seq).slice(-4);
+    if(!prereqEvents.length&&!keptOwn.length){
+      return {reason:finalEv.reason,extraSources:[],walks:null};
+    }
+    const clauses=[],extraSources=[],seenClause=new Set();
+    const pushClause=txt=>{
+      const norm=txt.replace(/。$/,'').trim();
+      if(!norm||seenClause.has(norm))return;
+      seenClause.add(norm);
+      clauses.push(txt);
+    };
+    const walkSteps=[{
+      kind:'deduction',
+      cells:distinct([targetCell,...seedSources]).filter(j=>j>=0&&isVisible(progress,j)).slice(0,7),
+      text:'目标格 '+fmtCell(targetCell,cols)+(baselineMask[targetCell]?'（当前候选 '+fmtDigits(baselineMask[targetCell])+'）':'')+'，按以下步骤推导。'
+    }];
+    for(const pev of prereqEvents){
+      const isSingle=POP[pev.afterMask]===1;
+      const txt=isSingle
+        ?'先推得 '+fmtCell(pev.cell,cols)+'＝'+DIGITS_OF[pev.afterMask][0]+'（'+flatInner(pev.reason)+'）。'
+        :'前提：'+fmtCell(pev.cell,cols)+' 缩小到 '+fmtDigits(pev.afterMask)+'（'+flatInner(pev.reason)+'）。';
+      pushClause(txt);
+      extraSources.push(pev.cell,...pev.sources);
+      walkSteps.push({
+        kind:'deduction',
+        cells:distinct([pev.cell,...pev.sources]).filter(j=>j>=0&&isVisible(progress,j)).slice(0,7),
+        before:pev.beforeMask,
+        after:pev.afterMask,
+        text:txt
+      });
+    }
+    for(const oev of keptOwn){
+      const txt=oev.reason.replace(/。$/,'')+'，使 '+fmtCell(targetCell,cols)+' 缩小到 '+fmtDigits(oev.afterMask)+'。';
+      pushClause(txt);
+      extraSources.push(...oev.sources);
+      walkSteps.push({
+        kind:'deduction',
+        cells:distinct([targetCell,...oev.sources]).filter(j=>j>=0&&isVisible(progress,j)).slice(0,7),
+        before:oev.beforeMask,
+        after:oev.afterMask,
+        text:txt
+      });
+    }
+    let finalText=finalEv.reason;
+    if(finalMask&&POP[finalMask]===1&&keptOwn.length&&finalEv.method!=='hidden_single'&&finalEv.method!=='naked_single'){
+      if(!finalText.includes('仅剩'))finalText=finalText.replace(/。$/,'')+'，仅剩 '+DIGITS_OF[finalMask][0]+'。';
+    }
+    pushClause(finalText);
+    if(finalMask){
+      walkSteps.push({
+        kind:'deduction',
+        cells:distinct([targetCell,...(overrideSources||finalEv.sources||[])]).filter(j=>j>=0&&isVisible(progress,j)).slice(0,7),
+        before:finalEv.beforeMask??baselineMask[targetCell],
+        after:finalMask,
+        text:finalText
+      });
+    }
+    const conclusion=finalMask&&POP[finalMask]===1
+      ?fmtCell(targetCell,cols)+' 填 '+DIGITS_OF[finalMask][0]+'。'
+      :fmtCell(targetCell,cols)+' 排除 '+DIGITS_OF[(finalEv.beforeMask??baselineMask[targetCell])&~finalMask].join('、')+'。';
+    const walks=walkSteps.length>=2?[{region:[targetCell],label:'逐步推导',conclusion,steps:walkSteps}]:null;
+    return {reason:clauses.join('\n'),extraSources:distinct(extraSources),walks};
   }
 
   function collectActionableStep(allowFallback=false){
@@ -657,22 +747,24 @@ export function findDeepPropagatedHint({
       const remaining=DIGITS_OF[curM];
       const removed=DIGITS_OF[elimMask];
       const level=Math.min(Math.max(cause.level,maxUsedLevel),Math.min(tier,4));
-      const reason=buildChainPrefix(cause.method)+cause.reason;
+      const causal=buildCausalProof(i,cause,curM);
+      const sources=distinct([...cause.sources,...causal.extraSources]).filter(j=>j>=0&&j!==i&&isVisible(progress,j));
       const step={
         method:cause.method,
         cell:i,
         removed,
         remaining,
         before,
-        sources:cause.sources,
-        reason,
+        sources,
+        reason:causal.reason,
         level,
         adventure:true,
         forceElimination:!isPlacement,
         placement:isPlacement,
         proofDomains:{[i]:before},
         ...(state.assumed?{assumptionBased:true}:{}),
-        ...(cause.proof&&cause.removedMask===elimMask?{proof:cause.proof}:{})
+        ...(cause.proof&&cause.removedMask===elimMask?{proof:cause.proof}:{}),
+        ...(causal.walks?{walks:causal.walks}:{})
       };
       const impact=hintImpact(step,notes[i]||[]);
       if(!impact.rank)continue;
@@ -713,7 +805,7 @@ export function findDeepPropagatedHint({
   for(let round=0;round<maxRounds;round++){
     roundChanged=false;
 
-    propagateTier1({visibleHouses,completeVisible,masks,applyKeep,onConflict,isConflict});
+    propagateTier1({visibleHouses,completeVisible,masks,cols,applyKeep,onConflict,isConflict});
     if(conflict)return {conflict:true};
 
     // 3. Typed Variant Rules (dirty-rule filtered after round 0)
@@ -748,7 +840,7 @@ export function findDeepPropagatedHint({
 
     // 4. Tier 2: Locked Candidates, Naked/Hidden Subsets, and Constraint Locked Digits
     if(tier>=2){
-      propagateTier2({visibleHouses,completeVisible,completePairs,localLockRules,masks,applyKeep,onConflict,isConflict});
+      propagateTier2({visibleHouses,completeVisible,completePairs,localLockRules,masks,cols,applyKeep,onConflict,isConflict});
       if(conflict)return {conflict:true};
     }
 
@@ -780,14 +872,17 @@ export function findDeepPropagatedHint({
               if(cover.length!==size)continue;
               const method=['','','x_wing','swordfish','jellyfish'][size];
               const level=size===4?4:3,srcs=base.flatMap(i=>locations[i]);
+              const baseLabels=base.map(k=>(axis===0?s.top:s.left)+k+1).join('、');
+              const coverLabels=cover.map(k=>(axis===0?s.left:s.top)+k+1).join('、');
+              const baseAxis=axis===0?'行':'列',coverAxis=axis===0?'列':'行';
+              const fishReason='第 '+baseLabels+' '+baseAxis+'中的 '+d+' 只落在第 '+coverLabels+' '+coverAxis+
+                '（'+srcs.map(x=>fmtCell(x,cols)).join('、')+'），因此这几'+coverAxis+'的其他位置不能再填 '+d+'。';
               for(let line=0;line<n;line++){
                 if(base.includes(line))continue;
                 for(const c of cover){
                   const target=lines[line][c];
                   if(POP[masks[target]]>1&&(masks[target]&b)&&isVisible(progress,target)){
-                    if(applyKeep(target,~b,method,srcs,
-                      '在此 '+n+'×'+n+' 数独内，'+size+' 条行或列把 '+d+
-                      ' 限制在相同的 '+size+' 条交叉单位中，其他位置不能再填 '+d+'。',level)){
+                    if(applyKeep(target,~b,method,srcs,fishReason,level)){
                       advancedChanged=true;
                     }
                   }
@@ -817,10 +912,16 @@ export function findDeepPropagatedHint({
         if(gStep&&gStep.removed?.length){
           const rmMask=toMask(gStep.removed);
           const targets=gStep.affectedCells||[gStep.cell];
+          const causal=buildCausalProof(gStep.cell,{
+            cell:gStep.cell,method:gStep.method,sources:gStep.sources||[],
+            reason:gStep.reason,beforeMask:masks[gStep.cell],afterMask:masks[gStep.cell]&~rmMask
+          },masks[gStep.cell]&~rmMask,gStep.sources);
           const enriched={
             ...gStep,
-            reason:usedMethods.length?buildChainPrefix(gStep.method)+gStep.reason:gStep.reason,
-            proofDomains:Object.fromEntries(targets.map(c=>[c,DIGITS_OF[masks[c]]]))
+            sources:distinct([...(gStep.sources||[]),...causal.extraSources]).filter(j=>j>=0&&j!==gStep.cell&&isVisible(progress,j)),
+            reason:causal.reason,
+            proofDomains:Object.fromEntries(targets.map(c=>[c,DIGITS_OF[masks[c]]])),
+            ...(causal.walks?{walks:causal.walks}:{})
           };
           for(const t of targets){
             if(applyKeep(t,~rmMask,gStep.method,gStep.sources,gStep.reason,gStep.level,{proof:gStep.proof})){

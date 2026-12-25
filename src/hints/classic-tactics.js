@@ -6,6 +6,7 @@ const POP=Uint8Array.from({length:512},(_,m)=>{let c=0,x=m;while(x){x&=x-1;c++;}
 const DIGITS_OF=Array.from({length:512},(_,m)=>Array.from({length:9},(_,i)=>i+1).filter(d=>m&(1<<(d-1))));
 const toMask=arr=>arr.reduce((m,d)=>m|(1<<(d-1)),0);
 const ctz=m=>31-Math.clz32(m&-m);
+const fmtCell=(i,cols)=>'R'+(Math.floor(i/cols)+1)+'C'+(i%cols+1);
 
 export function runCandidates(puzzle,progress,houses,domains,trustNotes=false,activeRules=[]){
   const total=puzzle.rows*puzzle.cols;
@@ -126,7 +127,7 @@ export function evaluateClassicTactics({puzzle,progress,domains,houses,sectors,s
       if(original.length<=1)continue;
       add('hidden_single',i,original.filter(v=>v!==d),[d],
         house.cells.filter(j=>j!==i&&values[j]>0),
-        house.description+'中只有目标格还能填写 '+d+'。',1);
+        house.description+'中只有 '+fmtCell(i,cols)+' 还能填写 '+d+'。',1);
     }
   }
   if(tier>=2){
@@ -153,8 +154,8 @@ export function evaluateClassicTactics({puzzle,progress,domains,houses,sectors,s
           const subset=[];
           for(let k=0;k<m;k++)if(mask&(1<<k))subset.push(visOpen[k]);
           const unionDigits=DIGITS_OF[u];
-          const text=house.description+'中这 '+count+' 格的候选数恰好只有 '+
-            unionDigits.join('、')+'，这些数不能再出现在该组其他格。';
+          const text=house.description+'中的 '+subset.map(c=>fmtCell(c,cols)).join('、')+
+            ' 候选数恰好只有 '+unionDigits.join('、')+'，这些数不能再出现在该组其他格。';
           for(let k=0;k<m;k++)if(!(mask&(1<<k))){
             const target=visOpen[k];
             if(!(candMask[target]&u))continue;
@@ -203,7 +204,8 @@ export function evaluateClassicTactics({puzzle,progress,domains,houses,sectors,s
             bits=pu;
             while(bits){const pb=bits&-bits;bits^=pb;places.push(openAll[ctz(pb)]);}
             const ds=DIGITS_OF[du];
-            const text=house.description+'中数字 '+ds.join('、')+' 只会出现在这些格，因此可排除其他候选。';
+            const text=house.description+'中数字 '+ds.join('、')+' 只会出现在 '+
+              places.map(c=>fmtCell(c,cols)).join('、')+'，因此可排除这些格的其他候选。';
             for(const target of places){
               if(!(candMask[target]&~du))continue;
               const before=candidates[target],remaining=before.filter(d=>du&(1<<(d-1)));
@@ -238,8 +240,8 @@ export function evaluateClassicTactics({puzzle,progress,domains,houses,sectors,s
                !isVisible(progress,target))continue;
             add('locked_candidate',target,[d],
               candidates[target].filter(x=>x!==d),sources,
-              from.description+'中的 '+d+' 只在与'+dest.description+
-              '的交集中出现，因而可从交集外排除 '+d+'。',2,true);
+              from.description+'中的 '+d+' 只落在与'+dest.description+
+              '的交集（'+sources.map(c=>fmtCell(c,cols)).join('、')+'）内，因而可从交集外排除 '+d+'。',2,true);
           }
         }
       }
@@ -265,14 +267,17 @@ export function evaluateClassicTactics({puzzle,progress,domains,houses,sectors,s
             if(cover.length!==size)continue;
             const method=['','', 'x_wing','swordfish','jellyfish'][size];
             const level=size===4?4:3,sources=base.flatMap(i=>locations[i]);
+            const baseLabels=base.map(k=>(axis===0?s.top:s.left)+k+1).join('、');
+            const coverLabels=cover.map(k=>(axis===0?s.left:s.top)+k+1).join('、');
+            const baseAxis=axis===0?'行':'列',coverAxis=axis===0?'列':'行';
             for(let line=0;line<n;line++){
               if(base.includes(line))continue;
               for(const c of cover){
                 const target=lines[line][c];
                 if(!candidates[target]?.includes(d)||!isVisible(progress,target))continue;
                 add(method,target,[d],candidates[target].filter(x=>x!==d),
-                  sources,'在此 '+n+'×'+n+' 数独内，'+size+' 条行或列把 '+d+
-                  ' 限制在相同的 '+size+' 条交叉单位中，其他位置不能再填 '+d+'。',level,true);
+                  sources,'第 '+baseLabels+' '+baseAxis+'中的 '+d+' 只落在第 '+coverLabels+' '+coverAxis+
+                  '（'+sources.map(x=>fmtCell(x,cols)).join('、')+'），因此这几'+coverAxis+'的其他位置不能再填 '+d+'。',level,true);
               }
             }
           }

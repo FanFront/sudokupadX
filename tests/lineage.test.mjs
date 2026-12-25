@@ -671,6 +671,17 @@ test('sumErr for total==null trims multi-sentence label to its first sentence',(
   assert.ok(err);
   assert.doesNotMatch(err,/。.*没有可行组合/);
   assert.equal(err,'第一句规则说明无法成立');
+
+  const c7=[100,101,102,103,104,105,106];
+  for(const i of c7)g.visible[i]=true;
+  const m7=model(p,g);
+  const bad7=m7.board.slice();
+  for(const i of c7)bad7[i]=1<<1;
+  const err7=propagate({
+    houses:[],pairs:[],foyer:null,
+    sums:[{cells:c7,total:20,label:'R45C13 的食谱使用 3 和 7，两者之间的数字合计 20，不计两端。'}]
+  },bad7);
+  assert.equal(err7,'R45C13 的食谱使用 3 和 7，两者之间的数字合计 20，不计两端无法成立');
 });
 
 

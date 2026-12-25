@@ -1166,7 +1166,7 @@ export function propagate({houses,pairs,sums,foyer,intersections=[],diamondTripl
         }
       }else visit(0,total,0);
       const sumMeta=zip?{zipCells:cells,heat:heat||0,zipPair}:null;
-      const sumErr=total!=null?(cells.length<=6?cells.map(name).join('、')+' 无法凑出 '+total:label.replace(/。$/,'')+'，无法凑出 '+total):label.split('。')[0].trim()+'无法成立';
+      const sumErr=total!=null?(cells.length<=6?cells.map(name).join('、')+' 无法凑出 '+total:(label.includes('合计 '+total)?label.replace(/。$/,'')+'无法成立':label.replace(/。$/,'')+'，无法凑出 '+total)):label.split('。')[0].trim()+'无法成立';
       for(const [k,i] of cells.entries())if(!cut(i,supports[k],label,evidence??cells,'sum',false,sumMeta))return fail(sumErr,cells);
     }
     for(const {h,comp,rest,rels,cache} of boxComponents){
