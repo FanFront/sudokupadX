@@ -1,6 +1,15 @@
 // Candidate-level logic for typed adventure houses, including overlapping
 // and non-9x9 grids. All edges are from actual all-different houses or cells;
 // fogged notes never create a node or a strong link.
+function fmtCell(i,cols){
+  return 'R'+(Math.floor(i/cols)+1)+'C'+(i%cols+1);
+}
+function fmtCands(ds){
+  return '{'+ds.join('、')+'}';
+}
+function fmtNode(node,cols){
+  return fmtCell(node.cell,cols)+'('+node.digit+')';
+}
 function cellMarks(progress,i){
   const c=progress.cells?.[i];
   return (c?.center?.length?c.center:c?.corner||[]).map(Number);
@@ -84,7 +93,7 @@ function makeBatchedStep(candidates,cells,digit,method,level,sources,reason,assu
   };
 }
 
-function runColourAndAic(graph,progress,state,targets,assumed){
+function runColourAndAic(graph,progress,state,targets,assumed,cols){
   const {nodes,weak,strong}=graph;
   const {candidates}=state;
   const make=(target,method,ids,reason,proof)=>{
@@ -115,8 +124,12 @@ function runColourAndAic(graph,progress,state,targets,assumed){
     if(invalid)continue;
     const members=new Set(component);
     const bad=[false,false];
+    const badPair=[null,null];
     for(const x of component)for(const y of weak[x])
-      if(members.has(y)&&colour[x]===colour[y])bad[colour[x]]=true;
+      if(members.has(y)&&colour[x]===colour[y]){
+        bad[colour[x]]=true;
+        if(!badPair[colour[x]])badPair[colour[x]]=[x,y];
+      }
     if(bad[0]&&bad[1])continue;
     const hits=targets.filter(t=>{
       if(members.has(t.id))return bad[colour[t.id]];
@@ -135,7 +148,23 @@ function runColourAndAic(graph,progress,state,targets,assumed){
     const proof=component.length<=128?{kind:'colour',
       nodes:component.map(id=>({...nodes[id],colour:colour[id]})),edges}:null;
     const method=sameDigit?'simple_coloring':inside?'medusa_wrap':'medusa_trap';
-    const reason=inside?'同色候选互相排斥，因此该颜色不成立。':'目标候选同时排斥强链的两种颜色，因此不能为真。';
+    let reason;
+    if(inside){
+      const [bx,by]=badPair[colour[target.id]];
+      reason='沿强链接交替着色后，同色候选 '+fmtNode(nodes[bx],cols)+' 与 '+fmtNode(nodes[by],cols)+
+        ' 互相冲突，因此该色全部不成立，可排除 '+target.digit+'。';
+    }else{
+      let w0=-1,w1=-1;
+      for(const y of weak[target.id]){
+        if(!members.has(y))continue;
+        if(colour[y]===0&&w0<0)w0=y;
+        else if(colour[y]===1&&w1<0)w1=y;
+        if(w0>=0&&w1>=0)break;
+      }
+      reason='沿强链接交替着色后，'+fmtCell(target.cell,cols)+' 的候选 '+target.digit+
+        ' 同时看见异色节点 '+fmtNode(nodes[w0],cols)+' 与 '+fmtNode(nodes[w1],cols)+
+        '，无论哪色为真都会排斥它，故可排除 '+target.digit+'。';
+    }
     if(!assumed){
       const sameElim=hits.filter(h=>h.digit===target.digit).map(h=>h.cell);
       if(sameElim.length>1){
@@ -173,7 +202,14 @@ function runColourAndAic(graph,progress,state,targets,assumed){
         if(next===end){
           const path=[];for(let at=end;at!==-1;at=prev.get(at))path.unshift(at);
           const ids=path.map(k=>Math.floor(k/2));
-          return make(id,'aic',ids,'若目标候选为真，沿弱链接与强链接交替推导，最终推出该候选为假，因此可以排除。',{
+          const targetNode=nodes[id];
+          const steps=path.slice(1).map(k=>{
+            const n=nodes[Math.floor(k/2)];
+            return fmtCell(n.cell,cols)+(k%2?'＝':'≠')+n.digit;
+          });
+          const reason='沿交替推理链推导：若 '+fmtCell(targetNode.cell,cols)+'＝'+targetNode.digit+
+            '，则 '+steps.join(' → ')+'（矛盾），故可排除 '+targetNode.digit+'。';
+          return make(id,'aic',ids,reason,{
             kind:'chain',nodes:ids.map(i=>nodes[i]),
             edges:path.slice(1).map((_,i)=>({from:i,to:i+1,strong:path[i]%2===0}))
           });
@@ -281,7 +317,10 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
           ]
         };
         consider(makeBatchedStep(candidates,targets,z,'xy_wing',3,[pivot,a,b],
-          '双候选枢纽格与两个翼格构成 XY-Wing，共同尾数 '+z+' 必出现在翼格之一，因此可从共同可见格排除 '+z+'。',
+          '枢纽格 '+fmtCell(pivot,cols)+fmtCands([px,py])+' 与两翼格 '+fmtCell(a,cols)+fmtCands(candidates[a])+'、'+
+          fmtCell(b,cols)+fmtCands(candidates[b])+' 构成 XY-Wing：若 '+fmtCell(pivot,cols)+'＝'+px+' 则 '+
+          fmtCell(a,cols)+'＝'+z+'，若 '+fmtCell(pivot,cols)+'＝'+py+' 则 '+fmtCell(b,cols)+'＝'+z+
+          '；两翼必有一格为 '+z+'，故共同可见格可排除 '+z+'。',
           false,wingProof));
       }
     }
@@ -317,8 +356,12 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
           if(!share(s1,s2)||share(e1,e2))continue;
           const targets=commonPeersWithDigit(e1,e2,d).filter(c=>c!==s1&&c!==s2);
           if(!targets.length)continue;
+          const lineLabel=cell=>isRow?'第 '+(Math.floor(cell/cols)+1)+' 行':'第 '+(cell%cols+1)+' 列';
           consider(makeBatchedStep(candidates,targets,d,'skyscraper',3,[a1,a2,b1,b2],
-            '同一数字 '+d+' 在两条平行'+(isRow?'行':'列')+'形成强链，一端对齐构成摩天楼，两个自由端共同可见的格可排除 '+d+'。',
+            '数字 '+d+' 在'+lineLabel(s1)+'（'+fmtCell(s1,cols)+'、'+fmtCell(e1,cols)+'）与'+lineLabel(s2)+
+            '（'+fmtCell(s2,cols)+'、'+fmtCell(e2,cols)+'）各只剩两个位置，且 '+fmtCell(s1,cols)+'、'+fmtCell(s2,cols)+
+            ' 在同一'+(isRow?'列':'行')+'对齐构成摩天楼：两自由端 '+fmtCell(e1,cols)+'、'+fmtCell(e2,cols)+
+            ' 必至少有一格为 '+d+'，故共同可见格可排除 '+d+'。',
             false,{
               kind:'chain',
               nodes:[{cell:e1,digit:d},{cell:s1,digit:d},{cell:s2,digit:d},{cell:e2,digit:d}],
@@ -347,7 +390,10 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
           const targets=commonPeersWithDigit(farR,farC,d).filter(c=>c!==inR&&c!==inC);
           if(!targets.length)continue;
           consider(makeBatchedStep(candidates,targets,d,'two_string_kite',3,[r1,r2,c1,c2],
-            '行与列上关于 '+d+' 的两条强链接在同一宫内相接构成双弦风筝，两个远端共同可见的格可排除 '+d+'。',
+            '数字 '+d+' 在第 '+(Math.floor(inR/cols)+1)+' 行（'+fmtCell(inR,cols)+'、'+fmtCell(farR,cols)+
+            '）与第 '+(inC%cols+1)+' 列（'+fmtCell(inC,cols)+'、'+fmtCell(farC,cols)+
+            '）各只剩两个位置，且 '+fmtCell(inR,cols)+'、'+fmtCell(inC,cols)+' 同宫不能同时为 '+d+
+            '；因此两远端 '+fmtCell(farR,cols)+'、'+fmtCell(farC,cols)+' 必至少有一格为 '+d+'，共同可见格可排除 '+d+'。',
             false,{
               kind:'chain',
               nodes:[{cell:farR,digit:d},{cell:inR,digit:d},{cell:inC,digit:d},{cell:farC,digit:d}],
@@ -397,8 +443,12 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
             const baseAxis=isRow?'row':'col',coverAxis=isRow?'col':'row';
             const baseIdx=cell=>isRow?Math.floor(cell/cols):cell%cols;
             const coverIdx=cell=>isRow?cell%cols:Math.floor(cell/cols);
+            const bUnit=isRow?'行':'列',cUnit=isRow?'列':'行';
             consider(makeBatchedStep(candidates,targets,d,'finned_x_wing',3,body,
-              '两条'+(isRow?'行':'列')+'上的 '+d+' 构成带鳍二阶鱼（Finned X-Wing），同宫鳍格与覆盖线共同可见的格可排除 '+d+'。',
+              '数字 '+d+' 在第 '+(baseIdx(pa[0])+1)+' '+bUnit+'仅位于 '+pa.map(c=>fmtCell(c,cols)).join('、')+
+              '，在第 '+(baseIdx(pb[0])+1)+' '+bUnit+'位于 '+inCover.map(c=>fmtCell(c,cols)).join('、')+
+              ' 及鳍格 '+fins.map(c=>fmtCell(c,cols)).join('、')+'（Finned X-Wing）；无论鳍格是否为 '+d+
+              '，第 '+(coverIdx(pa[0])+1)+'、'+(coverIdx(pa[1])+1)+' '+cUnit+'中与鳍格同宫的交叉格均不能填 '+d+'。',
               assumed,{
                 kind:'fish',
                 nodes:body.map(cell=>({cell,digit:d})),
@@ -433,7 +483,9 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
         const targets=commonPeersWithDigit(a,b,z).filter(c=>c!==pivot&&pPeers.has(c));
         if(!targets.length)continue;
         consider(makeBatchedStep(candidates,targets,z,'xyz_wing',4,[pivot,a,b],
-          '三候选枢纽格与两个双候选翼格构成 XYZ-Wing，共同数字 '+z+' 必出现在三格之一，同时看见三格的位置可排除 '+z+'。',
+          '枢纽格 '+fmtCell(pivot,cols)+fmtCands(pCands)+' 与两翼格 '+fmtCell(a,cols)+fmtCands(candidates[a])+'、'+
+          fmtCell(b,cols)+fmtCands(candidates[b])+' 构成 XYZ-Wing：无论枢纽格填哪个数，三格中必有一格为 '+z+
+          '，故同时看见这三格的位置可排除 '+z+'。',
           assumed,{
             kind:'wing',
             nodes:[
@@ -482,7 +534,11 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
                 if(target===undefined||target===farEnd||boxOf.get(target)===bi)continue;
                 if(!candidates[target]?.includes(d)||candidates[target].length<2)continue;
                 consider(makeBatchedStep(candidates,[target],d,'empty_rectangle',4,[...bCells,s1,s2],
-                  '宫内 '+d+' 形成空矩形，配合外部列强链接构成交替推理，可从交叉目标格排除 '+d+'。',
+                  '宫内数字 '+d+'（'+bCells.map(c=>fmtCell(c,cols)).join('、')+'）全落在第 '+(erRow+1)+
+                  ' 行或第 '+(erCol+1)+' 列形成空矩形，配合外部列强链（'+fmtCell(nearEnd,cols)+'、'+
+                  fmtCell(farEnd,cols)+'）：若 '+fmtCell(farEnd,cols)+'≠'+d+' 则 '+fmtCell(nearEnd,cols)+'＝'+d+
+                  '，迫使宫内 '+d+' 落在第 '+(erCol+1)+' 列；故 '+fmtCell(farEnd,cols)+' 与宫内第 '+(erCol+1)+
+                  ' 列必有一处为 '+d+'，交叉格 '+fmtCell(target,cols)+' 不能填 '+d+'。',
                   assumed,{
                     kind:'chain',
                     nodes:[{cell:farEnd,digit:d},{cell:nearEnd,digit:d},{cell:inRowCell,digit:d},{cell:inColCell,digit:d}],
@@ -499,7 +555,11 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
                 if(target===undefined||target===farEnd||boxOf.get(target)===bi)continue;
                 if(!candidates[target]?.includes(d)||candidates[target].length<2)continue;
                 consider(makeBatchedStep(candidates,[target],d,'empty_rectangle',4,[...bCells,s1,s2],
-                  '宫内 '+d+' 形成空矩形，配合外部行强链接构成交替推理，可从交叉目标格排除 '+d+'。',
+                  '宫内数字 '+d+'（'+bCells.map(c=>fmtCell(c,cols)).join('、')+'）全落在第 '+(erRow+1)+
+                  ' 行或第 '+(erCol+1)+' 列形成空矩形，配合外部行强链（'+fmtCell(nearEnd,cols)+'、'+
+                  fmtCell(farEnd,cols)+'）：若 '+fmtCell(farEnd,cols)+'≠'+d+' 则 '+fmtCell(nearEnd,cols)+'＝'+d+
+                  '，迫使宫内 '+d+' 落在第 '+(erRow+1)+' 行；故 '+fmtCell(farEnd,cols)+' 与宫内第 '+(erRow+1)+
+                  ' 行必有一处为 '+d+'，交叉格 '+fmtCell(target,cols)+' 不能填 '+d+'。',
                   assumed,{
                     kind:'chain',
                     nodes:[{cell:farEnd,digit:d},{cell:nearEnd,digit:d},{cell:inColCell,digit:d},{cell:inRowCell,digit:d}],
@@ -533,14 +593,16 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
             if(!pair)continue;
             const [s1,s2]=pair;
             if(s1===w1||s1===w2||s2===w1||s2===w2)continue;
-            if((see(w1,s1)&&see(w2,s2))||(see(w1,s2)&&see(w2,s1))){
-              foundBridge=[s1,s2];
-              break;
-            }
+            if(see(w1,s1)&&see(w2,s2)){foundBridge=[s1,s2];break;}
+            if(see(w1,s2)&&see(w2,s1)){foundBridge=[s2,s1];break;}
           }
           if(!foundBridge)continue;
           consider(makeBatchedStep(candidates,targets,elimDigit,'w_wing',4,[w1,w2,...foundBridge],
-            '两格双候选翼格由 '+bridgeDigit+' 的强链接桥接，因此两翼至少一处含 '+elimDigit+'，共同可见格可排除 '+elimDigit+'。',
+            '双候选翼格 '+fmtCell(w1,cols)+'、'+fmtCell(w2,cols)+' 均仅剩 '+fmtCands([a,b])+
+            '，由数字 '+bridgeDigit+' 的强链（'+fmtCell(foundBridge[0],cols)+'、'+fmtCell(foundBridge[1],cols)+
+            '）桥接：若 '+fmtCell(w1,cols)+'≠'+elimDigit+' 则 '+fmtCell(w1,cols)+'＝'+bridgeDigit+
+            ' → '+fmtCell(foundBridge[0],cols)+'≠'+bridgeDigit+' → '+fmtCell(foundBridge[1],cols)+'＝'+bridgeDigit+
+            ' → '+fmtCell(w2,cols)+'＝'+elimDigit+'，故两翼必有一格为 '+elimDigit+'，共同可见格可排除 '+elimDigit+'。',
             assumed,{
               kind:'chain',
               nodes:[
@@ -596,8 +658,11 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
                     if(k+1<chain.length)edges.push({from:bIdx,to:bIdx+1,strong:false});
                     incoming=outgoing;
                   }
+                  const chainText=chain.map(c=>fmtCell(c,cols)+fmtCands(candidates[c])).join(' → ');
                   consider(makeBatchedStep(candidates,targets,targetDigit,'xy_chain',4,chain,
-                    '双候选格沿强弱链接构成 XY-Chain，链首与链尾至少一处为 '+targetDigit+'，共同可见格可排除 '+targetDigit+'。',
+                    '沿双候选格链 '+chainText+' 推导：若链首 '+fmtCell(start,cols)+'≠'+targetDigit+
+                    '，沿链依次推导必得链尾 '+fmtCell(next,cols)+'＝'+targetDigit+
+                    '；故两端必至少有一格为 '+targetDigit+'，共同可见格可排除 '+targetDigit+'。',
                     assumed,{kind:'chain',nodes,edges}));
                   if(budget<=0)return;
                 }
@@ -622,7 +687,7 @@ export function verifiedGraphHint(progress,layout,state,cols,tier=4,focus=-1,sco
       const mb=cellMarks(progress,b.cell).includes(b.digit)?1:0;
       return mb-ma||Number(b.cell===focus)-Number(a.cell===focus)||a.cell-b.cell||a.digit-b.digit;
     });
-    const colourOrAic=runColourAndAic(graph,progress,state,targets,assumed);
+    const colourOrAic=runColourAndAic(graph,progress,state,targets,assumed,cols);
     consider(colourOrAic);
   }
   return best;

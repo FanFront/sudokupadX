@@ -167,6 +167,58 @@ function synthesizeCoreProof(method,tip,candidates,elimDigit){
   return null;
 }
 
+function fmtCell9(i){
+  return 'R'+(Math.floor(i/N)+1)+'C'+(i%N+1);
+}
+
+function enrichCoreReason(method,baseReason,tip,candidates,digit,proof){
+  const pattern=[...new Set((tip.step?.patternCells||[]).filter(validCell))];
+  const cands=i=>{
+    const ds=candidates?.[i];
+    return Array.isArray(ds)&&ds.length?'{'+ds.join('、')+'}':'';
+  };
+  if(proof?.kind==='fish'&&Array.isArray(proof.bands)&&proof.bands.length){
+    const baseBands=proof.bands.filter(b=>b.role==='base');
+    const coverBands=proof.bands.filter(b=>b.role==='cover');
+    if(baseBands.length&&coverBands.length){
+      const fmtBands=bands=>{
+        const axis=bands[0].axis==='row'?'行':'列';
+        return '第 '+bands.map(b=>b.index+1).join('、')+' '+axis;
+      };
+      const patText=pattern.length?'（'+pattern.slice(0,12).map(fmtCell9).join('、')+(pattern.length>12?' 等':'')+'）':'';
+      return '数字 '+digit+' 在'+fmtBands(baseBands)+'仅落在'+fmtBands(coverBands)+patText+
+        '，形成鱼形锁定，覆盖线其余格可排除 '+digit+'。';
+    }
+  }
+  if(WING_METHODS.has(method)&&pattern.length>=3){
+    const [pivot,...pincers]=pattern;
+    return '枢纽格 '+fmtCell9(pivot)+cands(pivot)+' 与翼格 '+
+      pincers.map(c=>fmtCell9(c)+cands(c)).join('、')+
+      ' 构成翼形锁定，共同数字 '+digit+' 必落于其中之一，故共同可见格可排除 '+digit+'。';
+  }
+  if((method==='naked_subset'||method==='hidden_subset')&&pattern.length>=2){
+    return pattern.map(c=>fmtCell9(c)+cands(c)).join('、')+
+      ' 构成'+(method==='naked_subset'?'显性':'隐性')+'数组；'+baseReason;
+  }
+  if(method==='locked_candidate'&&pattern.length>=2){
+    return '数字 '+digit+' 在同宫仅能落在 '+pattern.map(fmtCell9).join('、')+
+      '，形成区块指向，可从同行或同列其余格排除 '+digit+'。';
+  }
+  if(proof?.kind==='chain'&&Array.isArray(proof.nodes)&&proof.nodes.length>=3){
+    const nodesText=proof.nodes.slice(0,8).map(n=>fmtCell9(n.cell)+'('+n.digit+')').join(' → ');
+    return baseReason+' 推导链：'+nodesText+(proof.nodes.length>8?' 等':'')+'。';
+  }
+  if(proof?.kind==='colour'&&Array.isArray(proof.nodes)&&proof.nodes.length>=2){
+    const c0=proof.nodes.filter(n=>n.colour===0).slice(0,6).map(n=>fmtCell9(n.cell)+'('+n.digit+')').join('、');
+    const c1=proof.nodes.filter(n=>n.colour===1).slice(0,6).map(n=>fmtCell9(n.cell)+'('+n.digit+')').join('、');
+    if(c0&&c1)return baseReason+' 强链色组：A('+c0+') / B('+c1+')。';
+  }
+  if(pattern.length>=2){
+    return baseReason+' 关键格：'+pattern.slice(0,8).map(fmtCell9).join('、')+(pattern.length>8?' 等':'')+'。';
+  }
+  return baseReason;
+}
+
 export function adaptCoreTeaching(tip,board,tier=4,unique=false){
   if(!tip?.step||!Array.isArray(board)||board.length!==81)return null;
   const title=String(tip.strategy||tip.step.strategy||'').replace(/ Strategy$/,'');
@@ -190,7 +242,8 @@ export function adaptCoreTeaching(tip,board,tier=4,unique=false){
     return {status:'step',level,step:{
       method,cell:u.index,removed:before.filter(d=>d!==u.filledValue),
       remaining:[u.filledValue],before:[...before],sources,
-      placement:true,source:'sudoku-core',label,reason,
+      placement:true,source:'sudoku-core',label,
+      reason:enrichCoreReason(method,reason,tip,candidates,u.filledValue,directProof),
       ...(directProof?{proof:directProof}:{})
     }};
   }
@@ -209,7 +262,8 @@ export function adaptCoreTeaching(tip,board,tier=4,unique=false){
       remaining:before.filter(d=>d!==digit),before:[...before],sources,
       affectedCells:[...new Set(affected)],forceElimination:true,
       proofDomains:Object.fromEntries(affected.map(i=>[i,[...candidates[i]]])),
-      source:'sudoku-core',label,reason,
+      source:'sudoku-core',label,
+      reason:enrichCoreReason(method,reason,tip,candidates,digit,proof),
       ...(proof?{proof}:{})
     }};
   }

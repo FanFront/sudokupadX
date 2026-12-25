@@ -13,6 +13,52 @@ import {equalSumPathSupport} from './equal-sum-path.js';
 
 export function evaluateVariantRules({puzzle,progress,domains,houses,state,active,tier,focus,scopeSet,add,options,notes,skipMapRules=false}){
   const {rows,cols}=puzzle,{values,candidates,peers}=state;
+  const fmt=i=>'R'+(Math.floor(i/cols)+1)+'C'+(i%cols+1);
+  const fmtList=(arr,max=6)=>arr.slice(0,max).map(fmt).join('、')+(arr.length>max?' 等 '+arr.length+' 格':'');
+  const fmtDigits=ds=>ds.join('、');
+  const fmtState=(i,list)=>values[i]?fmt(i)+' 已填 '+values[i]:
+    list?.length===1?fmt(i)+' 仅剩 '+list[0]:
+    fmt(i)+' 候选为 {'+(list||[]).join('、')+'}';
+  const fmtCompact=(i,list)=>values[i]?fmt(i)+'＝'+values[i]:fmt(i)+'∈{'+(list||[]).join('、')+'}';
+  const stripPeriod=s=>s.replace(/[。.]$/,'');
+  const orderReason=(prefix,smallerCell,largerCell)=>(target,other,otherVals,keep)=>{
+    if(target===largerCell){
+      const minO=Math.min(...otherVals);
+      return prefix+'（'+fmt(smallerCell)+'＜'+fmt(largerCell)+'）；'+fmtState(other,otherVals)+
+        '，至少为 '+minO+'，故 '+fmt(target)+' 至少为 '+(minO+1)+'，余下 '+fmtDigits(keep)+'。';
+    }
+    const maxO=Math.max(...otherVals);
+    return prefix+'（'+fmt(smallerCell)+'＜'+fmt(largerCell)+'）；'+fmtState(other,otherVals)+
+      '，至多为 '+maxO+'，故 '+fmt(target)+' 至多为 '+(maxO-1)+'，余下 '+fmtDigits(keep)+'。';
+  };
+  function formatSumReason(label,indices,goal,target,keep,unique=false){
+    const others=indices.filter(i=>i!==target);
+    const known=others.filter(i=>values[i]);
+    const unk=others.filter(i=>!values[i]);
+    const knownSum=known.reduce((s,i)=>s+values[i],0);
+    const remGoal=goal-knownSum;
+    const listOf=i=>candidates[i]||whole(domains[i]||9);
+    const head=label+'（'+fmtList(indices)+'）总和为 '+goal+'；';
+    if(!unk.length){
+      const kText=known.map(i=>fmt(i)+'＝'+values[i]).join('、');
+      return head+'其余格已填 '+kText+(known.length>1?'（合计 '+knownSum+'）':'')+
+        '，故 '+fmt(target)+'＝'+goal+'−'+knownSum+'＝'+remGoal+'。';
+    }
+    const knownPart=known.length?'已填 '+known.map(i=>fmt(i)+'＝'+values[i]).join('、')+
+      (known.length>1?'（合计 '+knownSum+'）':'')+'，余下 '+(unk.length+1)+' 格还需凑 '+remGoal+'；':'';
+    if(unk.length===1){
+      const u=unk[0];
+      return head+knownPart+'另一未填格 '+fmtState(u,listOf(u))+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。';
+    }
+    let loUnk=0,hiUnk=0;
+    for(const u of unk){
+      const ul=listOf(u);
+      loUnk+=Math.min(...ul);
+      hiUnk+=Math.max(...ul);
+    }
+    return head+knownPart+'其余未填格（'+fmtList(unk,4)+'）之和在 '+loUnk+'–'+hiUnk+' 之间'+
+      (unique?'（格内不可重复）':'')+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。';
+  }
   function relation(a,b,method,test,description){
     if(!isVisible(progress,a)||!isVisible(progress,b))return;
     // A neighboring cell without a proven 1..N domain must not be
@@ -25,8 +71,20 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
     const keepA=ca.filter(x=>cb.some(y=>test(x,y)));
     const keepB=cb.filter(y=>ca.some(x=>test(x,y)));
     if(!keepA.length||!keepB.length)return;
-    if(!values[a])add(method,a,ca.filter(v=>!keepA.includes(v)),keepA,[b],description,1,true);
-    if(!values[b])add(method,b,cb.filter(v=>!keepB.includes(v)),keepB,[a],description,1,true);
+    const build=(target,other,otherVals,keep,removed,isFirst)=>{
+      if(typeof description==='function')return description(target,other,otherVals,keep,removed,isFirst);
+      if(otherVals.length===1&&removed.length===1&&removed[0]===otherVals[0]&&test(1,2)&&!test(1,1))
+        return stripPeriod(description)+'；'+fmtState(other,otherVals)+'，故 '+fmt(target)+' 不能填 '+removed[0]+'。';
+      return stripPeriod(description)+'；'+fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。';
+    };
+    if(!values[a]&&keepA.length<ca.length){
+      const removedA=ca.filter(v=>!keepA.includes(v));
+      add(method,a,removedA,keepA,[b],build(a,b,cb,keepA,removedA,true),1,true);
+    }
+    if(!values[b]&&keepB.length<cb.length){
+      const removedB=cb.filter(v=>!keepB.includes(v));
+      add(method,b,removedB,keepB,[a],build(b,a,ca,keepB,removedB,false),1,true);
+    }
   }
   // Exact sum support via prefix/suffix dynamic programming. Unlike
   // 9^N tuple enumeration this remains inexpensive for 9-cell diagonals,
@@ -58,15 +116,16 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
     return lists.map((list,k)=>new Set(list.filter(d=>
       [...prefix[k]].some(left=>suffix[k+1].has(goal-left-d)))));
   }
-  function proveSum(indices,goal,method,reason){
+  function proveSum(indices,goal,method,label){
     const supported=sumSupports(indices,goal);
     if(!supported)return;
     for(let j=0;j<indices.length;j++){
       const cell=indices[j],before=candidates[cell];
       if(!before)continue;
       const keep=before.filter(d=>supported[j].has(d));
+      if(keep.length===before.length)continue;
       add(method,cell,before.filter(d=>!keep.includes(d)),keep,
-        indices.filter(i=>i!==cell),reason,2,true);
+        indices.filter(i=>i!==cell),formatSumReason(label,indices,goal,cell,keep,false),2,true);
     }
   }
   // Type, cell sequence, numeric values and optional fog unlock conditions
@@ -82,24 +141,37 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
     // Direct two-cell relations and regional neighbor rules are handled
     // without brute-force search. Each elimination has a concrete witness
     // and never assumes invisible digits or a guessed visual rule.
-    if(type==='reverse_whisper'&&rule.closed)
-      relation(cells.at(-1),cells[0],type,(x,y)=>Math.abs(x-y)<5,
-        '幻象大厅的颠倒耳语线首尾相接，相邻数字之差必须小于 5。');
+    if(type==='reverse_whisper'&&rule.closed){
+      const a=cells.at(-1),b=cells[0];
+      relation(a,b,type,(x,y)=>Math.abs(x-y)<5,
+        (target,other,otherVals,keep)=>
+          '幻象大厅颠倒耳语线首尾相连，相邻格 '+fmt(a)+' 与 '+fmt(b)+' 之差须小于 5；'+
+          fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。');
+    }
     if(['palindrome','parity_line','prime_sum','reverse_whisper'].includes(type)){
-      for(let j=0;j<Math.floor((type==='palindrome'?cells.length:0)/2);j++)
-        relation(cells[j],cells[cells.length-1-j],'palindrome',
-          (x,y)=>x===y,'回文线以中心对称的两格必须填写相同数字。');
+      for(let j=0;j<Math.floor((type==='palindrome'?cells.length:0)/2);j++){
+        const a=cells[j],b=cells[cells.length-1-j];
+        relation(a,b,'palindrome',(x,y)=>x===y,
+          (target,other,otherVals,keep)=>
+            '回文线对称格 '+fmt(a)+' 与 '+fmt(b)+' 必须相同；'+
+            fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。');
+      }
       if(type!=='palindrome')for(let j=1;j<cells.length;j++){
+        const a=cells[j-1],b=cells[j];
         const relationTest=type==='parity_line'
           ?(x,y)=>(x%2)!==(y%2)
           :type==='prime_sum'
             ?(x,y)=>[2,3,5,7,11,13,17].includes(x+y)
             :(x,y)=>Math.abs(x-y)<5;
         const description=type==='parity_line'
-          ?'奇偶线相邻数字必须一奇一偶。'
-          :type==='prime_sum'?'相邻数字之和必须是质数。'
-            :'反低语线相邻数字的差必须小于 5。';
-        relation(cells[j-1],cells[j],type,relationTest,description);
+          ?(target,other,otherVals,keep)=>'奇偶线相邻格 '+fmt(a)+'、'+fmt(b)+' 须一奇一偶；'+
+            fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。'
+          :type==='prime_sum'
+            ?(target,other,otherVals,keep)=>'质数和线相邻格 '+fmt(a)+'、'+fmt(b)+' 之和须为质数；'+
+              fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。'
+            :(target,other,otherVals,keep)=>'反低语线相邻格 '+fmt(a)+'、'+fmt(b)+' 之差须小于 5；'+
+              fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。';
+        relation(a,b,type,relationTest,description);
       }
       continue;
     }
@@ -108,9 +180,10 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
         if(values[cell]||!isVisible(progress,cell))continue;
         const before=candidates[cell]||whole(domains[cell]||9);
         const keep=before.filter(d=>type==='odd'?d%2===1:d%2===0);
+        if(keep.length===before.length)continue;
         add(type,cell,before.filter(d=>!keep.includes(d)),keep,[],
-          type==='odd'?'题目明确将此格标记为奇数。':
-            '题目明确将此格标记为偶数。',1,true);
+          fmt(cell)+' 标记为'+(type==='odd'?'奇数':'偶数')+'格，只能填'+
+          (type==='odd'?'奇数':'偶数')+'，余下 '+fmtDigits(keep)+'。',1,true);
       }
       continue;
     }
@@ -183,15 +256,19 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
       continue;
     }
     if(type==='inequality'){
-      relation(cells[0],cells[1],type,(x,y)=>x<y,
-        '结构化不等号指定第一个格的数字严格小于第二个格。');
+      const a=cells[0],b=cells[1];
+      relation(a,b,type,(x,y)=>x<y,orderReason('不等号',a,b));
       continue;
     }
     if(type==='clone'){
       const groups=rule.groups;
-      for(let k=0;k<groups[0].length;k++)for(let j=1;j<groups.length;j++)
-        relation(groups[0][k],groups[j][k],type,(a,b)=>a===b,
-          '克隆区域中相同位置的数字必须完全相同。');
+      for(let k=0;k<groups[0].length;k++)for(let j=1;j<groups.length;j++){
+        const a=groups[0][k],b=groups[j][k];
+        relation(a,b,type,(x,y)=>x===y,
+          (target,other,otherVals,keep)=>
+            '克隆区域对应格 '+fmt(a)+' 与 '+fmt(b)+' 必须相同；'+
+            fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。');
+      }
       continue;
     }
     if(type==='map_book'){
@@ -248,10 +325,10 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
       if(cells.some(i=>!isVisible(progress,i))||
          lists.some(list=>list.length===0))continue;
       const supported=cells.map(()=>new Set()),assign=[];
-      let valid=false;
+      let ascValid=false,descValid=false;
       const walk=(k,ascending)=>{
         if(k===cells.length){
-          valid=true;
+          if(ascending)ascValid=true;else descValid=true;
           assign.forEach((d,j)=>supported[j].add(d));
           return;
         }
@@ -261,15 +338,19 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
         }
       };
       walk(0,true);walk(0,false);
-      if(!valid)continue;
+      if(!ascValid&&!descValid)continue;
       for(let j=0;j<cells.length;j++){
         const cell=cells[j],before=candidates[cell];
         if(!before)continue;
         const keep=before.filter(d=>supported[j].has(d));
+        if(keep.length===before.length)continue;
+        const reason=ascValid&&!descValid
+          ?'破损温度计（'+fmtList(cells)+'）按当前候选只能从 '+fmt(cells[0])+' 向 '+fmt(cells.at(-1))+' 严格递增（反方向无解）；故 '+fmt(cell)+' 只能是 '+fmtDigits(keep)+'。'
+          :descValid&&!ascValid
+            ?'破损温度计（'+fmtList(cells)+'）按当前候选只能从 '+fmt(cells.at(-1))+' 向 '+fmt(cells[0])+' 严格递增（反方向无解）；故 '+fmt(cell)+' 只能是 '+fmtDigits(keep)+'。'
+            :'破损温度计（'+fmtList(cells)+'）须沿单一方向严格递增，综合两个方向后 '+fmt(cell)+' 只能是 '+fmtDigits(keep)+'。';
         add(type,cell,before.filter(d=>!keep.includes(d)),keep,
-          cells.filter(i=>i!==cell),
-          '破损温度计的圆头虽然未知，但整条线必须沿某一个方向严格递增。两种方向都不允许的候选数可以排除。',
-          2,true);
+          cells.filter(i=>i!==cell),reason,2,true);
       }
       continue;
     }
@@ -290,8 +371,10 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
             ?(x,y)=>Math.max(x,y)!==2*Math.min(x,y)
             :(x,y)=>Math.abs(x-y)<5,
             type==='anti_kropki_black'
-              ?'反黑点规则：任意正交相邻两格的数字不能成 2:1 倍数关系。'
-              :'灰色格与任一正交邻格的数字差不能达到 5。');
+              ?(target,other,otherVals,keep)=>'反黑点规则：相邻格 '+fmt(a)+'、'+fmt(b)+' 不能成 2:1；'+
+                fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。'
+              :(target,other,otherVals,keep)=>'灰色格 '+fmt(a)+' 与相邻格 '+fmt(b)+' 的差须小于 5；'+
+                fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。');
         }
       }
       continue;
@@ -328,10 +411,12 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
           if(!group.has(b))continue;
           if(required==='anti_xv')
             relation(a,b,type,(x,y)=>x+y!==5&&x+y!==10,
-              '反 XV 区域中的正交相邻格数字和不能为 5 或 10。');
+              (target,other,otherVals,keep)=>'反 XV 规则：相邻格 '+fmt(a)+'、'+fmt(b)+' 之和不能为 5 或 10；'+
+                fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。');
           else if(required==='lava')
             relation(a,b,type,(x,y)=>Math.abs(x-y)>=2,
-              '相邻岩浆格的数字差至少为 2。');
+              (target,other,otherVals,keep)=>'相邻岩浆格 '+fmt(a)+'、'+fmt(b)+' 之差至少为 2；'+
+                fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。');
           else
             relation(a,b,type,(x,y)=>x!==y,
               required==='anti_knight'
@@ -343,21 +428,32 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
     }
     if(type==='shadow_lower'||type==='greater_neighbors'){
       for(let j=1;j<cells.length;j++){
-        const smaller=type==='shadow_lower';
-        relation(cells[0],cells[j],type,(x,y)=>smaller?x<y:x>y,
-          smaller?'暗格数字必须小于指定的相邻普通格数字。'
-            :'高值格数字必须大于指定的相邻格数字。');
+        const a=cells[0],b=cells[j],smaller=type==='shadow_lower';
+        relation(a,b,type,(x,y)=>smaller?x<y:x>y,
+          smaller?orderReason('暗格小于邻格',a,b):orderReason('高值格大于邻格',b,a));
       }
       continue;
     }
     if(type==='zipline'){
       const mid=Math.floor(cells.length/2);
       for(let j=0;j<mid;j++){
-        const triple=[cells[mid],cells[j],cells[cells.length-1-j]];
+        const midCell=cells[mid],a=cells[j],b=cells[cells.length-1-j];
+        const triple=[midCell,a,b];
         if(triple.every(i=>values[i]||candidates[i]?.length))
           constraints.push({method:'zipline',cells:triple,unique:false,
             check:arr=>arr[0]===arr[1]+arr[2],
-            reason:'拉链线中距中心等远的两格数字之和等于中心格数字。'});
+            formatReason:(target,_idx,keep,poss)=>{
+              if(target===midCell)
+                return '拉链线中心格 '+fmt(midCell)+' 等于对称格 '+fmt(a)+' 与 '+fmt(b)+' 之和；'+
+                  fmtCompact(a,poss[1])+'、'+fmtCompact(b,poss[2])+'，故 '+fmt(midCell)+' 只能是 '+fmtDigits(keep)+'。';
+              const partner=target===a?b:a;
+              const partnerPoss=target===a?poss[2]:poss[1];
+              if(values[midCell]&&values[partner])
+                return '拉链线中心格 '+fmt(midCell)+'＝'+values[midCell]+'，对称格 '+fmt(partner)+'＝'+values[partner]+
+                  '，故 '+fmt(target)+'＝'+values[midCell]+'−'+values[partner]+'＝'+(values[midCell]-values[partner])+'。';
+              return '拉链线要求对称格 '+fmt(a)+'＋'+fmt(b)+'＝中心格 '+fmt(midCell)+'；'+
+                fmtCompact(midCell,poss[0])+'、'+fmtCompact(partner,partnerPoss)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。';
+            }});
       }
       continue;
     }
@@ -377,7 +473,7 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
       for(const triple of groups)if(triple.every(i=>values[i]||candidates[i]?.length))
         constraints.push({method:'magic_square',cells:triple,unique:true,goal:15,
           check:arr=>arr.reduce((a,b)=>a+b,0)===15,
-          reason:'魔方阵的每行、每列和两条主对角线的数字之和都是 15。'});
+          formatReason:(target,_idx,keep)=>formatSumReason('魔方阵该线',triple,15,target,keep,true)});
       continue;
     }
     if(type==='crystal_cage'){
@@ -395,14 +491,13 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
           if(needed>=1&&needed<=9)
             add('crystal_cage',target,whole(9).filter(x=>x!==needed),
               [needed],group.filter(i=>i!==target),
-              '晶体笼这一行或列总和为 '+rule.sum+
-              '，减去已填数字后，这格只可能是 '+needed+'。',1,true);
+              formatSumReason('晶体笼该线',group,rule.sum,target,[needed],false),1,true);
         }
         if(group.some(i=>!values[i]&&!candidates[i]))continue;
         constraints.push({method:'crystal_cage',cells:group,unique:false,
           goal:rule.sum,
           check:arr=>arr.reduce((a,b)=>a+b,0)===rule.sum,
-          reason:'晶体笼每条指定的行或列数字之和必须为 '+rule.sum+'。'});
+          formatReason:(target,_idx,keep)=>formatSumReason('晶体笼该线',group,rule.sum,target,keep,false)});
       }
       continue;
     }
@@ -439,13 +534,18 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
         if(seenIntervals.some(start=>matching(start,j,d)))
           supported[j].add(d);
       }
+      const intervalsText=seenIntervals.map(s=>s+'–'+(s+m-1)).join('、');
+      const placed=cells.filter(i=>values[i]).map(i=>fmt(i)+'＝'+values[i]);
+      const placedPart=placed.length?'已填 '+placed.join('、')+'，':'';
       for(let j=0;j<m;j++){
         const cell=cells[j],prior=candidates[cell];
         if(!prior)continue;
         const keep=prior.filter(d=>supported[j].has(d));
+        if(keep.length===prior.length)continue;
         add(type,cell,prior.filter(d=>!keep.includes(d)),keep,
           cells.filter(i=>i!==cell),
-          '连续线中所有数字必须恰好构成一段互不重复的连续整数，排除无法参与任何完整匹配的候选数。',
+          '连续数线（'+fmtList(cells)+'，共 '+m+' 格）'+placedPart+
+          '合法连续区间仅为 '+intervalsText+'；故 '+fmt(cell)+' 只能是 '+fmtDigits(keep)+'。',
           2,true);
       }
       continue;
@@ -457,27 +557,28 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
         cells.forEach((i,k)=>{
           if(values[i])return;
           const keep=candidates[i].filter(d=>exact[k].has(d));
+          if(keep.length===candidates[i].length)return;
           add(type,i,candidates[i].filter(d=>!keep.includes(d)),keep,cells.filter(j=>j!==i),
-            '小杀手斜线总和为 '+rule.sum+'。同一行、列、宫或其他不重复组内不能重复，排除不符合这些条件的组合。',2,true);
+            stripPeriod(formatSumReason('小杀手斜线',cells,rule.sum,i,keep,false))+'（同行、列、宫内不可重复）。',2,true);
         });
-      }else proveSum(cells,rule.sum,type,
-        '小杀手斜线上全部数字之和等于 '+rule.sum+'；对角线允许重复数字。');
+      }else proveSum(cells,rule.sum,type,'小杀手斜线');
       continue;
     }
     if(type==='x_sums'){
       const lead=cells[0],before=values[lead]?[values[lead]]:
         candidates[lead]||whole(domains[lead]||9);
       const possible=before.filter(n=>sumSupports(cells.slice(0,n),rule.sum,n));
-      if(!values[lead])
-        add(type,lead,before.filter(d=>!possible.includes(d)),possible,
-          cells.slice(1).filter(i=>isVisible(progress,i)),
-          '从提示所在边向内数前 N 格的和为 '+rule.sum+
-          '，其中 N 就是首格的数字。',2,true);
-      else if(possible.length){
+      if(!values[lead]){
+        if(possible.length<before.length)
+          add(type,lead,before.filter(d=>!possible.includes(d)),possible,
+            cells.slice(1).filter(i=>isVisible(progress,i)),
+            'X-Sums 要求从首格 '+fmt(lead)+' 起前 N 格之和为 '+rule.sum+
+            '；按当前候选，仅 N＝'+fmtDigits(possible)+' 能凑出 '+rule.sum+
+            '，故 '+fmt(lead)+' 只能是 '+fmtDigits(possible)+'。',2,true);
+      }else if(possible.length){
         const n=values[lead];
         proveSum(cells.slice(0,n),rule.sum,type,
-          '本行或列的首格是 '+n+'，因此靠近外侧的前 '+n+
-          ' 格数字之和等于 '+rule.sum+'。');
+          'X-Sums 前 '+n+' 格（首格 '+fmt(lead)+'＝'+n+'）');
       }
       continue;
     }
@@ -489,7 +590,7 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
       const interior=cells.slice(Math.min(left,right)+1,Math.max(left,right));
       if(interior.length){
         proveSum(interior,rule.sum,type,
-          '两端数字 1 和 9 已确定，其间格子的数字之和等于 '+rule.sum+'。');
+          '三明治（'+fmt(cells[left])+'＝1 与 '+fmt(cells[right])+'＝9 之间）');
       }
       continue;
     }
@@ -562,13 +663,15 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
       const possible=lists[0].filter(n=>n===1?rule.clue===1:
         n!==rule.clue&&lists[n-1].includes(rule.clue));
       if(!possible.length)continue;
-      const explanation='从线索侧看，首格的数字决定 '+rule.clue+' 所在的位置。'+
-        '按首格和各落点的候选，可能的位置为第 '+possible.join('、')+' 格。';
       cells.forEach((cell,k)=>{
         if(values[cell])return;
         const before=lists[k];
         const keep=k===0?possible:before.filter(d=>d===rule.clue?
           possible.includes(k+1):possible.some(n=>n!==k+1));
+        if(keep.length===before.length)return;
+        const explanation='数字房线索要求首格 '+fmt(cells[0])+' 决定 '+rule.clue+' 所在位置；按当前候选，仅可能落在 '+
+          possible.map(n=>'第 '+n+' 格 '+fmt(cells[n-1])).join('、')+
+          '，故 '+fmt(cell)+' 只能是 '+fmtDigits(keep)+'。';
         add(type,cell,before.filter(d=>!keep.includes(d)),keep,
           cells.filter(i=>i!==cell),explanation,2,true);
       });
@@ -612,10 +715,11 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
         const cell=cells[k],before=candidates[cell];
         if(!before)continue;
         const keep=before.filter(d=>supports[k].includes(d));
+        if(keep.length===before.length)continue;
         add(type,cell,before.filter(d=>!keep.includes(d)),keep,
           cells.filter(i=>i!==cell),
-          '从题目箭头方向看去，只有 '+rule.count+
-          ' 栋楼可见；高数字会遮挡后方较小的数字。',3,true);
+          '摩天楼线索要求从 '+fmt(cells[0])+' 向 '+fmt(cells.at(-1))+' 方向恰好可见 '+
+          rule.count+' 栋楼；按当前候选组合，'+fmt(cell)+' 只能是 '+fmtDigits(keep)+'。',3,true);
       }
       continue;
     }
@@ -634,43 +738,80 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
         support.forEach((set,j)=>set.forEach(d=>shaftKeep[j].add(d)));
       }
       if(!circleKeep.size||shaftKeep.some(set=>set.size===0))continue;
-      const explanation='圆圈中的数字必须等于整条箭杆上数字之和；'+
-        '排除不能被另一侧剩余数字组合支持的候选。';
+      const circleList=[...circleKeep].sort((a,b)=>a-b);
       const before=candidates[circle];
       if(before){
         const keep=before.filter(d=>circleKeep.has(d));
-        add(type,circle,before.filter(d=>!keep.includes(d)),keep,
-          shaft,explanation,1,true);
+        if(keep.length<before.length){
+          const allShaftKnown=shaft.every(i=>values[i]);
+          const shaftParts=shaft.map(i=>fmtCompact(i,values[i]?[values[i]]:(candidates[i]||whole(domains[i]||9))));
+          let explanation;
+          if(allShaftKnown){
+            const sSum=shaft.reduce((s,i)=>s+values[i],0);
+            explanation='箭头圆圈 '+fmt(circle)+' 等于箭杆（'+shaftParts.join('、')+'）之和，即 '+
+              shaft.map(i=>values[i]).join('＋')+'＝'+sSum+'，故 '+fmt(circle)+'＝'+sSum+'。';
+          }else{
+            explanation='箭头圆圈 '+fmt(circle)+' 等于箭杆（'+
+              (shaft.length<=4?shaftParts.join('、'):fmtList(shaft))+'）之和；按箭杆当前候选，总和只能是 '+
+              fmtDigits(circleList)+'，故 '+fmt(circle)+' 只能是 '+fmtDigits(keep)+'。';
+          }
+          add(type,circle,before.filter(d=>!keep.includes(d)),keep,
+            shaft,explanation,1,true);
+        }
       }
       for(let j=0;j<shaft.length;j++){
         const cell=shaft[j],prior=candidates[cell];
         if(!prior)continue;
         const keep=prior.filter(d=>shaftKeep[j].has(d));
+        if(keep.length===prior.length)continue;
+        const otherShaft=shaft.filter(i=>i!==cell);
+        const knownOther=otherShaft.filter(i=>values[i]);
+        const unkOther=otherShaft.filter(i=>!values[i]);
+        const circleDesc=values[circle]?fmt(circle)+'＝'+values[circle]:
+          fmt(circle)+'∈{'+fmtDigits(circleList)+'}';
+        let explanation;
+        if(values[circle]&&!unkOther.length){
+          const kSum=knownOther.reduce((s,i)=>s+values[i],0);
+          explanation='箭头圆圈 '+circleDesc+'，箭杆其余格已填 '+
+            knownOther.map(i=>fmt(i)+'＝'+values[i]).join('、')+
+            (knownOther.length>1?'（合计 '+kSum+'）':'')+
+            '，故 '+fmt(cell)+'＝'+values[circle]+'−'+kSum+'＝'+(values[circle]-kSum)+'。';
+        }else{
+          const otherText=otherShaft.length<=4
+            ?otherShaft.map(i=>fmtCompact(i,values[i]?[values[i]]:(candidates[i]||whole(domains[i]||9)))).join('、')
+            :fmtList(otherShaft);
+          explanation='箭头圆圈 '+circleDesc+'，箭杆其余格为 '+otherText+
+            '；为凑出圆圈之和，'+fmt(cell)+' 只能是 '+fmtDigits(keep)+'。';
+        }
         add(type,cell,prior.filter(d=>!keep.includes(d)),keep,
           cells.filter(i=>i!==cell),explanation,1,true);
       }
       continue;
     }
     if(type==='killer'&&cells.length>5){
-      proveSum(cells,rule.sum,'killer_sum',
-        '该杀手笼内数字之和等于 '+rule.sum+
-        '；在所有可能的和中都不存在的候选可排除。');
+      proveSum(cells,rule.sum,'killer_sum','杀手笼');
       continue;
     }
     if(type==='kropki'){
       const [a,b]=cells;
       if(rule.dot==='white')
         relation(a,b,'kropki',(x,y)=>Math.abs(x-y)===1,
-          '白点两端必须相差 1。');
+          (target,other,otherVals,keep)=>'白点两端（'+fmt(a)+'、'+fmt(b)+'）必须相差 1；'+
+            fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。');
       else
         relation(a,b,'kropki',(x,y)=>Math.max(x,y)===2*Math.min(x,y),
-          '黑点两端的数字必须为 1:2。');
+          (target,other,otherVals,keep)=>'黑点两端（'+fmt(a)+'、'+fmt(b)+'）必须成 1:2；'+
+            fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。');
       continue;
     }
     if(type==='xv'){
       const [a,b]=cells,sum=rule.sum;
       relation(a,b,'xv',(x,y)=>x+y===sum,
-        '题目指定这两格的数字之和为 '+sum+'。');
+        (target,other,otherVals,keep)=>otherVals.length===1
+          ?'XV 线索要求 '+fmt(a)+'＋'+fmt(b)+'＝'+sum+'；'+fmtState(other,otherVals)+
+            '，故 '+fmt(target)+'＝'+sum+'−'+otherVals[0]+'＝'+(sum-otherVals[0])+'。'
+          :'XV 线索要求 '+fmt(a)+'＋'+fmt(b)+'＝'+sum+'；'+fmtState(other,otherVals)+
+            '，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。');
       continue;
     }
     if(type==='thermo'&&mapped&&
@@ -700,16 +841,15 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
     }
     if(type==='whisper'||type==='thermo'||type==='reverse_thermo'){
       for(let j=1;j<cells.length;j++){
+        const a=cells[j-1],b=cells[j];
         if(type==='whisper')
-          relation(cells[j-1],cells[j],'whisper',
-            (x,y)=>Math.abs(x-y)>=5,
-            '低语线相邻两格的数字相差至少 5。');
+          relation(a,b,'whisper',(x,y)=>Math.abs(x-y)>=5,
+            (target,other,otherVals,keep)=>'低语线相邻格 '+fmt(a)+'、'+fmt(b)+' 相差至少 5；'+
+              fmtState(other,otherVals)+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。');
         else if(type==='thermo')
-          relation(cells[j-1],cells[j],'thermo',(x,y)=>x<y,
-            '已注明的温度计从圆头开始严格递增。');
+          relation(a,b,'thermo',(x,y)=>x<y,orderReason('温度计',a,b));
         else
-          relation(cells[j-1],cells[j],'reverse_thermo',(x,y)=>x>y,
-            '已标注的热风口线从圆头开始严格递减。');
+          relation(a,b,'reverse_thermo',(x,y)=>x>y,orderReason('热风口线',b,a));
       }
       continue;
     }
@@ -720,34 +860,47 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
       const goal=rule.sum;
       constraints.push({method:'killer_sum',cells,unique:rule.unique,goal,
         check:arr=>arr.reduce((a,b)=>a+b,0)===goal,
-        reason:'明确标注的杀手笼总和是 '+goal+
-          (rule.unique?'，各格数字不能重复。':'。')});
-    }else if(type==='renban'){
-      constraints.push({method:'renban',cells,unique:true,
-        check:arr=>Math.max(...arr)-Math.min(...arr)===arr.length-1,
-        reason:'连续数线的数字是一组互不重复的连续整数。'});
+        formatReason:(target,_idx,keep)=>formatSumReason('杀手笼',cells,goal,target,keep,rule.unique)});
     }else if(type==='between'&&cells.length>=3){
+      const e1=cells[0],e2=cells.at(-1),mids=cells.slice(1,-1);
       constraints.push({method:'between',cells,unique:false,
         check:arr=>{
           const low=Math.min(arr[0],arr[arr.length-1]);
           const high=Math.max(arr[0],arr[arr.length-1]);
           return arr.slice(1,-1).every(x=>x>low&&x<high);
         },
-        reason:'夹心线中间的数字必须介于两个端点之间。'});
-    }else if(type==='arrow'&&cells.length>=3){
-      constraints.push({method:'arrow',cells,unique:false,
-        check:arr=>arr[0]===arr.slice(1).reduce((sum,x)=>sum+x,0),
-        reason:'箭头圆圈的数字等于箭杆数字之和。'});
+        formatReason:(target,_idx,keep,poss)=>{
+          if(target!==e1&&target!==e2)
+            return '夹心线端点 '+fmtCompact(e1,poss[0])+'、'+fmtCompact(e2,poss.at(-1))+
+              '，中间格 '+fmt(target)+' 必须严格介于两端之间，故只能是 '+fmtDigits(keep)+'。';
+          const otherEnd=target===e1?e2:e1;
+          const otherPoss=target===e1?poss.at(-1):poss[0];
+          return '夹心线两端 '+fmt(target)+' 与 '+fmtCompact(otherEnd,otherPoss)+
+            ' 须严格包住中间格（'+mids.map((m,idx)=>fmtCompact(m,poss[idx+1])).join('、')+
+            '），故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。';
+        }});
     }else if(type==='region_sum'){
       const indices=rule.segments.map(group=>group.map(i=>cells.indexOf(i)));
+      const validSegSums=new Set();
       constraints.push({method:'region_sum',cells,unique:false,
         check:arr=>{
           const sums=indices.map(group=>group.reduce((sum,i)=>sum+arr[i],0));
-          return sums.every(s=>s===sums[0]);
-        },reason:'结构化区域和线注明各段数字的总和相同。'});
+          const ok=sums.every(s=>s===sums[0]);
+          if(ok)validSegSums.add(sums[0]);
+          return ok;
+        },
+        formatReason:(target,_idx,keep)=>{
+          const segText=rule.segments.map(g=>fmtList(g,4)).join('；');
+          const sumText=[...validSegSums].sort((a,b)=>a-b).join('、');
+          return '区域和线各段（'+segText+'）总和须相等；按当前候选，公共段和只能是 '+
+            sumText+'，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。';
+        }});
     }else if(type==='entropic'||type==='modular'){
       const n=domains[cells[0]];
       if(!n||cells.some(i=>domains[i]!==n)||n%3!==0||cells.length<3)continue;
+      const groupNames=type==='entropic'
+        ?(n===6?['低(1–2)','中(3–4)','高(5–6)']:['低(1–3)','中(4–6)','高(7–9)'])
+        :(n===6?['{1、4}','{2、5}','{3、6}']:['{1、4、7}','{2、5、8}','{3、6、9}']);
       for(let j=0;j+2<cells.length;j++){
         const segment=cells.slice(j,j+3);
         const group=type==='entropic'
@@ -755,9 +908,16 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
           :d=>(d-1)%3;
         constraints.push({method:type,cells:segment,unique:false,
           check:arr=>new Set(arr.map(group)).size===3,
-          reason:type==='entropic'
-            ?'熵线连续三格分别来自三个不同数字区间。'
-            :'模三线连续三格对 3 的余数互不相同。'});
+          formatReason:(target,_idx,keep,poss)=>{
+            const otherDesc=segment.map((o,k)=>({o,k})).filter(({o})=>o!==target).map(({o,k})=>{
+              const gs=[...new Set(poss[k].map(group))];
+              if(gs.length===1)return fmt(o)+' 仅属 '+groupNames[gs[0]];
+              return fmtCompact(o,poss[k]);
+            });
+            return (type==='entropic'?'熵线':'模三线')+'连续三格（'+segment.map(fmt).join('、')+
+              '）须分属 '+groupNames.join('、')+' 三组；'+otherDesc.join('，')+
+              '，故 '+fmt(target)+' 只能是 '+fmtDigits(keep)+'。';
+          }});
       }
     }
   }
@@ -787,8 +947,10 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
       const i=cells[j],original=candidates[i];
       if(!original)continue;
       const keep=original.filter(d=>supported[j].has(d));
+      if(keep.length===original.length)continue;
+      const reason=rule.formatReason?rule.formatReason(i,j,keep,poss):rule.reason;
       add(rule.method,i,original.filter(d=>!keep.includes(d)),keep,
-        cells.filter(x=>x!==i),rule.reason,1,true);
+        cells.filter(x=>x!==i),reason,1,true);
     }
   }
   // A direct dot deduction on a selected pencil mark takes priority over
@@ -798,13 +960,15 @@ export function evaluateVariantRules({puzzle,progress,domains,houses,state,activ
   if(!focusedDot&&tier>=3&&active.some(rule=>rule.type==='kropki')){
     const lists=candidates.map((ds,i)=>!isVisible(progress,i)?null:values[i]?[values[i]]:ds);
     for(const {cells,support,count,cages} of linkedGroups(active,houses,lists)){
-      const reason='同时满足相连的黑白点关系'+(cages.length?'、笼和 '+cages.join('、'):'')+
-        '及所在不重复组的限制后，共有 '+count+' 种局部排列。';
       for(const i of cells){
         if(values[i])continue;
         const keep=[...support.get(i)].sort((a,b)=>a-b);
+        if(keep.length===candidates[i].length)continue;
+        const reason='相连的黑白点组（'+fmtList(cells,8)+'）'+
+          (cages.length?'结合笼和 '+cages.join('、')+' ':'')+
+          '共有 '+count+' 种局部排列，故 '+fmt(i)+' 只能取 '+fmtDigits(keep)+'。';
         add('linked_group',i,candidates[i].filter(d=>!support.get(i).has(d)),keep,
-          cells.filter(j=>j!==i),reason+'目标格只能取 '+keep.join('、')+'。',3,true);
+          cells.filter(j=>j!==i),reason,3,true);
       }
     }
   }
