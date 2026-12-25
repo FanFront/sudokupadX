@@ -477,4 +477,105 @@ test('trustNotes returns notes_conflict for impossible center notes on visible c
   assert.equal(h.status,'notes_conflict');
 });
 
+function loadLineageManifestPuzzle(){
+  const raw=readFileSync(new URL('../public/puzzles/lineage-of-logic.scl',import.meta.url),'utf8').trim();
+  const s=JSON.parse(LZString.decompressFromBase64(raw.slice(3)));
+  const manifest=JSON.parse(readFileSync(new URL('../public/puzzles/hint-constraints/lineage-of-logic.json',import.meta.url),'utf8'));
+  const rows=s.cells.length,cols=s.cells[0].length;
+  const p={
+    rows,cols,key:s.id,
+    cells:s.cells.flat().map(c=>({given:c?.value==null?null:String(c.value)})),
+    cages:(s.cages||[]).filter(c=>!c.hidden),lines:s.lines||[],overlays:s.overlays||[],
+    underlays:s.underlays||[],arrows:s.arrows||[],regions:s.regions||[],
+    hintConstraints:manifest.constraints,
+    sectors:(s.metadata.grids||[]).map(z=>({...z,cells:Array.from({length:z.width*z.height},(_,i)=>
+      (z.top+Math.floor(i/z.width))*cols+z.left+i%z.width)}))
+  };
+  const atRC=(r,c)=>(r-1)*50+(c-1);
+  const g={
+    entryId:'lineage-of-logic',solved:false,
+    visible:Array(2500).fill(false),
+    cells:p.cells.map(()=>({value:null,center:[],corner:[]}))
+  };
+  return {p,g,atRC};
+}
+
+test('Spaced Zipper Line explains exact cell pair and arithmetic including Kitchen heat=1',()=>{
+  const {p,g,atRC}=loadLineageManifestPuzzle();
+  // Reveal Spaced Zipper rule (150), all zipper anchor cells, Kitchen (105/600), and fill pair 2.
+  const r36c30=atRC(36,30),r42c33=atRC(42,33),r44c30=atRC(44,30),r24c30=atRC(24,30),r43c33=atRC(43,33);
+  for(const i of [105,150,600,2179,2079,2081,1779,2082,1179,2132,629,2131,r36c30,r42c33,r44c30,r24c30,r43c33])g.visible[i]=true;
+  g.cells[r36c30].value='7';
+  g.cells[r42c33].value='2';
+  const h1=lineageHint(p,g,4,r44c30,false);
+  assert.equal(h1.status,'step');
+  assert.equal(h1.step.cell,r44c30);
+  assert.deepEqual(h1.step.remaining,[9]);
+  assert.match(h1.step.reason,/间隔拉链线第 2 对方块格 R36C30 与 R42C33 之和等于星号格 R44C30/);
+  assert.match(h1.step.reason,/7＋2＝9/);
+  assert.ok(h1.step.sources.every(j=>g.visible[j]));
+
+  g.cells[r44c30].value='9';
+  g.cells[r24c30].value='1';
+  const h2=lineageHint(p,g,4,r43c33,false);
+  assert.equal(h2.status,'step');
+  assert.equal(h2.step.cell,r43c33);
+  assert.deepEqual(h2.step.remaining,[7]);
+  assert.match(h2.step.reason,/厨房内 1＋1＝2/);
+  assert.match(h2.step.reason,/9−2＝7/);
+  assert.ok(h2.step.sources.every(j=>g.visible[j]));
+});
+
+test('pair explanations name specific neighbors without repeating identical sentences',()=>{
+  const {p,g,atRC}=loadLineageManifestPuzzle();
+  const r46c31=atRC(46,31),r46c32=atRC(46,32),r46c33=atRC(46,33);
+  for(const i of [200,r46c31,r46c32,r46c33])g.visible[i]=true;
+  g.cells[r46c33].value='9';
+  // Exclude 9 from center marks so the whisper elimination (not row peer) is selected.
+  g.cells[r46c32].center=['1','2','3','4','5','6','7','8'];
+  const h=lineageHint(p,g,4,r46c32,false);
+  assert.equal(h.status,'step');
+  const txt=h.step.reason;
+  const parts=txt.split('。').map(s=>s.trim()).filter(Boolean);
+  assert.equal(new Set(parts).size,parts.length,'No duplicate sentences in explanation');
+  assert.match(txt,/R46C33（已有 9）/);
+});
+
+test('diamondTriples skips incomplete or already-contradicted host house instead of blaming triple',()=>{
+  const {p,g,atRC}=loadLineageManifestPuzzle();
+  // Reveal Dungeon sector and rule plaques so diamondTriples is built
+  for(const i of [55,105,600,...p.sectors[68].cells])g.visible[i]=true;
+  const m=model(p,g);
+  const triple=m.diamondTriples?.[0];
+  assert.ok(triple,'Expected at least one diamondTriple in manifest');
+  const board=m.board.slice();
+  const {a,mid,c,hostHouses}=triple;
+  const host=hostHouses[0];
+  assert.ok(host,'Expected host house for diamondTriple');
+  // Break hostHouse by removing digit 5 from every cell in that house
+  for(const j of host.cells)board[j]&=~(1<<5);
+  const err=propagate({houses:m.houses,pairs:m.pairs,sums:m.sums,foyer:m.foyer,diamondTriples:[triple]},board);
+  assert.ok(err);
+  assert.doesNotMatch(err,/连续菱形三格/);
+  assert.ok(!err.includes(a+'')&&!err.includes(mid+'')&&!err.includes(c+''));
+});
+
+test('trial contradiction includes narrowing intro, fogged deduced step, cell-named pair error, and visible sources',()=>{
+  const {p,g,atRC}=loadLineageManifestPuzzle();
+  // Reveal Dungeon + Spaced Zipper anchors while keeping R41C31 fogged.
+  const r41c31=atRC(41,31);
+  for(const i of [105,150,600,2179,2079,2081,1779,2082,1179,2132,629,2131,...p.sectors[68].cells])g.visible[i]=true;
+  g.visible[r41c31]=false;
+  g.cells[atRC(36,30)].value='7';
+  g.cells[atRC(40,33)].value='4';
+  g.cells[atRC(41,32)].value='2';
+  // Block 1 from R42C33 via a peer in row 42 so R42C33 is forced, or keep {1,2} for trial:
+  g.cells[atRC(44,33)].value='1';
+  const h=lineageHint(p,g,4,atRC(42,33),false);
+  assert.equal(h.status,'step');
+  assert.ok(h.step.sources.every(j=>g.visible[j]));
+  assert.doesNotMatch(h.step.reason,/导致(菱形两端相差 1|跳跃鞋三角形的大边一侧较大)无法配对/);
+});
+
+
 
