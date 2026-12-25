@@ -621,6 +621,59 @@ test('describeHint puts conclusion on a new line when rationale is multi-line',(
   assert.match(desc.description,/\n由此确定填入 /);
 });
 
+test('extent fixed-sum wording prints explicit addition and subtraction when sibling digits are locked',()=>{
+  const {p,g,atRC}=loadScreenshotBoard();
+  // Remove R28C15 so it is solved via the 紫线同宫分段合计 15 sum constraint with R27C16, R26C16, R26C17 = {1,2,3}.
+  const target=atRC(28,15);
+  g.cells[target].value=null;
+  const h=lineageHint(p,g,4,target,false);
+  assert.equal(h.status,'step');
+  assert.equal(h.step.cell,target);
+  assert.deepEqual(h.step.remaining,[9]);
+  assert.match(h.step.reason,/紫线同宫分段合计 15/);
+  assert.match(h.step.reason,/1＋2＋3＝6/);
+  assert.match(h.step.reason,/15−6＝9/);
+});
+
+test('secretHint explains proved 4-digit alphabet, prioritizes clues, and attaches safe region walks',()=>{
+  const {p,g}=setup();
+  // Sector 85 (会议室密室): 11 = v[1]+v[2]+v[5], 13 = v[4]+v[8]+v[9], 19 = v[10]+v[11]+v[14].
+  // With digits {0, 5, 6, 8} (sum 19): missing from 11 is 8, from 13 is 6, from 19 is 0.
+  const cells=p.sectors[85].cells=Array.from({length:16},(_,k)=>1768+50*Math.floor(k/4)+k%4);
+  for(const i of [1553,...cells])g.visible[i]=true;
+  const sol=[8,0,5,6,5,6,0,8,0,8,6,5,6,5,8,0];
+  // Leave index 1, 2, 6, 8, 13, 15 (all 0s and a few others) blank so secrets() proves the 4-digit alphabet {0,5,6,8}.
+  for(const k of [0,3,4,5,7,9,10,11,12,14])g.cells[cells[k]].value=String(sol[k]);
+  const h=lineageHint(p,g,4,-1,false);
+  assert.equal(h.status,'step');
+  assert.ok(cells.includes(h.step.cell));
+  assert.match(h.step.reason,/会议室密室/);
+  assert.match(h.step.reason,/0、5、6、8/);
+  assert.doesNotMatch(h.step.reason,/符合条件的 .* 种排法在 .* 上一致/);
+  assert.ok(Array.isArray(h.step.walks)&&h.step.walks.length>=1);
+  assert.deepEqual(h.step.walks[0].region,[h.step.cell]);
+  assert.equal(replayBoard(h.step.walks[0],0).size,0);
+  // Digit 0 is in the room alphabet; replay marks must never throw.
+  replayBoard(h.step.walks[0],h.step.walks[0].steps.length-1);
+});
+
+test('sumErr for total==null trims multi-sentence label to its first sentence',()=>{
+  const {p,g}=setup();
+  const c=[100,101,102];
+  for(const i of c)g.visible[i]=true;
+  const m=model(p,g);
+  const badBoard=m.board.slice();
+  for(const i of c)badBoard[i]=1<<1;
+  const err=propagate({
+    houses:[],pairs:[],foyer:null,
+    sums:[{cells:c,zip:true,heat:0,label:'第一句规则说明。第二句补充说明。'}]
+  },badBoard);
+  assert.ok(err);
+  assert.doesNotMatch(err,/。.*没有可行组合/);
+  assert.equal(err,'第一句规则说明无法成立');
+});
+
+
 
 
 

@@ -2,16 +2,20 @@ import {range,bit,digits,single,at,name,artifacts,placement} from './lineage-com
 
 // Enumerate 4x4 Sudoku patterns, choosing the four symbols in the first row.
 // Prune by the player's domains. Covered rooms never enter this routine.
-function secretHint(p,data,id,accept,clue,includeFilled=false){
+const toReplayMask=m=>(m&~1)>>1;
+
+function secretHint(p,data,id,accept,clue,includeFilled=false,roomMeta=null){
   const cells=p.sectors[id].cells;
   if(cells.length!==16||!cells.every(data.lit)||!includeFilled&&!cells.some(i=>data.targets.has(i)))return;
   const allowed=cells.map(i=>data.board[i]),support=range(16).map(()=>0);
   const row=[0,0,0,0],col=row.slice(),box=row.slice(),values=[];
-  let count=0;
+  let count=0,commonSet=1023,unionSet=0;
   function visit(k){
     if(k===16){
       if(!accept(values))return;
       count++;
+      commonSet&=row[0];
+      unionSet|=row[0];
       values.forEach((v,j)=>support[j]|=bit(v));
       return;
     }
@@ -25,8 +29,96 @@ function secretHint(p,data,id,accept,clue,includeFilled=false){
     }
   }
   visit(0);
-  for(const [k,i] of cells.entries())if(data.targets.has(i)&&single(support[k]))
-    return placement(i,digits[support[k]][0],clue+'每行、列和小宫都要用同一组四个数字。符合条件的 '+count+' 种排法在 '+name(i)+' 上一致。',cells.filter(j=>j!==i));
+  if(includeFilled||!count)return;
+  const forced=cells.map((i,k)=>({i,k,val:single(support[k])?digits[support[k]][0]:null}))
+    .filter(x=>x.val!=null&&data.targets.has(x.i));
+  if(!forced.length)return;
+  const fourMask=commonSet===unionSet&&digits[commonSet].length===4?commonSet:0;
+  const fourDigits=fourMask?digits[fourMask]:null;
+  const title=roomMeta?.title||'本 4×4 密室';
+  const filledVals=cells.map(i=>{const rv=data.read(i);return rv==null?null:Number(rv);});
+  const placedSet=new Set(filledVals.filter(v=>v!=null));
+  const peerIdx=k=>{
+    const r=k>>2,c=k%4,b=2*(r>>1)+(c>>1);
+    return range(16).filter(j=>j!==k&&((j>>2)===r||(j%4)===c||(2*(j>>3)+((j%4)>>1))===b));
+  };
+  const peerValsOf=k=>new Set(peerIdx(k).map(j=>filledVals[j]).filter(v=>v!=null));
+  const makeWalk=(i,val,localMask,lines)=>{
+    const srcs=cells.filter(j=>j!==i&&data.lit(j)).slice(0,6);
+    const safeBefore=localMask&&!(localMask&1)?{before:toReplayMask(localMask)}:{};
+    const safeAfter=val>=1&&!(localMask&1)?{after:toReplayMask(bit(val))}:{};
+    const steps=[
+      {kind:'deduction',cells:[i,...srcs],text:'目标格 '+name(i)+'，'+lines[0]},
+      {kind:'deduction',cells:[i,...srcs],...safeBefore,...safeAfter,text:lines.slice(1).join('\n')||lines[0]}
+    ];
+    return [{region:[i],label:title,conclusion:name(i)+' 填 '+val+'。',steps}];
+  };
+  if(fourDigits){
+    // Priority 1: Pure 4x4 Sudoku naked or hidden single once the alphabet is proved.
+    for(const {i,k,val} of forced){
+      const peers=peerIdx(k);
+      const pFilled=peers.filter(j=>filledVals[j]!=null);
+      const pVals=new Set(pFilled.map(j=>filledVals[j]));
+      if(fourDigits.filter(d=>!pVals.has(d)).length===1){
+        const seen=fourDigits.filter(d=>d!==val);
+        const srcs=pFilled.filter(j=>seen.includes(filledVals[j])).map(j=>cells[j]);
+        const l1=title+'使用数字 '+fourDigits.join('、')+'。';
+        const l2=name(i)+' 所在行、列和小宫已有 '+seen.join('、')+'，故仅剩 '+val+'。';
+        const res=placement(i,val,l1+'\n'+l2,srcs,'lineage_logic',fourDigits);
+        res.step.walks=makeWalk(i,val,fourMask,[l1,l2]);
+        return res;
+      }
+      const r=k>>2,c=k%4,b=2*(r>>1)+(c>>1);
+      const units=[
+        ['第 '+(r+1)+' 行',range(16).filter(j=>(j>>2)===r)],
+        ['第 '+(c+1)+' 列',range(16).filter(j=>(j%4)===c)],
+        ['第 '+(b+1)+' 小宫',range(16).filter(j=>(2*(j>>3)+((j%4)>>1))===b)],
+      ];
+      for(const [uName,uCells] of units){
+        const blockers=[];
+        let unique=true;
+        for(const m of uCells){
+          if(m===k||filledVals[m]!=null)continue;
+          const bIdx=peerIdx(m).find(j=>filledVals[j]===val);
+          if(bIdx==null){unique=false;break;}
+          blockers.push(cells[bIdx]);
+        }
+        if(unique){
+          const srcs=[...new Set(blockers)].filter(j=>j!==i);
+          const l1=title+'使用数字 '+fourDigits.join('、')+'。';
+          const l2='在'+uName+'中，其余空位均受已有 '+val+' 排除，只有 '+name(i)+' 能填 '+val+'。';
+          const res=placement(i,val,l1+'\n'+l2,srcs,'lineage_logic',fourDigits);
+          res.step.walks=makeWalk(i,val,fourMask,[l1,l2]);
+          return res;
+        }
+      }
+    }
+  }
+  const ranked=forced.map(item=>{
+    const pVals=peerValsOf(item.k);
+    const localCands=(fourDigits||digits[data.board[item.i]]).filter(d=>!pVals.has(d));
+    const localMask=localCands.reduce((m,d)=>m|bit(d),0);
+    return {
+      ...item,
+      hasDirectClue:Boolean(roomMeta?.cellClues?.[item.k]),
+      addsNewDigit:!placedSet.has(item.val),
+      localCands,
+      localMask
+    };
+  }).sort((a,b)=>
+    Number(!a.hasDirectClue)-Number(!b.hasDirectClue)||
+    Number(!a.addsNewDigit)-Number(!b.addsNewDigit)||
+    (a.localCands.length-b.localCands.length)||
+    (a.k-b.k));
+  const best=ranked[0];
+  const {i,k,val,localCands,localMask}=best;
+  const l1=title+(fourDigits?'使用四个数字 '+fourDigits.join('、')+'。':'每行、列和小宫共用同一组四个数字。');
+  const l2=roomMeta?.cellClues?.[k]||clue;
+  const candNote=localCands.length>1&&localCands.length<=4?name(i)+' 在本行、列、宫内候选为 '+localCands.join('、')+'；':'';
+  const l3=candNote+'结合密室规则筛选（余 '+count+' 种合法排法），'+name(i)+' 只能填 '+val+'。';
+  const res=placement(i,val,[l1,l2,l3].join('\n'),cells.filter(j=>j!==i&&data.lit(j)),'lineage_logic',fourDigits||localCands);
+  res.step.walks=makeWalk(i,val,localMask,[l1,l2,l3]);
+  return res;
 }
 function assemblyLine(v){
   const line=[v[8],v[5],v[6],v[10],v[9],v[13]];
@@ -85,8 +177,32 @@ function jarHint(p,data){
     }
   }
   visit(0,[]);
-  for(const [k,i] of tracked.entries())if(targets.has(i)&&single(support[k]))
-    return placement(i,digits[support[k]][0],'已找到全部 45 只陶罐。最高戒备区每种数占四只，图书馆两只同号。按每个数字应出现的次数，逐项扣除已知陶罐，再对照三间密室的倍比、宝库与拼装线，剩下 '+count+' 种组合，都要求此格相同。',jars.filter(j=>i!==j));
+  const forced=tracked.map((i,k)=>({i,k,val:single(support[k])?digits[support[k]][0]:null}))
+    .filter(x=>x.val!=null&&targets.has(x.i))
+    .sort((a,b)=>digits[board[a.i]].length-digits[board[b.i]].length||a.k-b.k);
+  if(!forced.length)return;
+  const {i,val}=forced[0];
+  const roomName=groups[0].includes(i)?'最高戒备区':groups[1].includes(i)?'宝库密室':groups[2].includes(i)?'拼装线密室':
+    i===1777?'办公室':(i===285||i===384)?'图书馆':'宝库外侧';
+  const remainingList=range(10).filter(d=>d>0&&left[d]>0).map(d=>d+'×'+left[d]);
+  const quotaLine='已找到全部 45 只陶罐（数字 d 恰出现 d 次）。'+(remainingList.length?'尚缺陶罐：'+remainingList.join('、')+'。':'');
+  const ds=digits[board[i]];
+  const l2=roomName+'的 '+name(i)+(ds.length>1?' 当前候选为 '+ds.join('、'):'')+'。';
+  const l3='对照三间密室的倍比、宝库与拼装线（余 '+count+' 种组合），'+name(i)+' 只能填 '+val+'。';
+  const sources=jars.filter(j=>i!==j);
+  const res=placement(i,val,[quotaLine,l2,l3].join('\n'),sources,'lineage_logic',ds);
+  const safeBefore=!(board[i]&1)?{before:toReplayMask(board[i])}:{};
+  const safeAfter=val>=1?{after:toReplayMask(bit(val))}:{};
+  res.step.walks=[{
+    region:[i],
+    label:'陶罐计数推导',
+    conclusion:name(i)+' 填 '+val+'。',
+    steps:[
+      {kind:'deduction',cells:[i,...sources.slice(0,6)],text:quotaLine},
+      {kind:'deduction',cells:[i,...sources.slice(0,6)],...safeBefore,...safeAfter,text:l2+'\n'+l3}
+    ]
+  }];
+  return res;
 }
 export function secrets(p,g,data){
   const {lit,read}=data;
@@ -129,7 +245,15 @@ export function secrets(p,g,data){
         let ok=false;
         for(const r of recipes)if([0,2,11].every((k,j)=>v[k]===r.values[j])){viable.add(r);ok=true;}
         return ok;
-      },'披萨用已买到的食材，两者之间按厨房数值合计 '+pizza+'。冰淇淋的三处夹心必须共用一对食材，不能重复已有食谱。');
+      },'披萨用已买到的食材，两者之间按厨房数值合计 '+pizza+'。冰淇淋的三处夹心必须共用一对食材，不能重复已有食谱。',false,{
+        title:'冷冻室密室',
+        cellClues:{
+          7:'此处是披萨夹心和，按已买食材 '+read(2001)+' 与 '+read(2002)+' 在厨房数值下合计 '+pizza+'。',
+          0:'此处是冰淇淋夹心之一，需与另两处共用一对尚未用过的食材。',
+          2:'此处是冰淇淋夹心之一，需与另两处共用一对尚未用过的食材。',
+          11:'此处是冰淇淋夹心之一，需与另两处共用一对尚未用过的食材。',
+        }
+      });
       if(step)return step;
       if(p.sectors[87].cells.every(i=>read(i)!=null))for(const r of recipes)if([1017,1019,1120].every((i,j)=>read(i)==r.values[j]))viable.add(r);
       if(viable.size===1){
@@ -141,11 +265,33 @@ export function secrets(p,g,data){
   }
   if(lit(1553)){
     const step=secretHint(p,data,85,v=>v[4]+v[8]+v[9]===13&&v[1]+v[2]+v[5]===11&&v[10]+v[11]+v[14]===19,
-      '会议室的 11、13、19 三个笼都只有三格，各自恰好缺少四种数字中的一种。用共同总和减去各笼之和，就得到各自缺的数。');
+      '会议室的 11、13、19 三个笼都只有三格，各自恰好缺少四种数字中的一种。用共同总和减去各笼之和，就得到各自缺的数。',false,{
+        title:'会议室密室',
+        cellClues:{
+          4:'此格位于合计 13 的三格笼内。',8:'此格位于合计 13 的三格笼内。',9:'此格位于合计 13 的三格笼内。',
+          1:'此格位于合计 11 的三格笼内。',2:'此格位于合计 11 的三格笼内。',5:'此格位于合计 11 的三格笼内。',
+          10:'此格位于合计 19 的三格笼内。',11:'此格位于合计 19 的三格笼内。',14:'此格位于合计 19 的三格笼内。',
+          0:'各三格笼缺的数字等于四种数字总和减去笼和。',3:'各三格笼缺的数字等于四种数字总和减去笼和。',
+          6:'各三格笼缺的数字等于四种数字总和减去笼和。',7:'各三格笼缺的数字等于四种数字总和减去笼和。',
+          12:'各三格笼缺的数字等于四种数字总和减去笼和。',13:'各三格笼缺的数字等于四种数字总和减去笼和。',
+          15:'各三格笼缺的数字等于四种数字总和减去笼和。',
+        }
+      });
     if(step)return step;
   }
   if(lit(305)&&lit(200)&&lit(150)&&lit(100)){
-    const step=secretHint(p,data,84,assemblyLine,'拼装线的两端夹住所有中间值，相邻差至少 5，两个方框的和等于星号。');
+    const step=secretHint(p,data,84,assemblyLine,'拼装线的两端夹住所有中间值，相邻差至少 5，两个方框的和等于星号。',false,{
+      title:'拼装线密室',
+      cellClues:{
+        8:'此格为夹心线端点，需与另一端夹住所有中间值。',
+        13:'此格为夹心线端点且是方块格之一，与 R47C47 之和等于星号格 R48C48。',
+        5:'此格为方块格之一，与 R49C47 之和等于星号格 R48C48，且在耳语线上。',
+        10:'此格为星号格，等于两个方块格 R47C47 与 R49C47 之和。',
+        6:'此格位于夹心线与耳语线中段，与相邻线格相差至少 5。',
+        9:'此格位于夹心线与耳语线中段，与相邻线格相差至少 5。',
+        11:'按本室线索，此格不能填 3。',
+      }
+    });
     if(step)return step;
   }
   if(words.length===16&&words.every(lit)){
@@ -166,7 +312,16 @@ export function secrets(p,g,data){
       v[6]!==3&&v[5]===3&&v[7]!==3&&v[2]!==3&&v[10]!==3&&
       v[14]!==4&&[v[10],v[6],v[2]].some((d,k)=>d===4&&
         v[15]!==4&&v[13]!==4&&(k<1||v[12]!==4)),
-      '左上闪烁格往下找 1，必须比左边两格更近。第二行向左找 3，要比右边三格更近。底行向上找 4，要比右边四格更近，其他方向不能并列。');
+      '左上闪烁格往下找 1，必须比左边两格更近。第二行向左找 3，要比右边三格更近。底行向上找 4，要比右边四格更近，其他方向不能并列。',false,{
+        title:'闪烁格密室',
+        cellClues:{
+          4:'左上闪烁格向下找最近的 1，必须比左边两格更近，故此格必为 1。',
+          5:'第二行闪烁格向左找最近的 3，要比右边三格更近，故此格必为 3。',
+          2:'底行闪烁格向上找最近的 4，必须比其他方向更近且不能并列。',
+          6:'底行闪烁格向上找最近的 4，必须比其他方向更近且不能并列。',
+          10:'底行闪烁格向上找最近的 4，必须比其他方向更近且不能并列。',
+        }
+      });
     if(step)return step;
   }
   if(lit(255)){
@@ -178,7 +333,21 @@ export function secrets(p,g,data){
         else if(read(dest)!=null&&Number(read(dest))!==v[t])return false;
       }
       return true;
-    },'五支箭头都向左。按箭尖数字数格，落点必须重复箭尾，不能停在同一行的另一格，走零步也会使箭尖与箭尾重复。');
+    },'五支箭头都向左。按箭尖数字数格，落点必须重复箭尾，不能停在同一行的另一格，走零步也会使箭尖与箭尾重复。',false,{
+      title:'箭头密室',
+      cellClues:{
+        0:'此处为向左箭头的箭尖，数值不能为 0，落点必须重复箭尾。',
+        5:'此处为向左箭头的箭尖，数值不能为 0，落点必须重复箭尾。',
+        9:'此处为向左箭头的箭尖，数值不能为 0，落点必须重复箭尾。',
+        10:'此处为向左箭头的箭尖，数值不能为 0，落点必须重复箭尾。',
+        11:'此处为向左箭头的箭尖，数值不能为 0，落点必须重复箭尾。',
+        4:'此处为箭头箭尾，须与箭尖向左所指格的数字相同。',
+        1:'此处为箭头箭尾，须与箭尖向左所指格的数字相同。',
+        13:'此处为箭头箭尾，须与箭尖向左所指格的数字相同。',
+        14:'此处为箭头箭尾，须与箭尖向左所指格的数字相同。',
+        15:'此处为箭头箭尾，须与箭尖向左所指格的数字相同。',
+      }
+    });
     if(step)return step;
   }
   if(lit(157)){
@@ -186,7 +355,18 @@ export function secrets(p,g,data){
       [2,3,5,7].includes(v[5])&&v[14]%2===1&&[3,6,11].filter(j=>v[j]>v[7]).length===1&&
       [6,9,11,14].every(j=>Math.abs(v[10]-v[j])!==1)&&[8,12,13].some(j=>v[9]===2*v[j])&&
       [8,13].some(j=>v[j]===v[12]+5)&&[7,8,10].every(j=>v[1]!==v[j]),
-      '石像鬼说第 2 行第 2 格是质数，底行第三格是奇数，左下角比邻格小 5。再核对马步、两倍关系和相邻格的大小与连续性。');
+      '石像鬼说第 2 行第 2 格是质数，底行第三格是奇数，左下角比邻格小 5。再核对马步、两倍关系和相邻格的大小与连续性。',false,{
+        title:'石像鬼密室',
+        cellClues:{
+          5:'石像鬼提示第 2 行第 2 格是质数，仅能取 2、3、5 或 7。',
+          14:'石像鬼提示底行第 3 格是奇数。',
+          12:'石像鬼提示左下角比相邻格小 5。',
+          9:'此格须与某个指定格成两倍关系。',
+          10:'此格与相邻格不能连续（差值不为 1）。',
+          7:'此格的三个指定邻格中，恰有一个大于它。',
+          1:'此格受马步约束，与指定位置不能重复。',
+        }
+      });
     if(step)return step;
   }
 }
