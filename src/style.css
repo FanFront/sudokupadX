@@ -1008,3 +1008,7 @@ button{color:#e7f3fd;background:#1d3149;border:1px solid #344b63;border-radius:1
 .hint-colour-swatch.amber{background:#ffe1b8;border-color:#c96f16}
 .hint-colour-swatch.teal{background:#c9f0e4;border-color:#0e8364}
 #hintPanel.walking:not(.configuring)>#hintTools{display:none!important}
+
+.third-adventure > div{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.third-adventure a{color:#89d9ec;font-size:13px;padding:8px 0}
+.third-adventure button{font-size:13px;padding:6px 10px}
