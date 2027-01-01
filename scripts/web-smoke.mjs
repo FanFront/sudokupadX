@@ -11,6 +11,8 @@ const cases=[
   ['lineage-of-logic','50 × 50'],
   ['super-sudokoid-1','45 × 42'],
   ['super-sudokoid-2','36 × 45'],
+  ['super-sudokoid-3','51 × 59'],
+  ['super-linked-gki2tzedpo','40 × 34'],
   // Original SCL has eight rows of eight empty slots and 64 solution cells.
   ['k4995f3fx1','8 × 8'],
   ['utmh5dybvf','9 × 9'],

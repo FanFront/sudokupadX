@@ -9,6 +9,8 @@ src-tauri/target/
 *.aab
 *.scl
 !public/puzzles/prologue-empty-house.scl
+!public/puzzles/super-sudokoid-3.scl
+!public/puzzles/super-linked-*.scl
 *.puz
 !tests/fixtures/*.scl
 public/wasm/

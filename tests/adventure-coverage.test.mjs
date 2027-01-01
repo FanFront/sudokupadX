@@ -11,13 +11,13 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const catalog=JSON.parse(readFileSync(resolve(root,'public/puzzles/catalog.json'),'utf8'));
 const groups=new Set([
   'digits-of-despair','lineage-of-logic',
-  'super-sudokoid-1','super-sudokoid-2'
+  'super-sudokoid-1','super-sudokoid-2','super-sudokoid-3'
 ]);
 // Only packaged assets have a source-fingerprint-reviewed typed hint manifest.
 // Optional remote enemy puzzles are catalog links, not part of this offline pack.
 const entries=catalog.items.filter(x=>groups.has(x.group)&&typeof x.file==='string');
 test('every original adventure map and linked/Boss puzzle has a reviewed status',()=>{
-  assert.equal(entries.length,47,'four main games, 42 authored links, plus the tutorial/prologue');
+  assert.equal(entries.length,68,'five main games, 62 authored links, plus the tutorial/prologue');
   assert.deepEqual(Object.keys(ADVENTURE_HINT_COVERAGE).sort(),
     entries.map(x=>x.id).sort());
   const counts={certified:0,partial:0};
@@ -35,7 +35,7 @@ test('every original adventure map and linked/Boss puzzle has a reviewed status'
     }
   }
   assert.equal(counts.certified,37);
-  assert.equal(counts.partial,10);
+  assert.equal(counts.partial,31);
 });
 test('a certified manifest matches the exact bundled SCL source file',()=>{
   for(const entry of entries){

@@ -1,6 +1,6 @@
 // GitHub Pages offline shell. Bundled index is prefetched on service worker install;
 // downloaded online puzzles themselves are stored explicitly in IndexedDB.
-const CACHE = 'sudokupadx-offline-shell-v9';
+const CACHE = 'sudokupadx-offline-shell-v10';
 const scope = self.registration.scope;
 // Build output replaces this marker with every Vite asset (including the
 // isolated Rust/WASM creator Worker) for first-launch offline support.
@@ -18,6 +18,13 @@ const shell = [
   'puzzles/lineage-of-logic.scl',
   'puzzles/super-sudokoid-1.scl',
   'puzzles/super-sudokoid-2.scl',
+  'puzzles/super-sudokoid-3.scl',
+  'puzzles/i18n/digits-of-despair.json',
+  'puzzles/i18n/lineage-of-logic.json',
+  'puzzles/i18n/super-sudokoid-1.json',
+  'puzzles/i18n/super-sudokoid-2.json',
+  'puzzles/i18n/super-sudokoid-3.json',
+  'puzzles/i18n/super-linked-gki2tzedpo.json',
   'wasm/sudokupadx_web.js',
   'wasm/sudokupadx_web_bg.wasm'
 ];
@@ -60,6 +67,9 @@ self.addEventListener('install', event => {
             if(typeof entry.file==='string' &&
                /^puzzles\/(?:[a-z0-9-]+\/)?[a-z0-9-]+\.(?:scl|json)$/.test(entry.file))
               assets.push(local(entry.file));
+            if(typeof entry.i18n==='string' &&
+               /^puzzles\/i18n\/[a-z0-9-]+\.json$/.test(entry.i18n))
+              assets.push(local(entry.i18n));
           }
         }
       }catch {}

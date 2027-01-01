@@ -4,6 +4,7 @@ import {linksAtCell,parentMain,returnDestination,rulePuzzleEntry} from '../src/l
 import {getLinkedPuzzles} from '../src/adventure-ui.js';
 import {readFileSync} from 'node:fs';
 import LZString from 'lz-string';
+import {readScl} from '../scripts/read-scl.mjs';
 
 const catalog=JSON.parse(readFileSync(new URL('../public/puzzles/catalog.json',import.meta.url),'utf8')).items;
 const grid=(left,top,width,height,rules,title='Sector')=>({
@@ -21,7 +22,12 @@ test('real bundled links from every adventure resolve to a local SCL file',()=>{
     'https://sudokupad.app/6cn54q09sv',
     'https://sudokupad.app/sudokuvania/boss-clones-quad',
     'https://sudokupad.app/gnp7aga2sx',
-    'https://sudokupad.app/bpij5pdi3x'
+    'https://sudokupad.app/bpij5pdi3x',
+    'https://sudokupad.app/gki2tzedpo',
+    'https://sudokupad.app/oaee5n4coc',
+    'https://sudokupad.app/diei7e0olm',
+    'https://sudokupad.app/5ggs59x9a8',
+    'https://sudokupad.app/yid2mll0q4'
   ];
   for(const url of examples) {
     const entry=getLinkedPuzzles('Enter '+url+'?setting-nogrid=1',catalog)[0];
@@ -61,7 +67,11 @@ test('linked boss opened directly from URL or library can return to the correct 
     ['boss-6cn54q09sv','digits-of-despair'],
     ['boss-boss-clones-quad','lineage-of-logic'],
     ['super-linked-70qpd43i45','super-sudokoid-1'],
-    ['super-linked-bpij5pdi3x','super-sudokoid-2']
+    ['super-linked-bpij5pdi3x','super-sudokoid-2'],
+    ['super-linked-gki2tzedpo','super-sudokoid-3'],
+    ['super-linked-oaee5n4coc','super-sudokoid-3'],
+    ['super-linked-diei7e0olm','super-sudokoid-3'],
+    ['super-linked-yid2mll0q4','super-linked-gki2tzedpo']
   ];
   for(const [child,parent] of groups){
     const entry=catalog.find(x=>x.id===child);
@@ -69,6 +79,8 @@ test('linked boss opened directly from URL or library can return to the correct 
     assert.deepEqual(returnDestination(entry,catalog,[]),
       {id:parent,backState:null,fromStack:false});
   }
+  const subWorld=catalog.find(x=>x.id==='super-linked-gki2tzedpo');
+  assert.equal(parentMain(subWorld,catalog)?.id,'super-sudokoid-3');
 });
 
 test('in-memory map return takes precedence and retains camera, selection and sector',()=>{
@@ -176,4 +188,41 @@ test('unindexed rule link keeps its URL settings and has a cached return destina
   const previous={source:{type:'imported',key:'world-one'},view:{}};
   assert.deepEqual(returnDestination(null,catalog,[previous]),
     {source:previous.source,backState:previous,fromStack:true});
+});
+
+test('every Super Sudokoid 3 main and sub-world sector link resolves to a bundled SCL and stays hidden under fog',()=>{
+  for(const [mapId,expectedCount] of [
+    ['super-sudokoid-3',19],
+    ['super-linked-gki2tzedpo',1]
+  ]){
+    const raw=readFileSync(new URL('../public/puzzles/'+mapId+'.scl',import.meta.url),'utf8');
+    const {data}=readScl(raw);
+    const rows=data.cells.length,cols=data.cells[0].length;
+    const linkSectors=(data.metadata?.grids||[]).filter(g=>/https:\/\/sudokupad\.app\/[A-Za-z0-9_/-]+/.test(g.rules||''));
+    assert.equal(linkSectors.length,expectedCount,mapId+' link sector count');
+    const puzzle={
+      rows,cols,rules:'',
+      cells:Array.from({length:rows*cols},()=>({given:null})),
+      sectors:linkSectors.map(g=>({
+        left:g.left,top:g.top,width:g.width,height:g.height,rules:g.rules,title:g.title,
+        cells:Array.from({length:g.width*g.height},(_,i)=>
+          (g.top+Math.floor(i/g.width))*cols+g.left+(i%g.width))
+      }))
+    };
+    const progress={visible:Array(rows*cols).fill(false)};
+    for(const sector of puzzle.sectors){
+      const at=sector.top*cols+sector.left;
+      const found=getLinkedPuzzles(sector.rules,catalog);
+      assert.equal(found.length,1,'missing or ambiguous link: '+sector.rules);
+      assert.ok(found[0].file?.endsWith('.scl'),found[0].id+' must be bundled');
+      assert.equal(found[0].group,'super-sudokoid-3');
+      assert.equal(found[0].parent,mapId);
+      assert.equal(returnDestination(found[0],catalog,[]).id,mapId);
+      assert.deepEqual(linksAtCell(puzzle,progress,at,catalog,mapId),[],
+        'hidden sector must not expose link: '+found[0].id);
+      progress.visible[at]=true;
+      assert.deepEqual(linksAtCell(puzzle,progress,at,catalog,mapId).map(e=>e.id),[found[0].id]);
+      progress.visible[at]=false;
+    }
+  }
 });

@@ -22,7 +22,7 @@ export function filterBundledEntries(entries, {
     if (category === 'personal' && !personal) return false;
     if (category === 'adventure' && entry.kind !== 'main') return false;
     if (category === 'other' && (generated || single || advanced || personal || entry.kind === 'main')) return false;
-    if (needle && ![entry.title, entry.group, entry.id, entry.tier, entry.givens]
+    if (needle && ![entry.title, entry.group, entry.id, entry.tier, entry.givens, entry.url]
       .join(' ').toLocaleLowerCase('zh-CN').includes(needle)) return false;
     return true;
   });

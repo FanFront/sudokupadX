@@ -160,7 +160,7 @@ test('benchmark-hints.mjs smoke test reports coverage, cache hits, and zero fals
   });
   const report=JSON.parse(out);
   assert.equal(report.coverage.certified,37);
-  assert.equal(report.coverage.partial,10);
+  assert.equal(report.coverage.partial,31);
   assert.equal(report.summary.puzzlesRun,1);
   assert.equal(report.summary.falseEliminations,0);
   assert.ok(report.cache.hits>0);

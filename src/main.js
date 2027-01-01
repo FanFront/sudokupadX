@@ -1,4 +1,3 @@
-import {thirdAdventure, adventureLibrary, adventureDictionary, translateAdventureText} from './sudokuvania.js';
 import {bindLineageGrid} from './hints/lineage-boss-id.js';
 import {prepareOverworld,mapIssue} from './hints/overworld.js';
 import {originalMap} from './hints/map-crossings.js';
@@ -878,7 +877,7 @@ function translateBoard(board,translate){
       if(mark&&typeof mark.text==='string')mark.text=translate(mark.text);
 }
 function translateDisplay(text) {
-  return typeof text === 'string' ? (mainDictionary[text] || text) : text;
+  return typeof text === 'string' && Object.hasOwn(mainDictionary, text) ? mainDictionary[text] : text;
 }
 function updateBack(){
   const destination=returnDestination(currentEntry,catalog,navigationStack);
@@ -964,42 +963,9 @@ function updateSector() {
   badge.hidden=count<=1;
   badge.textContent=count>9?'9+':String(count);
 }
-function thirdAdventureCard(){
-  const card=document.createElement('div');
-  card.className='library-entry third-adventure';
-  const title=document.createElement('strong');
-  title.textContent=thirdAdventure.title;
-  const detail=document.createElement('small');
-  detail.textContent='导入本地题面后，常用规则和地图术语显示中文，其余保留原文。';
-  const actions=document.createElement('div');
-  const link=document.createElement('a');
-  link.href=thirdAdventure.puzzleUrl;
-  link.textContent='打开原站（大地图）';
-  const picker=document.createElement('input');
-  picker.type='file';
-  picker.accept='.scl,.json,.txt';
-  picker.hidden=true;
-  const button=document.createElement('button');
-  button.type='button';
-  button.textContent='导入第三代题面';
-  button.onclick=()=>picker.click();
-  picker.onchange=async()=>{
-    const file=picker.files[0];
-    if(!file)return;
-    picker.value='';
-    try{
-      if(!file.size || file.size>MAX_IMPORT)throw Error('请选择不超过 8 MiB 的非空题面文件');
-      await openIndexedPuzzle(thirdAdventure,await file.text(),true);
-      if($('libraryDialog').open)$('libraryDialog').close();
-    }catch(error){notify(error);}
-  };
-  actions.append(button,link,picker);
-  card.append(title,detail,actions);
-  return card;
-}
 function renderLibrary(){
   const list=$('libraryList');list.replaceChildren();
-  const entries=filterBundledEntries(adventureLibrary(catalog), {
+  const entries=filterBundledEntries(catalog, {
     category:$('bundledCategory').value,
     query:$('bundledSearch').value,
     showLinked:$('showAllPuzzles').checked
@@ -1008,7 +974,6 @@ function renderLibrary(){
     ?entries.length+' 道谜题'
     :'没有符合条件的谜题';
   for(const entry of entries){
-    if(entry===thirdAdventure){list.append(thirdAdventureCard());continue;}
     const btn=document.createElement('button');btn.type='button';btn.className='library-entry';
     const title=document.createElement('strong');title.textContent=entry.title;
     const sub=document.createElement('small');sub.textContent=bundledEntrySubtitle(entry);
@@ -1116,9 +1081,12 @@ async function openBundled(id,push=false,backState=null){
     bindLineageGrid(id,input,result.puzzle);
     currentEntry=entry;
     mainDictionary={};
-    if(entry.kind==='main') {
+    const dictPath=typeof entry.i18n==='string'
+      ?entry.i18n
+      :(entry.kind==='main'?'puzzles/i18n/'+entry.id+'.json':null);
+    if(dictPath) {
       try {
-        const dict=await fetch('puzzles/i18n/'+entry.id+'.json');
+        const dict=await fetch(dictPath);
         if(dict.ok) mainDictionary=await dict.json();
       } catch{}
     }
@@ -1262,19 +1230,12 @@ async function openIndexedPuzzle(entry,input,offline,restoredView = null,resumin
   if(fromHome)showGame();
   pending=true;
   try {
-    const third=puzzleIdFromUrl(entry.puzzleUrl)===thirdAdventure.id;
-    const dictionary=third?await adventureDictionary():{};
     // Parsing failure leaves the current Rust session intact.
     const result=await call('open_puzzle',{input,localization:null});
     currentEntry={id:'online:'+entry.id,kind:'online',title:entry.title,
       group:entry.sourceName,url:entry.puzzleUrl,sourceUrl:entry.sourceUrl || null};
     navigationStack=parent?[...previousStack,parent]:[];
-    mainDictionary=dictionary;
-    if(third){
-      const board=result.puzzle;
-      board.title=board.title?'恶魔城数独 3 · '+board.title:thirdAdventure.title;
-      translateBoard(board,text=>translateAdventureText(text,dictionary));
-    }
+    mainDictionary={};
     await openResult(result);
     activeRawInput=input;
     await cacheActivePuzzle(input,entry);
@@ -1708,9 +1669,7 @@ function showCompletionIfNew(){
   const solved=Boolean(progress?.solved);
   if(solved&&!lastCompletion){
     markBossCleared(puzzle,progress,localStorage);
-    const completion=puzzleIdFromUrl(currentEntry?.url)===thirdAdventure.id
-      ?translateAdventureText(progress.completion,mainDictionary):progress.completion;
-    displayBilingual($('completionText'),completion||'已完成当前谜题。',
+    displayBilingual($('completionText'),progress.completion||'已完成当前谜题。',
       localeZh[currentEntry?.id]?.msgcorrectOriginal);
     $('completionBack').hidden=!returnDestination(currentEntry,catalog,navigationStack);
     if(!$('completionDialog').open)$('completionDialog').showModal();

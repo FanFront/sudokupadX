@@ -1,7 +1,7 @@
 {
   "version": 1,
   "source": "FanFront/sodokupadAndroid/app/src/main/assets/offline",
-  "count": 143,
+  "count": 164,
   "items": [
     {
       "id": "digits-of-despair",
@@ -43,6 +43,15 @@
       "kind": "main",
       "url": "https://sudokupad.app/xfq6z64i66",
       "file": "puzzles/super-sudokoid-2.scl"
+    },
+    {
+      "id": "super-sudokoid-3",
+      "title": "超级数独机器人 3 — 废墟之外（Beyond Ruin）",
+      "group": "super-sudokoid-3",
+      "kind": "main",
+      "url": "https://sudokupad.app/t1zzam1m8g?setting-largepuzzle=1",
+      "file": "puzzles/super-sudokoid-3.scl",
+      "i18n": "puzzles/i18n/super-sudokoid-3.json"
     },
     {
       "id": "boss-6cn54q09sv",
@@ -379,6 +388,187 @@
       "kind": "linked",
       "url": "https://sudokupad.app/vaz2rx345r",
       "file": "puzzles/super-linked-vaz2rx345r.scl"
+    },
+    {
+      "id": "super-linked-gki2tzedpo",
+      "title": "废墟彼岸（Ruined Beyond）",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "linked",
+      "url": "https://sudokupad.app/gki2tzedpo",
+      "file": "puzzles/super-linked-gki2tzedpo.scl",
+      "i18n": "puzzles/i18n/super-linked-gki2tzedpo.json"
+    },
+    {
+      "id": "super-linked-diei7e0olm",
+      "title": "入侵终端 01",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "linked",
+      "url": "https://sudokupad.app/diei7e0olm",
+      "file": "puzzles/super-linked-diei7e0olm.scl"
+    },
+    {
+      "id": "super-linked-48uyoozlg4",
+      "title": "入侵终端 02",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "linked",
+      "url": "https://sudokupad.app/48uyoozlg4",
+      "file": "puzzles/super-linked-48uyoozlg4.scl"
+    },
+    {
+      "id": "super-linked-m387mc084g",
+      "title": "入侵终端 03",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "linked",
+      "url": "https://sudokupad.app/m387mc084g",
+      "file": "puzzles/super-linked-m387mc084g.scl"
+    },
+    {
+      "id": "super-linked-15h9cvbywc",
+      "title": "入侵终端 04",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "linked",
+      "url": "https://sudokupad.app/15h9cvbywc",
+      "file": "puzzles/super-linked-15h9cvbywc.scl"
+    },
+    {
+      "id": "super-linked-ttgfny2as2",
+      "title": "入侵终端 05",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "linked",
+      "url": "https://sudokupad.app/ttgfny2as2",
+      "file": "puzzles/super-linked-ttgfny2as2.scl"
+    },
+    {
+      "id": "super-linked-oaee5n4coc",
+      "title": "躁动物质",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/oaee5n4coc",
+      "file": "puzzles/super-linked-oaee5n4coc.scl"
+    },
+    {
+      "id": "super-linked-1fq2gbvu63",
+      "title": "废堆寻武",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/1fq2gbvu63",
+      "file": "puzzles/super-linked-1fq2gbvu63.scl"
+    },
+    {
+      "id": "super-linked-mbqjci2spq",
+      "title": "撕碎与歼灭",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/mbqjci2spq",
+      "file": "puzzles/super-linked-mbqjci2spq.scl"
+    },
+    {
+      "id": "super-linked-09aox4zvl5",
+      "title": "恐惧降临",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/09aox4zvl5",
+      "file": "puzzles/super-linked-09aox4zvl5.scl"
+    },
+    {
+      "id": "super-linked-5knl5s3z47",
+      "title": "分崩离析",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/5knl5s3z47",
+      "file": "puzzles/super-linked-5knl5s3z47.scl"
+    },
+    {
+      "id": "super-linked-xvo9bzx94l",
+      "title": "基因浓汤",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/xvo9bzx94l",
+      "file": "puzzles/super-linked-xvo9bzx94l.scl"
+    },
+    {
+      "id": "super-linked-3b40g6nmkf",
+      "title": "星图测绘",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/3b40g6nmkf",
+      "file": "puzzles/super-linked-3b40g6nmkf.scl"
+    },
+    {
+      "id": "super-linked-47ciblb1ub",
+      "title": "杀手笼对决",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/47ciblb1ub",
+      "file": "puzzles/super-linked-47ciblb1ub.scl"
+    },
+    {
+      "id": "super-linked-nn2y5pgny0",
+      "title": "数独机器人·质数核心",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/nn2y5pgny0",
+      "file": "puzzles/super-linked-nn2y5pgny0.scl"
+    },
+    {
+      "id": "super-linked-zh63crq9ja",
+      "title": "冰面滑行",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/zh63crq9ja",
+      "file": "puzzles/super-linked-zh63crq9ja.scl"
+    },
+    {
+      "id": "super-linked-hlimex1v1y",
+      "title": "闭合电路",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/hlimex1v1y",
+      "file": "puzzles/super-linked-hlimex1v1y.scl"
+    },
+    {
+      "id": "super-linked-0377lhc11j",
+      "title": "折叠空间",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/0377lhc11j",
+      "file": "puzzles/super-linked-0377lhc11j.scl"
+    },
+    {
+      "id": "super-linked-5ggs59x9a8",
+      "title": "修补时间线",
+      "group": "super-sudokoid-3",
+      "parent": "super-sudokoid-3",
+      "kind": "boss",
+      "url": "https://sudokupad.app/5ggs59x9a8",
+      "file": "puzzles/super-linked-5ggs59x9a8.scl"
+    },
+    {
+      "id": "super-linked-yid2mll0q4",
+      "title": "无尽平面中的绝境",
+      "group": "super-sudokoid-3",
+      "parent": "super-linked-gki2tzedpo",
+      "kind": "boss",
+      "url": "https://sudokupad.app/yid2mll0q4",
+      "file": "puzzles/super-linked-yid2mll0q4.scl"
     },
     {
       "id": "k4995f3fx1",
